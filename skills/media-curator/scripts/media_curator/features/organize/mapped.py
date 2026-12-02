@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from media_curator.classification import MediaRole, classify_extension, probe_role
 from media_curator.core.fileops import FileOps
 from media_curator.features.nfo.api import MappedNFOResult, write_episode_nfo
+from media_curator.features.organize.movie import EXTRA_DIR, is_artwork, under_subs
 from media_curator.features.subtitles.mapped import (
     MappedSubtitleResult,
     place_episode_subtitles,
@@ -27,6 +28,7 @@ class MappedOrganizeResult:
     subtitles: MappedSubtitleResult
     nfos: MappedNFOResult
     errors: list[str]
+    extras: list[tuple[Path, Path]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -112,6 +114,68 @@ def _record_nfo_action(
         result.skipped.append(nfo)
 
 
+def _place_nfo(
+    video: Path,
+    episode: EpisodeMapping,
+    *,
+    dry_run: bool,
+    force: bool,
+) -> Literal["created", "updated", "skipped"]:
+    """Write an episode NFO, predicting the action without touching disk on dry run."""
+    if dry_run:
+        nfo = video.with_suffix(".nfo")
+        if nfo.exists() and not force:
+            return "skipped"
+        return "updated" if nfo.exists() else "created"
+    return write_episode_nfo(video, episode, dry_run=dry_run, force=force)
+
+
+def _archive_extras(
+    source_root: Path,
+    series_dir: Path,
+    placed: list[_PlacedEpisode],
+    subtitles_placed: list[tuple[Path, Path]],
+    *,
+    dry_run: bool,
+) -> tuple[list[tuple[Path, Path]], list[str]]:
+    """Move leftover source files into the series tree.
+
+    Artwork lands at the series root, existing episode NFOs beside their
+    placed video, and everything else under ``EXTRA``. ``subs`` trees and
+    files already handled by the placement stages are left alone.
+    """
+    file_ops = FileOps(dry_run=dry_run, transfer_mode="move", logger=lambda _line: None)
+    excluded = {item.source for item in placed}
+    excluded.update(source for source, _destination in subtitles_placed)
+    episode_nfos = {
+        item.source.with_suffix(".nfo"): item.destination.with_suffix(".nfo") for item in placed
+    }
+
+    extras: list[tuple[Path, Path]] = []
+    errors: list[str] = []
+    for path in sorted(source_root.rglob("*")):
+        if not path.is_file() or path in excluded:
+            continue
+        relative = path.relative_to(source_root)
+        if under_subs(relative):
+            continue
+        if is_artwork(path):
+            destination = series_dir / path.name
+        elif path in episode_nfos:
+            destination = episode_nfos[path]
+        else:
+            destination = series_dir / EXTRA_DIR / relative
+        if destination.exists():
+            continue
+        try:
+            file_ops.move_file(path, destination)
+            extras.append((path, destination))
+        except OSError as exc:
+            errors.append(f"{relative}: {exc}")
+
+    return extras, errors
+
+
 def organize_mapped_series(
     source_root: Path,
     library_root: Path,
@@ -138,6 +202,7 @@ def organize_mapped_series(
     files_placed: list[tuple[Path, Path]] = []
     nfos = MappedNFOResult(created=[], updated=[], skipped=[], errors=[])
 
+    placed: list[_PlacedEpisode] = []
     for item in planned:
         try:
             if not item.destination.exists():
@@ -152,27 +217,28 @@ def organize_mapped_series(
             )
             subtitles.placed.extend(subtitle_result.placed)
             subtitles.errors.extend(subtitle_result.errors)
+            placed.append(item)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{item.episode.file}: {exc}")
 
-            if dry_run:
-                nfo = item.destination.with_suffix(".nfo")
-                if nfo.exists() and not force_nfo:
-                    action: Literal["created", "updated", "skipped"] = "skipped"
-                elif nfo.exists():
-                    action = "updated"
-                else:
-                    action = "created"
-            else:
-                action = write_episode_nfo(
-                    item.destination,
-                    item.episode,
-                    dry_run=dry_run,
-                    force=force_nfo,
-                )
+    series_dir = library_root / series_directory_name(episode_map.series)
+    extras, extra_errors = _archive_extras(
+        source_root, series_dir, placed, subtitles.placed, dry_run=dry_run
+    )
+    errors.extend(extra_errors)
+
+    for item in placed:
+        try:
+            action = _place_nfo(item.destination, item.episode, dry_run=dry_run, force=force_nfo)
             _record_nfo_action(nfos, item.destination, action)
         except (OSError, ValueError) as exc:
             errors.append(f"{item.episode.file}: {exc}")
 
     errors.extend(subtitles.errors)
     return MappedOrganizeResult(
-        files_placed=files_placed, subtitles=subtitles, nfos=nfos, errors=errors
+        files_placed=files_placed,
+        subtitles=subtitles,
+        nfos=nfos,
+        errors=errors,
+        extras=extras,
     )

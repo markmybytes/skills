@@ -12,16 +12,16 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
-_INCOMPLETE_STATES = {
-    "allocating",
-    "checkingResumeData",
-    "checkingUP",
-    "downloading",
-    "forcedDL",
-    "metaDL",
-    "moving",
-    "queuedDL",
-}
+_COMPLETE_STATES = frozenset(
+    {
+        "uploading",
+        "stalledUP",
+        "forcedUP",
+        "queuedUP",
+        "pausedUP",
+        "stoppedUP",
+    }
+)
 
 
 class QBitError(RuntimeError):
@@ -53,9 +53,7 @@ class TorrentStatus:
     @property
     def is_complete(self) -> bool:
         """Return whether the torrent is safe to organize."""
-        return (
-            self.progress >= 1 and self.completion_on > 0 and self.state not in _INCOMPLETE_STATES
-        )
+        return self.progress >= 1 and self.completion_on > 0 and self.state in _COMPLETE_STATES
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> TorrentStatus:
@@ -137,6 +135,14 @@ class QBitClient:
         if not isinstance(value, list):
             raise QBitError("qBittorrent returned an invalid torrent list")
         return [TorrentStatus.from_dict(item) for item in value if isinstance(item, dict)]
+
+    def export_torrent(self, torrent_hash: str, destination: Path) -> None:
+        """Download the .torrent file for a hash and write it to destination."""
+        body = self._request(f"/api/v2/torrents/export?{urlencode({'hash': torrent_hash})}")
+        if not body:
+            raise QBitError(f"qBittorrent returned an empty torrent for {torrent_hash}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(body)
 
     def add_torrent(self, torrent_path: Path, *, save_path: str | None = None) -> None:
         """Upload and start a .torrent file."""

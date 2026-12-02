@@ -61,6 +61,19 @@ def test_absolute_file_rejected() -> None:
         from_dict(value)
 
 
+def test_duplicate_basename_rejected() -> None:
+    value = _valid_map()
+    value["episodes"][1] = {  # type: ignore[index]
+        "file": "nested/Show - 01.mkv",
+        "season": 0,
+        "episode": 2,
+        "title": "Duplicate basename",
+    }
+
+    with pytest.raises(MappingError, match="basenames must be unique"):
+        from_dict(value)
+
+
 def test_blank_title_rejected() -> None:
     value = _valid_map()
     value["episodes"][0] = {  # type: ignore[index]

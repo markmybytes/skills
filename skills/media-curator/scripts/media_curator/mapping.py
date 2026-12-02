@@ -118,6 +118,10 @@ def from_dict(value: object) -> EpisodeMap:
     if len(files) != len(set(files)):
         raise MappingError("episode.file values must be unique")
 
+    basenames = [Path(episode.file).name for episode in episodes]
+    if len(basenames) != len(set(basenames)):
+        raise MappingError("episode file basenames must be unique")
+
     numbers = [(episode.season, episode.episode) for episode in episodes]
     if len(numbers) != len(set(numbers)):
         raise MappingError("season/episode pairs must be unique")

@@ -4,7 +4,27 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from media_curator.features.subtitles.mapped import place_episode_subtitles
+import pytest
+
+from media_curator.features.subtitles.mapped import (
+    place_episode_subtitles,
+    place_staged_subtitles,
+)
+from media_curator.mapping import from_dict
+
+
+def _episode_map(file: str = "Show - 01.mkv", season: int = 2) -> object:
+    return {
+        "series": {"title": "Show", "year": 2026, "tmdb_id": 123},
+        "episodes": [
+            {
+                "file": file,
+                "season": season,
+                "episode": 3,
+                "title": "Episode",
+            }
+        ],
+    }
 
 
 def test_places_paired_subtitle_and_preserves_source(tmp_path: Path) -> None:
@@ -34,3 +54,182 @@ def test_unpaired_subtitle_ignored(tmp_path: Path) -> None:
 
     assert result.placed == []
     assert result.errors == []
+
+
+def test_staged_pairs_and_moves_subtitles(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    candidate = tmp_path / "candidate"
+    subtitles = [
+        subs / "Show - 01.cht.srt",
+        subs / "Show - 01_chs.ass",
+        subs / "Show - 01 - signs.ass",
+    ]
+    for subtitle in subtitles:
+        subtitle.write_text("subtitle", encoding="utf-8")
+
+    result = place_staged_subtitles(staging, candidate, from_dict(_episode_map()))
+
+    season = candidate / "Show (2026) [tmdbid-123]" / "Season 02"
+    expected = {
+        "Show - 01.cht.srt": "Show - 01.zh-Hant.srt",
+        "Show - 01_chs.ass": "Show - 01.zh-CN.ass",
+        "Show - 01 - signs.ass": "Show - 01.signs.ass",
+    }
+    assert result.errors == []
+    assert result.unpaired == []
+    assert result.placed == [
+        (subtitle, season / expected[subtitle.name]) for subtitle in sorted(subtitles)
+    ]
+    assert all(not subtitle.exists() for subtitle in subtitles)
+    assert all(
+        (season / expected[subtitle.name]).read_text(encoding="utf-8") == "subtitle"
+        for subtitle in subtitles
+    )
+
+
+def test_staged_nested_episode_path(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    (staging / "subs").mkdir(parents=True)
+    (staging / "Show").mkdir()
+    (staging / "Show" / "Show - 01.mkv").write_bytes(b"media")
+    subtitle = staging / "subs" / "Show - 01.cht.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+
+    result = place_staged_subtitles(
+        staging, tmp_path / "candidate", from_dict(_episode_map("Show/Show - 01.mkv"))
+    )
+
+    destination = (
+        tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02" / "Show - 01.zh-Hant.srt"
+    )
+    assert result.errors == []
+    assert result.placed == [(subtitle, destination)]
+    assert destination.read_text(encoding="utf-8") == "subtitle"
+
+
+def test_staged_unpaired_subtitle_reported(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    (staging / "Show - 01.mkv").write_bytes(b"media")
+    paired = subs / "Show - 01.cht.srt"
+    paired.write_text("subtitle", encoding="utf-8")
+    unpaired = subs / "Other.cht.srt"
+    unpaired.write_text("subtitle", encoding="utf-8")
+
+    result = place_staged_subtitles(staging, tmp_path / "candidate", from_dict(_episode_map()))
+
+    assert result.errors == []
+    assert result.unpaired == [unpaired]
+    assert not paired.exists()
+    assert unpaired.exists()
+
+
+def test_staged_conflict_errors_without_overwrite(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    subtitle = subs / "Show - 01.cht.srt"
+    subtitle.write_text("new", encoding="utf-8")
+    destination = (
+        tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02" / "Show - 01.zh-Hant.srt"
+    )
+    destination.parent.mkdir(parents=True)
+    destination.write_text("old", encoding="utf-8")
+
+    result = place_staged_subtitles(staging, tmp_path / "candidate", from_dict(_episode_map()))
+
+    assert result.placed == []
+    assert result.errors == [f"Subtitle destination conflict: {destination}"]
+    assert subtitle.read_text(encoding="utf-8") == "new"
+    assert destination.read_text(encoding="utf-8") == "old"
+
+
+def test_staged_dry_run_writes_nothing(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    subtitle = subs / "Show - 01.cht.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+    candidate = tmp_path / "candidate"
+
+    result = place_staged_subtitles(staging, candidate, from_dict(_episode_map()), dry_run=True)
+
+    expected = candidate / "Show (2026) [tmdbid-123]" / "Season 02" / "Show - 01.zh-Hant.srt"
+    assert result.errors == []
+    assert result.placed == [(subtitle, expected)]
+    assert not candidate.exists()
+    assert subtitle.exists()
+
+
+def test_staged_existing_destination_sidecar_skipped(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    subtitle = subs / "Show - 01.cht.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+    destination = (
+        tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02" / "Show - 01.zh-Hant.srt"
+    )
+    destination.parent.mkdir(parents=True)
+    destination.hardlink_to(subtitle)
+
+    result = place_staged_subtitles(staging, tmp_path / "candidate", from_dict(_episode_map()))
+
+    assert result.errors == []
+    assert result.placed == []
+    assert result.skipped == [destination]
+    assert subtitle.exists()
+
+
+@pytest.mark.parametrize(
+    ("subtitle_name", "expected_name"),
+    [
+        ("Show - 01.cht.srt", "Show - 01.zh-Hant.srt"),
+        ("Show - 01.CHT.srt", "Show - 01.zh-Hant.srt"),
+        ("Show - 01.chs.srt", "Show - 01.zh-CN.srt"),
+        ("Show - 01.eng.srt", "Show - 01.en.srt"),
+        ("Show - 01.foo.srt", "Show - 01.foo.srt"),
+    ],
+)
+def test_staged_normalizes_locale_tokens(
+    tmp_path: Path, subtitle_name: str, expected_name: str
+) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    subtitle = subs / subtitle_name
+    subtitle.write_text("subtitle", encoding="utf-8")
+
+    result = place_staged_subtitles(staging, tmp_path / "candidate", from_dict(_episode_map()))
+
+    destination = tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02" / expected_name
+    assert result.errors == []
+    assert result.placed == [(subtitle, destination)]
+    assert destination.read_text(encoding="utf-8") == "subtitle"
+
+
+def test_staged_preserves_flags(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    subtitles = [
+        subs / "Show - 01.chs.forced.srt",
+        subs / "Show - 01.eng.sdh.srt",
+    ]
+    for subtitle in subtitles:
+        subtitle.write_text("subtitle", encoding="utf-8")
+
+    result = place_staged_subtitles(staging, tmp_path / "candidate", from_dict(_episode_map()))
+
+    season = tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02"
+    expected = {
+        "Show - 01.chs.forced.srt": "Show - 01.zh-CN.forced.srt",
+        "Show - 01.eng.sdh.srt": "Show - 01.en.sdh.srt",
+    }
+    assert result.errors == []
+    assert result.placed == [
+        (subtitle, season / expected[subtitle.name]) for subtitle in sorted(subtitles)
+    ]

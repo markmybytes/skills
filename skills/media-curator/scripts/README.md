@@ -13,11 +13,18 @@ uv sync --extra dev
 ## Commands
 
 ```bash
+uv run media-curator qbit-list
+uv run media-curator qbit-export <hash> release.torrent
+uv run media-curator stage --source <qbit-path> --staging <media-staging>
 uv run media-curator inventory <path>
 uv run media-curator nfo <root> --mapping episode-map.json --dry-run
-uv run media-curator organize <source> <library> --mapping episode-map.json --dry-run
-uv run media-curator organize <source> <library> --mapping episode-map.json --transfer hardlink
-uv run media-curator verify <library> --mapping episode-map.json
+uv run media-curator organize <source> <candidate> --mapping episode-map.json --dry-run
+uv run media-curator organize-movie <source> <library> --folder-name <movie-folder> --dry-run
+uv run media-curator subtitles <staging> <candidate> --mapping episode-map.json --dry-run
+uv run media-curator verify <candidate> --mapping episode-map.json
+uv run media-curator verify-movie <library> --folder-name <movie-folder>
+uv run media-curator replace --candidate <candidate> --target <existing-show> --scope season --season 1
+uv run media-curator status --campaign <campaign.json>
 ```
 
 All workflow commands emit JSON. Errors return a non-zero exit status.
