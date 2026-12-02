@@ -2,12 +2,15 @@
 
 ## Notion
 
-- Agent interaction: use Notion MCP.
-- Long-running worker: use Notion REST API.
+The bundled client is `media_curator.services.notion.NotionClient`. It pins
+`Notion-Version: 2026-03-11` and supports page reads, property updates, and
+data-source queries.
+
+- Agent interaction may use Notion MCP.
+- Long-running worker uses the REST client.
 - Only one writer may update release status at a time.
 - Update status fields; do not rewrite page body content.
 - Respect `Retry-After` on 429/529 responses.
-
 ## qBittorrent
 
 The bundled client is `media_curator.services.qbittorrent.QBitClient`. It handles
