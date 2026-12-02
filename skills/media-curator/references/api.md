@@ -10,6 +10,9 @@
 
 ## qBittorrent
 
+The bundled client is `media_curator.services.qbittorrent.QBitClient`. It handles
+login cookies, torrent listing, completion checks, and `.torrent` upload.
+
 Use the WebAPI for:
 
 - Adding a stored `.torrent` file.
@@ -18,7 +21,6 @@ Use the WebAPI for:
 - Deleting the torrent only after campaign evidence is persisted.
 
 No webhook is assumed; poll the API.
-
 ## tinyMediaManager
 
 Use actions in this order:
