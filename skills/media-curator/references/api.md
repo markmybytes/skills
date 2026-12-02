@@ -2,12 +2,14 @@
 
 ## qBittorrent
 
+Requires qBittorrent v5.2.0+／WebAPI v2.14.1+. Requests use
+`Authorization: Bearer <QBIT_API_KEY>`.
+
 Environment:
 
 ```text
 QBIT_URL
-QBIT_USERNAME
-QBIT_PASSWORD
+QBIT_API_KEY
 ```
 
 CLI:

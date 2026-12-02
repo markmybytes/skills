@@ -62,34 +62,24 @@ def test_incomplete_torrent(overrides: dict[str, object]) -> None:
     assert not _status(**overrides).is_complete
 
 
-def test_login_sets_expected_headers(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = QBitClient(QBitConfig("http://localhost:8080", "user", "pass"))
+def test_requests_use_bearer_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
     opener = Mock()
-    opener.open.return_value = _Response(b"Ok.")
+    opener.open.return_value = _Response(b"[]")
     monkeypatch.setattr(client, "_opener", opener)
 
-    client.login()
+    client.torrents()
 
     request = opener.open.call_args.args[0]
-    assert request.full_url == "http://localhost:8080/api/v2/auth/login"
+    assert request.get_header("Authorization") == "Bearer qbt_test_key"
     assert request.get_header("Referer") == "http://localhost:8080/"
     assert request.get_header("Origin") == "http://localhost:8080"
-
-
-def test_login_rejects_bad_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = QBitClient(QBitConfig("http://localhost:8080", "user", "wrong"))
-    opener = Mock()
-    opener.open.return_value = _Response(b"Fails.")
-    monkeypatch.setattr(client, "_opener", opener)
-
-    with pytest.raises(QBitError, match="login failed"):
-        client.login()
 
 
 def test_add_torrent_uploads_multipart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     torrent = tmp_path / "release.torrent"
     torrent.write_bytes(b"torrent-data")
-    client = QBitClient(QBitConfig("http://localhost:8080"))
+    client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
     opener = Mock()
     opener.open.return_value = _Response(b"Ok.")
     monkeypatch.setattr(client, "_opener", opener)
@@ -103,7 +93,7 @@ def test_add_torrent_uploads_multipart(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_export_torrent_writes_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    client = QBitClient(QBitConfig("http://localhost:8080"))
+    client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
     opener = Mock()
     opener.open.return_value = _Response(b"d4:infod4:name4:teste")
     monkeypatch.setattr(client, "_opener", opener)
@@ -117,7 +107,7 @@ def test_export_torrent_writes_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_export_torrent_url_encodes_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    client = QBitClient(QBitConfig("http://localhost:8080"))
+    client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
     opener = Mock()
     opener.open.return_value = _Response(b"data")
     monkeypatch.setattr(client, "_opener", opener)
@@ -133,7 +123,7 @@ def test_export_torrent_url_encodes_hash(tmp_path: Path, monkeypatch: pytest.Mon
 def test_export_torrent_rejects_empty_response(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    client = QBitClient(QBitConfig("http://localhost:8080"))
+    client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
     opener = Mock()
     opener.open.return_value = _Response(b"")
     monkeypatch.setattr(client, "_opener", opener)

@@ -5,12 +5,11 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from http.cookiejar import CookieJar
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.request import Request, build_opener
 
 _COMPLETE_STATES = frozenset(
     {
@@ -33,8 +32,7 @@ class QBitConfig:
     """Connection settings for qBittorrent."""
 
     base_url: str
-    username: str | None = None
-    password: str | None = None
+    api_key: str
     timeout: float = 30.0
 
 
@@ -75,10 +73,11 @@ class QBitClient:
     def __init__(self, config: QBitConfig) -> None:
         self.config = config
         self._base_url = config.base_url.rstrip("/")
-        self._opener = build_opener(HTTPCookieProcessor(CookieJar()))
+        self._opener = build_opener()
 
     def _headers(self, content_type: str | None = None) -> dict[str, str]:
         headers = {
+            "Authorization": f"Bearer {self.config.api_key}",
             "Referer": f"{self._base_url}/",
             "Origin": self._base_url,
         }
@@ -109,22 +108,6 @@ class QBitClient:
             raise QBitError(f"qBittorrent HTTP {exc.code}: {detail}") from exc
         except URLError as exc:
             raise QBitError(f"qBittorrent connection failed: {exc.reason}") from exc
-
-    def login(self) -> None:
-        """Authenticate and retain the session cookie."""
-        payload = urlencode(
-            {
-                "username": self.config.username or "",
-                "password": self.config.password or "",
-            }
-        ).encode("utf-8")
-        response = self._request(
-            "/api/v2/auth/login",
-            data=payload,
-            headers=self._headers("application/x-www-form-urlencoded"),
-        )
-        if response.strip() != b"Ok.":
-            raise QBitError("qBittorrent login failed")
 
     def torrents(self, hashes: list[str] | None = None) -> list[TorrentStatus]:
         """List torrents, optionally filtered by hash."""

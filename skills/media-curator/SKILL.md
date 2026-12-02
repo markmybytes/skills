@@ -11,7 +11,7 @@ Collect only missing values:
 
 - Notion row URL or page ID.
 - Requested stage: `download`, `stage`, `organize`, `verify`, `replace`, or `done`.
-- qBittorrent URL and credentials from environment.
+- qBittorrent URL and API key from environment.
 - qBit content path and matching local/SMB path.
 - Media root, staging root, and library root.
 - Subtitle directory or explicit `no subtitles`.

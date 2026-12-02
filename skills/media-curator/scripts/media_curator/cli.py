@@ -113,15 +113,10 @@ def _qbit_client() -> QBitClient:
     base_url = os.environ.get("QBIT_URL")
     if not base_url:
         raise ValueError("QBIT_URL is required")
-    config = QBitConfig(
-        base_url=base_url,
-        username=os.environ.get("QBIT_USERNAME"),
-        password=os.environ.get("QBIT_PASSWORD"),
-    )
-    client = QBitClient(config)
-    if config.username is not None or config.password is not None:
-        client.login()
-    return client
+    api_key = os.environ.get("QBIT_API_KEY")
+    if not api_key:
+        raise ValueError("QBIT_API_KEY is required")
+    return QBitClient(QBitConfig(base_url=base_url, api_key=api_key))
 
 
 def _run_qbit_list(args: argparse.Namespace) -> int:

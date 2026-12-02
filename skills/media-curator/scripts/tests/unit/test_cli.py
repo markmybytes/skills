@@ -191,6 +191,16 @@ def test_qbit_list_requires_url(
     assert "QBIT_URL" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
+def test_qbit_list_requires_api_key(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QBIT_URL", "http://localhost:8080")
+    monkeypatch.delenv("QBIT_API_KEY", raising=False)
+
+    assert main(["qbit-list"]) == 1
+    assert "QBIT_API_KEY" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
 def test_qbit_list_json(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

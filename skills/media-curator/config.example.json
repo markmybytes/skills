@@ -12,7 +12,6 @@
   },
   "qbit": {
     "url": "http://qbittorrent:8080",
-    "username_env": "QBIT_USERNAME",
-    "password_env": "QBIT_PASSWORD"
+    "api_key_env": "QBIT_API_KEY"
   }
 }
