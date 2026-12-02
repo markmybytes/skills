@@ -1,6 +1,7 @@
 ---
 name: project-docs
-description: Create project documentation from scratch, or audit existing docs and update them in one approved pass. Use when asked to create, scaffold, audit, review, refine, or consolidate project Markdown. In scope: README.md, AGENTS.md, CONTRIBUTING.md, optional SECURITY.md, STYLE.md, DEPLOYMENT.md, ARCHITECTURE.md, CODE_OF_CONDUCT.md, SUPPORT.md. Also use when docs are stale, missing, duplicated, inconsistent with the code, or lack an owning document. Or when asked for a documentation map or ownership cleanup. Not for code review or prose quality. Manages the root doc set and the docs/ maps-and-links surface only. Specialized docs/ content (ADRs, runbooks, guides) belongs to dedicated skills. Default scope: README.md, AGENTS.md, CONTRIBUTING.md. Explicit user scope overrides.
+description: >
+ Create project documentation from scratch, or audit existing docs and update them in one approved pass. Use when asked to create, scaffold, audit, review, refine, or consolidate project Markdown. In scope: README.md, AGENTS.md, CONTRIBUTING.md, optional SECURITY.md, STYLE.md, DEPLOYMENT.md, ARCHITECTURE.md, CODE_OF_CONDUCT.md, SUPPORT.md. Also use when docs are stale, missing, duplicated, inconsistent with the code, or lack an owning document. Or when asked for a documentation map or ownership cleanup. Not for code review or prose quality. Manages the root doc set and the docs/ maps-and-links surface only. Specialized docs/ content (ADRs, runbooks, guides) belongs to dedicated skills. Default scope: README.md, AGENTS.md, CONTRIBUTING.md. Explicit user scope overrides.
 ---
 
 # Project documentation
