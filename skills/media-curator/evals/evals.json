@@ -1,0 +1,23 @@
+{
+  "skill_name": "media-curator",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A downloaded anime folder contains Show - 12.mkv and Show - SP01.mkv. The release notes say episode 12 is actually S02E03 and SP01 is S00E02. Create the mapping, preview NFO generation, and stop before applying if any identity is ambiguous.",
+      "expected_output": "A valid episode-map.json with S02E03 and S00E02, a dry-run NFO report, and no file changes.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Organize a completed release into the Jellyfin library, but the destination already contains a different file with the same name. Show the safe behavior.",
+      "expected_output": "Dry-run reports a destination conflict, returns non-zero, and does not overwrite either file.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "A Notion release row has the torrent name, hash, and .torrent file. Download is complete, files are organized, NFOs verify, and Jellyfin shows the expected episodes. Update the release status and summarize evidence.",
+      "expected_output": "Notion status becomes Done only after local and Jellyfin verification; summary cites the report and does not expose credentials.",
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+# Service API reference
+
+## Notion
+
+- Agent interaction: use Notion MCP.
+- Long-running worker: use Notion REST API.
+- Only one writer may update release status at a time.
+- Update status fields; do not rewrite page body content.
+- Respect `Retry-After` on 429/529 responses.
+
+## qBittorrent
+
+Use the WebAPI for:
+
+- Adding a stored `.torrent` file.
+- Reading hash, progress, state, and content path.
+- Polling completion.
+- Deleting the torrent only after campaign evidence is persisted.
+
+No webhook is assumed; poll the API.
+
+## tinyMediaManager
+
+Use actions in this order:
+
+```text
+update → scrape → readNfo → rename → writeNfo
+```
+
+There is no supported API action that directly assigns season/episode numbers.
+NFO is the mapping interface. `readNfo` requires a recent tinyMediaManager API
+version and an unlocked show.
+
+## Jellyfin
+
+- Enable NFO metadata reading.
+- Refresh metadata after NFO or filename changes.
+- Query the library to verify the result.
+- Treat the Jellyfin API key as an admin secret.
+
+## Unknown file validation
+
+The CLI uses extension matching as a fast path. For unknown extensions, provide
+`ffprobe` in the worker image or keep the file blocked.
