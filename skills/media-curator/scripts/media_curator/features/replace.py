@@ -156,3 +156,27 @@ def replace_candidate(
             result.backup = None
 
     return result
+
+
+def promote_candidate(
+    candidate_root: Path,
+    destination: Path,
+    *,
+    dry_run: bool = False,
+) -> ReplaceResult:
+    """Move a new candidate into a library path that does not exist yet."""
+    if not candidate_root.is_dir():
+        raise ValueError(f"Candidate is not a directory: {candidate_root}")
+    if destination.exists():
+        raise ValueError(f"Destination already exists: {destination}")
+
+    result = ReplaceResult(destination=destination)
+    if dry_run:
+        return result
+
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        candidate_root.rename(destination)
+    except OSError as exc:
+        result.errors.append(f"Promote rename failed: {candidate_root} -> {destination}: {exc}")
+    return result

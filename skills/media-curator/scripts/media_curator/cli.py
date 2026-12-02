@@ -13,7 +13,7 @@ from media_curator.core.media import is_video
 from media_curator.features.nfo.api import generate_mapped_episode_nfos
 from media_curator.features.organize.mapped import organize_mapped_series
 from media_curator.features.organize.movie import folder_name_error, organize_movie
-from media_curator.features.replace import replace_candidate
+from media_curator.features.replace import promote_candidate, replace_candidate
 from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.mapping import MappingError, load
@@ -74,6 +74,11 @@ def build_parser() -> argparse.ArgumentParser:
     stage.add_argument("--staging", type=Path, required=True)
     stage.add_argument("--campaign", type=Path)
     stage.add_argument("--dry-run", action="store_true")
+
+    promote = subparsers.add_parser("promote", help="Move a new candidate into a library")
+    promote.add_argument("--candidate", type=Path, required=True)
+    promote.add_argument("--destination", type=Path, required=True)
+    promote.add_argument("--dry-run", action="store_true")
 
     replace = subparsers.add_parser("replace", help="Replace an existing show or season")
     replace.add_argument("--candidate", type=Path, required=True)
@@ -191,6 +196,17 @@ def _run_stage(args: argparse.Namespace) -> int:
                 {"source": str(source), "destination": str(destination)}
                 for source, destination in result.skipped
             ],
+            "errors": result.errors,
+        }
+    )
+    return 1 if result.errors else 0
+
+
+def _run_promote(args: argparse.Namespace) -> int:
+    result = promote_candidate(args.candidate, args.destination, dry_run=args.dry_run)
+    _emit(
+        {
+            "destination": str(result.destination),
             "errors": result.errors,
         }
     )
@@ -377,6 +393,8 @@ def main(argv: CLIArgs = None) -> int:
             return _run_subtitles(args)
         if args.command == "stage":
             return _run_stage(args)
+        if args.command == "promote":
+            return _run_promote(args)
         if args.command == "replace":
             return _run_replace(args)
         if args.command == "inventory":

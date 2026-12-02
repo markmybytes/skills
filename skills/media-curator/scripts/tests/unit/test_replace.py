@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from media_curator.features.replace import replace_candidate
+from media_curator.features.replace import promote_candidate, replace_candidate
 
 
 def _make_show(root: Path, files: dict[str, str]) -> Path:
@@ -210,3 +210,39 @@ def test_promote_and_rollback_failure_reports_both(
     assert "Rollback failed" in result.errors[1]
     assert not target_root.exists()
     assert candidate.is_dir()
+
+
+def test_promote_new_candidate(tmp_path: Path) -> None:
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    (candidate / "video.mkv").touch()
+    destination = tmp_path / "library" / "Show"
+
+    result = promote_candidate(candidate, destination)
+
+    assert result.errors == []
+    assert result.destination == destination
+    assert not candidate.exists()
+    assert (destination / "video.mkv").exists()
+
+
+def test_promote_dry_run_does_not_move(tmp_path: Path) -> None:
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    destination = tmp_path / "library" / "Show"
+
+    result = promote_candidate(candidate, destination, dry_run=True)
+
+    assert result.errors == []
+    assert candidate.exists()
+    assert not destination.exists()
+
+
+def test_promote_rejects_existing_destination(tmp_path: Path) -> None:
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    destination = tmp_path / "library" / "Show"
+    destination.mkdir(parents=True)
+
+    with pytest.raises(ValueError, match="Destination already exists"):
+        promote_candidate(candidate, destination)
