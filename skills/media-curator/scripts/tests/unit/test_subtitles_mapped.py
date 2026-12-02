@@ -211,6 +211,50 @@ def test_staged_normalizes_locale_tokens(
     assert destination.read_text(encoding="utf-8") == "subtitle"
 
 
+def test_staged_scans_subtitles_beside_source_video(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    episode_dir = staging / "Show"
+    episode_dir.mkdir(parents=True)
+    (episode_dir / "Show - 01.mkv").write_bytes(b"media")
+    subtitle = episode_dir / "Show - 01.cht.srt"
+    subtitle.write_text("subtitle", encoding="utf-8")
+
+    result = place_staged_subtitles(
+        staging, tmp_path / "candidate", from_dict(_episode_map("Show/Show - 01.mkv"))
+    )
+
+    destination = (
+        tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02" / "Show - 01.zh-Hant.srt"
+    )
+    assert result.errors == []
+    assert result.placed == [(subtitle, destination)]
+    assert not subtitle.exists()
+    assert destination.read_text(encoding="utf-8") == "subtitle"
+
+
+def test_staged_prefers_subs_copy_over_sidecar_duplicate(tmp_path: Path) -> None:
+    staging = tmp_path / "staging"
+    subs = staging / "subs"
+    subs.mkdir(parents=True)
+    (staging / "Show - 01.mkv").write_bytes(b"media")
+    preferred = subs / "Show - 01.chs.srt"
+    preferred.write_text("subs", encoding="utf-8")
+    duplicate = staging / "Show - 01.chs.srt"
+    duplicate.write_text("sidecar", encoding="utf-8")
+
+    result = place_staged_subtitles(staging, tmp_path / "candidate", from_dict(_episode_map()))
+
+    destination = (
+        tmp_path / "candidate" / "Show (2026) [tmdbid-123]" / "Season 02" / "Show - 01.zh-CN.srt"
+    )
+    assert result.errors == []
+    assert result.placed == [(preferred, destination)]
+    assert result.skipped == [duplicate]
+    assert result.unpaired == []
+    assert destination.read_text(encoding="utf-8") == "subs"
+    assert duplicate.exists()
+
+
 def test_staged_preserves_flags(tmp_path: Path) -> None:
     staging = tmp_path / "staging"
     subs = staging / "subs"

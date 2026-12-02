@@ -11,6 +11,10 @@ import pytest
 import media_curator.cli as cli
 from media_curator import __version__
 from media_curator.cli import main
+from media_curator.features.nfo.api import MappedNFOResult
+from media_curator.features.organize.mapped import MappedOrganizeResult
+from media_curator.features.organize.movie import MovieOrganizeResult
+from media_curator.features.subtitles.mapped import MappedSubtitleResult
 from media_curator.services.qbittorrent import TorrentStatus
 
 
@@ -897,3 +901,265 @@ def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFi
     )
     capsys.readouterr()
     assert json.loads(campaign.read_text(encoding="utf-8"))["stage"] == "stage"
+
+
+def _mapping_file(tmp_path: Path) -> Path:
+    mapping = tmp_path / "episode-map.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "series": {"title": "Show", "year": 2026, "tmdb_id": 123},
+                "episodes": [{"file": "Show - 01.mkv", "season": 1, "episode": 1, "title": "One"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return mapping
+
+
+def _empty_organize_result() -> MappedOrganizeResult:
+    return MappedOrganizeResult(
+        files_placed=[],
+        subtitles=MappedSubtitleResult(placed=[], errors=[]),
+        nfos=MappedNFOResult(created=[], updated=[], skipped=[], errors=[]),
+        errors=[],
+    )
+
+
+def _patch_organize(monkeypatch: pytest.MonkeyPatch, result: Any) -> dict[str, Any]:
+    captured: dict[str, Any] = {}
+
+    def fake(*_args: Any, **kwargs: Any) -> Any:
+        captured.update(kwargs)
+        return result
+
+    monkeypatch.setattr(cli, "organize_mapped_series", fake)
+    return captured
+
+
+def test_organize_series_no_nfo_no_subs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured = _patch_organize(monkeypatch, _empty_organize_result())
+    mapping = _mapping_file(tmp_path)
+
+    assert (
+        main(
+            [
+                "task",
+                "organize",
+                "series",
+                "s",
+                "o",
+                "--mapping",
+                str(mapping),
+                "--no-nfo",
+                "--no-subs",
+            ]
+        )
+        == 0
+    )
+
+    assert captured["generate_nfo"] is False
+    assert captured["place_subtitles"] is False
+    assert json.loads(capsys.readouterr().out)["errors"] == []
+
+
+def test_organize_series_defaults_enable_nfo_and_subs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured = _patch_organize(monkeypatch, _empty_organize_result())
+    mapping = _mapping_file(tmp_path)
+
+    assert main(["organize", "s", "o", "--mapping", str(mapping)]) == 0
+
+    assert captured["generate_nfo"] is True
+    assert captured["place_subtitles"] is True
+    capsys.readouterr()
+
+
+def _movie_result(**kwargs: Any) -> MovieOrganizeResult:
+    return MovieOrganizeResult(files_placed=[], extras=[], errors=[], **kwargs)
+
+
+def test_organize_movie_no_subs_ignores_unpaired(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _movie_result(subtitles_unpaired=[tmp_path / "orphan.srt"])
+    captured: dict[str, Any] = {}
+
+    def fake(*_args: Any, **kwargs: Any) -> MovieOrganizeResult:
+        captured.update(kwargs)
+        return result
+
+    monkeypatch.setattr(cli, "organize_movie", fake)
+
+    assert (
+        main(
+            [
+                "task",
+                "organize",
+                "movie",
+                "s",
+                "l",
+                "--folder-name",
+                "Movie (2026)",
+                "--no-subs",
+            ]
+        )
+        == 0
+    )
+
+    assert captured["place_subtitles"] is False
+    assert json.loads(capsys.readouterr().out)["errors"] == []
+
+
+def test_organize_movie_unpaired_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _movie_result(subtitles_unpaired=[tmp_path / "orphan.srt"])
+    monkeypatch.setattr(cli, "organize_movie", lambda *_a, **_kw: result)
+
+    assert main(["organize-movie", "s", "l", "--folder-name", "Movie (2026)"]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert [Path(item).name for item in payload["subtitles"]["unpaired"]] == ["orphan.srt"]
+
+
+def _patch_movie_subtitles(
+    monkeypatch: pytest.MonkeyPatch, result: MappedSubtitleResult
+) -> dict[str, Any]:
+    captured: dict[str, Any] = {}
+
+    def fake(staging: Path, library: Path, folder_name: str, **kwargs: Any) -> Any:
+        captured.update(
+            {"staging": staging, "library": library, "folder_name": folder_name, **kwargs}
+        )
+        return result
+
+    monkeypatch.setattr(cli, "place_movie_subtitles", fake)
+    return captured
+
+
+def test_subtitles_movie_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "Movie.cht.srt"
+    destination = tmp_path / "library" / "Movie (2026)" / "Movie.cht.srt"
+    captured = _patch_movie_subtitles(
+        monkeypatch, MappedSubtitleResult(placed=[(source, destination)], errors=[])
+    )
+    staging = tmp_path / "staging"
+    library = tmp_path / "library"
+
+    assert (
+        main(
+            [
+                "task",
+                "subtitles",
+                "movie",
+                str(staging),
+                str(library),
+                "--folder-name",
+                "Movie (2026)",
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["placed"] == [{"source": str(source), "destination": str(destination)}]
+    assert payload["skipped"] == []
+    assert payload["unpaired"] == []
+    assert payload["errors"] == []
+    assert captured == {
+        "staging": staging,
+        "library": library,
+        "folder_name": "Movie (2026)",
+        "dry_run": False,
+    }
+
+
+def test_subtitles_movie_dry_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured = _patch_movie_subtitles(
+        monkeypatch, MappedSubtitleResult(placed=[], errors=[], skipped=[tmp_path / "a.srt"])
+    )
+
+    assert (
+        main(
+            [
+                "task",
+                "subtitles",
+                "movie",
+                "s",
+                "l",
+                "--folder-name",
+                "Movie (2026)",
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+
+    assert captured["dry_run"] is True
+    assert [Path(item).name for item in json.loads(capsys.readouterr().out)["skipped"]] == ["a.srt"]
+
+
+def test_subtitles_movie_unpaired_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_movie_subtitles(
+        monkeypatch, MappedSubtitleResult(placed=[], errors=[], unpaired=[tmp_path / "o.srt"])
+    )
+
+    assert main(["task", "subtitles", "movie", "s", "l", "--folder-name", "F"]) == 1
+
+    assert [Path(item).name for item in json.loads(capsys.readouterr().out)["unpaired"]] == [
+        "o.srt"
+    ]
+
+
+def test_subtitles_movie_errors_exit_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_movie_subtitles(
+        monkeypatch, MappedSubtitleResult(placed=[], errors=["Subtitle destination conflict"])
+    )
+
+    assert main(["task", "subtitles", "movie", "s", "l", "--folder-name", "F"]) == 1
+
+    assert json.loads(capsys.readouterr().out)["errors"] == ["Subtitle destination conflict"]
+
+
+def test_subtitles_movie_requires_folder_name(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["task", "subtitles", "movie", "s", "l"])
+
+    assert exc_info.value.code == 2
+    assert "--folder-name" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("canonical", "alias"),
+    [
+        (
+            ["task", "organize", "series", "s", "o", "--mapping", "m", "--no-nfo", "--no-subs"],
+            ["organize", "s", "o", "--mapping", "m", "--no-nfo", "--no-subs"],
+        ),
+        (
+            ["task", "organize", "movie", "s", "l", "--folder-name", "F", "--no-subs"],
+            ["organize-movie", "s", "l", "--folder-name", "F", "--no-subs"],
+        ),
+    ],
+)
+def test_flag_parity_between_canonical_and_alias(canonical: list[str], alias: list[str]) -> None:
+    parser = cli.build_parser()
+    canonical_parsed = parser.parse_args(canonical)
+    alias_parsed = parser.parse_args(alias)
+
+    assert canonical_parsed.handler is alias_parsed.handler
+    for name in ("no_nfo", "no_subs"):
+        if hasattr(canonical_parsed, name):
+            assert getattr(canonical_parsed, name) is getattr(alias_parsed, name)

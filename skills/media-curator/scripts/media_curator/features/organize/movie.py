@@ -8,6 +8,7 @@ from pathlib import Path
 from media_curator.core.fileops import FileOps
 from media_curator.core.media import is_subtitle, is_video
 from media_curator.features.replace import ARTWORK_STEMS, IMAGE_SUFFIXES
+from media_curator.features.subtitles.naming import normalized_subtitle_name, pairs_with_stem
 
 SUBS_DIR = "subs"
 EXTRA_DIR = "EXTRA"
@@ -66,32 +67,6 @@ def _files(root: Path) -> list[Path]:
     return sorted(path for path in root.rglob("*") if path.is_file())
 
 
-def _pairs_with_stem(subtitle: Path, video_stem: str) -> bool:
-    """Whether a subtitle filename is prefixed by the video stem."""
-    return subtitle.name.startswith((f"{video_stem}.", f"{video_stem}_", f"{video_stem} -"))
-
-
-_LOCALE_ALIASES = {
-    "chs": "zh-CN",
-    "sc": "zh-CN",
-    "zh-cn": "zh-CN",
-    "cht": "zh-Hant",
-    "tc": "zh-Hant",
-    "zh-tw": "zh-Hant",
-    "zh-hk": "zh-Hant",
-    "eng": "en",
-    "jpn": "ja",
-}
-
-
-def _normalized_name(subtitle: Path, video_stem: str) -> str:
-    """Rebuild a subtitle name with locale aliases applied to each token."""
-    suffix = subtitle.stem[len(video_stem) :].lstrip(" ._-")
-    tokens = [_LOCALE_ALIASES.get(token.lower(), token) for token in suffix.split(".") if token]
-    stem = ".".join((video_stem, *tokens))
-    return f"{stem}{subtitle.suffix.lower()}"
-
-
 def _provided_subtitles(source_root: Path, video: Path) -> list[Path]:
     """Subtitles offered in ``subs`` or next to the main video."""
     found: set[Path] = set()
@@ -109,6 +84,7 @@ def organize_movie(
     folder_name: str,
     *,
     dry_run: bool = False,
+    place_subtitles: bool = True,
 ) -> MovieOrganizeResult:
     """Place one movie video into ``library_root/folder_name``.
 
@@ -117,6 +93,10 @@ def organize_movie(
     stem, then moved into the movie folder under ``<video stem>.<tokens>.<ext>``
     with locale aliases applied and a lowercased extension. Artwork moves to
     the movie root, other sidecar files move under ``EXTRA``.
+
+    With ``place_subtitles=False`` no subtitle is touched or reported, and every
+    subtitle under the source tree is left out of the extras sweep so the
+    standalone subtitle task still finds it.
     """
     error = folder_name_error(folder_name)
     if error is not None:
@@ -149,12 +129,12 @@ def organize_movie(
             return result
     result.files_placed.append((video, destination_video))
 
-    subtitles = _provided_subtitles(source_root, video)
+    subtitles = _provided_subtitles(source_root, video) if place_subtitles else []
     for subtitle in subtitles:
-        if not _pairs_with_stem(subtitle, video.stem):
+        if not pairs_with_stem(subtitle, video.stem):
             result.subtitles_unpaired.append(subtitle)
             continue
-        destination = movie_dir / _normalized_name(subtitle, video.stem)
+        destination = movie_dir / normalized_subtitle_name(subtitle, video.stem)
         if destination.exists() and not subtitle.samefile(destination):
             result.subtitle_errors.append(f"Subtitle destination conflict: {destination}")
             continue
@@ -167,6 +147,8 @@ def organize_movie(
 
     for path in files:
         if path == video or path in subtitles:
+            continue
+        if not place_subtitles and is_subtitle(path):
             continue
         relative = path.relative_to(source_root)
         if under_subs(relative):

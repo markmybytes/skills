@@ -16,6 +16,7 @@ from media_curator.features.organize.movie import folder_name_error, organize_mo
 from media_curator.features.replace import promote_candidate, replace_candidate
 from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
+from media_curator.features.subtitles.movie import place_movie_subtitles
 from media_curator.mapping import MappingError, load
 from media_curator.services.notion import NotionClient, NotionConfig, NotionError
 from media_curator.services.qbittorrent import QBitClient, QBitConfig, QBitError
@@ -93,6 +94,8 @@ def _add_organize_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--mapping", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force-nfo", action="store_true")
+    parser.add_argument("--no-nfo", action="store_true", help="Skip NFO generation")
+    parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
     parser.add_argument(
         "--transfer",
         choices=("move", "hardlink", "copy"),
@@ -102,6 +105,14 @@ def _add_organize_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("source", type=Path)
+    parser.add_argument("library", type=Path)
+    parser.add_argument("--folder-name", required=True)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
+
+
+def _add_subtitles_movie_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("staging", type=Path)
     parser.add_argument("library", type=Path)
     parser.add_argument("--folder-name", required=True)
     parser.add_argument("--dry-run", action="store_true")
@@ -205,6 +216,13 @@ def build_parser() -> argparse.ArgumentParser:
         "Place staged subtitle sidecars",
         _add_subtitles_args,
         _run_subtitles,
+    )
+    _leaf(
+        subtitles_sub,
+        "movie",
+        "Place staged movie subtitle sidecars",
+        _add_subtitles_movie_args,
+        _run_subtitles_movie,
     )
 
     verify = task_sub.add_parser("verify", help="Verify library contents")
@@ -473,6 +491,27 @@ def _run_subtitles(args: argparse.Namespace) -> int:
     return 1 if result.errors or result.unpaired else 0
 
 
+def _run_subtitles_movie(args: argparse.Namespace) -> int:
+    result = place_movie_subtitles(
+        args.staging,
+        args.library,
+        args.folder_name,
+        dry_run=args.dry_run,
+    )
+    _emit(
+        {
+            "placed": [
+                {"source": str(source), "destination": str(destination)}
+                for source, destination in result.placed
+            ],
+            "skipped": _path_list(result.skipped),
+            "unpaired": _path_list(result.unpaired),
+            "errors": result.errors,
+        }
+    )
+    return 1 if result.errors or result.unpaired else 0
+
+
 def _run_stage(args: argparse.Namespace) -> int:
     result = stage_copy(
         args.source,
@@ -580,6 +619,8 @@ def _run_organize(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         transfer_mode=args.transfer,
         force_nfo=args.force_nfo,
+        generate_nfo=not args.no_nfo,
+        place_subtitles=not args.no_subs,
     )
     _emit(
         {
@@ -616,6 +657,7 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         args.library,
         args.folder_name,
         dry_run=args.dry_run,
+        place_subtitles=not args.no_subs,
     )
     _emit(
         {
@@ -639,7 +681,8 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
             "errors": result.errors,
         }
     )
-    return 1 if result.errors or result.subtitle_errors or result.subtitles_unpaired else 0
+    subtitle_failure = not args.no_subs and (result.subtitle_errors or result.subtitles_unpaired)
+    return 1 if result.errors or subtitle_failure else 0
 
 
 def _run_verify(args: argparse.Namespace) -> int:

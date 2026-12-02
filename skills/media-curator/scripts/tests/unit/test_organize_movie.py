@@ -223,6 +223,36 @@ def test_subtitle_conflict_is_reported_without_overwrite(tmp_path: Path) -> None
     assert subtitle.exists()
 
 
+def test_place_subtitles_false_leaves_subtitles_for_standalone_task(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    (source_root / "subs").mkdir(parents=True)
+    (source_root / "release").mkdir()
+    video = source_root / "Movie.mkv"
+    video.write_bytes(b"media")
+    subscribed = source_root / "subs" / "Movie.CHT.srt"
+    subscribed.write_text("trad", encoding="utf-8")
+    sidecar = source_root / "Movie.eng.srt"
+    sidecar.write_text("eng", encoding="utf-8")
+    nested = source_root / "release" / "Movie.chs.srt"
+    nested.write_text("simp", encoding="utf-8")
+    unpaired = source_root / "subs" / "Other.srt"
+    unpaired.write_text("other", encoding="utf-8")
+
+    result = organize_movie(source_root, library_root, "Movie (2026)", place_subtitles=False)
+
+    movie_dir = library_root / "Movie (2026)"
+    assert result.errors == []
+    assert result.files_placed == [(video, movie_dir / "Movie.mkv")]
+    assert result.subtitles_placed == []
+    assert result.subtitles_unpaired == []
+    assert result.subtitle_errors == []
+    assert result.extras == []
+    assert not (movie_dir / "EXTRA").exists()
+    for subtitle in (subscribed, sidecar, nested, unpaired):
+        assert subtitle.exists()
+
+
 def test_dry_run_reports_subtitles_without_writing(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"

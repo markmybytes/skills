@@ -9,6 +9,7 @@ from typing import Literal
 
 from media_curator.classification import MediaRole, classify_extension, probe_role
 from media_curator.core.fileops import FileOps
+from media_curator.core.media import is_subtitle
 from media_curator.features.nfo.api import MappedNFOResult, write_episode_nfo
 from media_curator.features.organize.movie import EXTRA_DIR, is_artwork, under_subs
 from media_curator.features.subtitles.mapped import (
@@ -137,12 +138,15 @@ def _archive_extras(
     subtitles_placed: list[tuple[Path, Path]],
     *,
     dry_run: bool,
+    exclude_subtitles: bool = False,
 ) -> tuple[list[tuple[Path, Path]], list[str]]:
     """Move leftover source files into the series tree.
 
     Artwork lands at the series root, existing episode NFOs beside their
     placed video, and everything else under ``EXTRA``. ``subs`` trees and
-    files already handled by the placement stages are left alone.
+    files already handled by the placement stages are left alone. With
+    ``exclude_subtitles`` every subtitle stays in place for the standalone
+    subtitle task.
     """
     file_ops = FileOps(dry_run=dry_run, transfer_mode="move", logger=lambda _line: None)
     excluded = {item.source for item in placed}
@@ -158,6 +162,8 @@ def _archive_extras(
             continue
         relative = path.relative_to(source_root)
         if under_subs(relative):
+            continue
+        if exclude_subtitles and is_subtitle(path):
             continue
         if is_artwork(path):
             destination = series_dir / path.name
@@ -184,8 +190,16 @@ def organize_mapped_series(
     dry_run: bool = False,
     transfer_mode: TransferMode = "hardlink",
     force_nfo: bool = False,
+    generate_nfo: bool = True,
+    place_subtitles: bool = True,
 ) -> MappedOrganizeResult:
-    """Place mapped episodes, subtitles, and authoritative NFO files."""
+    """Place mapped episodes, subtitles, and authoritative NFO files.
+
+    ``generate_nfo=False`` skips only NFO placement. ``place_subtitles=False``
+    skips episode subtitle placement and leaves every subtitle under
+    ``source_root`` out of the extras sweep so the standalone subtitle task
+    still finds it.
+    """
     source_root = source_root.resolve()
     library_root = library_root.resolve()
     planned, errors = _plan_episodes(source_root, library_root, episode_map)
@@ -209,25 +223,31 @@ def organize_mapped_series(
                 file_ops.move_file(item.source, item.destination)
             files_placed.append((item.source, item.destination))
 
-            subtitle_result = place_episode_subtitles(
-                item.source,
-                item.destination,
-                dry_run=dry_run,
-                transfer_mode=transfer_mode,
-            )
-            subtitles.placed.extend(subtitle_result.placed)
-            subtitles.errors.extend(subtitle_result.errors)
+            if place_subtitles:
+                subtitle_result = place_episode_subtitles(
+                    item.source,
+                    item.destination,
+                    dry_run=dry_run,
+                    transfer_mode=transfer_mode,
+                )
+                subtitles.placed.extend(subtitle_result.placed)
+                subtitles.errors.extend(subtitle_result.errors)
             placed.append(item)
         except (OSError, ValueError) as exc:
             errors.append(f"{item.episode.file}: {exc}")
 
     series_dir = library_root / series_directory_name(episode_map.series)
     extras, extra_errors = _archive_extras(
-        source_root, series_dir, placed, subtitles.placed, dry_run=dry_run
+        source_root,
+        series_dir,
+        placed,
+        subtitles.placed,
+        dry_run=dry_run,
+        exclude_subtitles=not place_subtitles,
     )
     errors.extend(extra_errors)
 
-    for item in placed:
+    for item in placed if generate_nfo else []:
         try:
             action = _place_nfo(item.destination, item.episode, dry_run=dry_run, force=force_nfo)
             _record_nfo_action(nfos, item.destination, action)
