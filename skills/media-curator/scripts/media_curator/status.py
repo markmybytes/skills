@@ -20,6 +20,7 @@ _PROPERTY_MAP = {
     "名稱": "title",
     "類型": "type",
     "季度": "season",
+    "發佈年份": "release_year",
     "季節": "season_name",
     "狀態": "status",
     "Context": "context",
