@@ -11,7 +11,7 @@ Collect only missing values:
 
 - Notion row URL or page ID.
 - Requested task: `sync`, `stage`, `subtitles`, `nfo`, `deploy`.
-- qBittorrent URL and API key from environment.
+- qBittorrent URL from environment; API key only when the WebAPI needs one.
 - qBit content path and matching local/SMB path.
 - Media root, staging root, and library root.
 - Subtitle directory or explicit `no subtitles`.
@@ -29,11 +29,15 @@ auto-loads `.env` from the working directory; existing environment variables win
 
 ```text
 MC_QBIT_URL
-MC_QBIT_API_KEY
+MC_QBIT_API_KEY   # optional; unauthenticated access needs none
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
 MC_CAMPAIGN_ROOT
 ```
+
+`MC_QBIT_API_KEY` is optional: without it the CLI sends no `Authorization`
+header, which works for unauthenticated local qBittorrent WebAPI access. An API
+key requires qBittorrent >= v5.2.0.
 
 ## Campaign ownership
 

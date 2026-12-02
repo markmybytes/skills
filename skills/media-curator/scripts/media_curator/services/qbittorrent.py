@@ -32,7 +32,7 @@ class QBitConfig:
     """Connection settings for qBittorrent."""
 
     base_url: str
-    api_key: str
+    api_key: str | None = None
     timeout: float = 30.0
 
 
@@ -77,10 +77,11 @@ class QBitClient:
 
     def _headers(self, content_type: str | None = None) -> dict[str, str]:
         headers = {
-            "Authorization": f"Bearer {self.config.api_key}",
             "Referer": f"{self._base_url}/",
             "Origin": self._base_url,
         }
+        if self.config.api_key:
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
         if content_type is not None:
             headers["Content-Type"] = content_type
         return headers

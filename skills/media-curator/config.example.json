@@ -12,6 +12,8 @@
   },
   "qbit": {
     "url": "http://qbittorrent:8080",
-    "api_key_env": "MC_QBIT_API_KEY"
+    "api_key_env": "MC_QBIT_API_KEY",
+    "api_key_optional": true,
+    "note": "Leave MC_QBIT_API_KEY unset for unauthenticated WebAPI access; an API key requires qBittorrent >= v5.2.0."
   }
 }

@@ -310,9 +310,7 @@ def _qbit_client() -> QBitClient:
     if not base_url:
         raise ValueError("MC_QBIT_URL is required")
     api_key = os.environ.get("MC_QBIT_API_KEY")
-    if not api_key:
-        raise ValueError("MC_QBIT_API_KEY is required")
-    return QBitClient(QBitConfig(base_url=base_url, api_key=api_key))
+    return QBitClient(QBitConfig(base_url=base_url, api_key=api_key or None))
 
 
 def _notion_client() -> NotionClient:
@@ -489,7 +487,6 @@ def _run_task_sync(args: argparse.Namespace) -> int:
             "MC_NOTION_TOKEN",
             "MC_NOTION_DATA_SOURCE_ID",
             "MC_QBIT_URL",
-            "MC_QBIT_API_KEY",
         )
         if not os.environ.get(name)
     ]

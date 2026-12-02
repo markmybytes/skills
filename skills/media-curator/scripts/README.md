@@ -18,11 +18,14 @@ already set in the real environment take precedence.
 
 ```text
 MC_QBIT_URL
-MC_QBIT_API_KEY
+MC_QBIT_API_KEY   # optional; omit for unauthenticated WebAPI access
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
 MC_CAMPAIGN_ROOT
 ```
+
+`MC_QBIT_API_KEY` is optional. Without it requests carry no `Authorization`
+header; an API key requires qBittorrent >= v5.2.0.
 
 ## Commands
 

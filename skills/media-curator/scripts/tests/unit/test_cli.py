@@ -338,14 +338,27 @@ def test_qbit_list_requires_url(
     assert "MC_QBIT_URL" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
-def test_qbit_list_requires_api_key(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+def test_qbit_client_without_api_key(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
     monkeypatch.delenv("MC_QBIT_API_KEY", raising=False)
 
-    assert main(["qbittorrent", "list"]) == 1
-    assert "MC_QBIT_API_KEY" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert cli._qbit_client().config.api_key is None
+
+
+def test_qbit_client_blank_api_key_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_API_KEY", "")
+
+    assert cli._qbit_client().config.api_key is None
+
+
+def test_qbit_client_passes_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_API_KEY", "qbt_test_key")
+
+    assert cli._qbit_client().config.api_key == "qbt_test_key"
 
 
 def test_qbit_list_json(
@@ -782,7 +795,6 @@ _SYNC_ENV = {
     "MC_NOTION_TOKEN": "token",
     "MC_NOTION_DATA_SOURCE_ID": "data-source-1",
     "MC_QBIT_URL": "http://localhost:8080",
-    "MC_QBIT_API_KEY": "api-key",
 }
 
 
@@ -896,6 +908,7 @@ def test_task_sync_requires_env(
     errors = json.loads(capsys.readouterr().out)["errors"]
     for name in _SYNC_ENV:
         assert any(name in error for error in errors)
+    assert not any("MC_QBIT_API_KEY" in error for error in errors)
 
 
 def test_task_sync_requires_campaign_source(

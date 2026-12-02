@@ -5,14 +5,15 @@ auto-loads `.env` from the working directory; existing environment variables win
 
 ## qBittorrent
 
-Requires qBittorrent v5.2.0+／WebAPI v2.14.1+. Requests use
-`Authorization: Bearer <MC_QBIT_API_KEY>`.
+Requires qBittorrent v5.2.0+/WebAPI v2.14.1+ only when using an API key.
+Requests send `Authorization: Bearer <MC_QBIT_API_KEY>` when that variable is
+set and non-empty; otherwise the header is omitted for unauthenticated access.
 
 Environment:
 
 ```text
 MC_QBIT_URL
-MC_QBIT_API_KEY
+MC_QBIT_API_KEY   # optional
 ```
 
 CLI:

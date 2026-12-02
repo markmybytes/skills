@@ -76,6 +76,27 @@ def test_requests_use_bearer_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert request.get_header("Origin") == "http://localhost:8080"
 
 
+@pytest.mark.parametrize("api_key", [None, ""])
+def test_requests_without_api_key_omit_authorization(
+    api_key: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", api_key))
+    opener = Mock()
+    opener.open.return_value = _Response(b"[]")
+    monkeypatch.setattr(client, "_opener", opener)
+
+    client.torrents()
+
+    request = opener.open.call_args.args[0]
+    assert request.get_header("Authorization") is None
+    assert request.get_header("Referer") == "http://localhost:8080/"
+    assert request.get_header("Origin") == "http://localhost:8080"
+
+
+def test_api_key_defaults_to_none() -> None:
+    assert QBitConfig("http://localhost:8080").api_key is None
+
+
 def test_torrents_non_json_response_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
     opener = Mock()
