@@ -114,10 +114,10 @@ Read `references/workflow.md` for state transitions and failure handling.
 ## Current tool boundary
 
 The bundled CLI implements `inventory`, `nfo`, `organize`, and `verify`.
-qBittorrent, Jellyfin, and Notion client libraries are bundled, but the
-tinyMediaManager adapter is not yet exposed through the CLI. Use approved
-MCP/API tools for that step, or stop and report the missing capability. Never
-invent an endpoint or claim a service action succeeded without evidence.
+qBittorrent, Jellyfin, Notion, and tinyMediaManager client libraries are bundled.
+End-to-end service orchestration is not yet exposed through the CLI. Use the
+client libraries or approved MCP/API tools, and never invent an endpoint or claim
+a service action succeeded without evidence.
 ## Output contract
 
 A completed campaign should leave:

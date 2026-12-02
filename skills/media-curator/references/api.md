@@ -26,16 +26,23 @@ Use the WebAPI for:
 No webhook is assumed; poll the API.
 ## tinyMediaManager
 
-Use actions in this order:
+The bundled client is `media_curator.services.tinymediamanager.TMMClient`. It uses
+the `api-key` header and exposes status plus module commands.
+
+Use three requests for TV work:
 
 ```text
-update → scrape → readNfo → rename → writeNfo
+update + scrape
+readNfo
+rename + writeNfo
 ```
+
+Separate requests are required because tinyMediaManager executes `readNfo` in
+the update phase, before `scrape`, when both are sent in one request.
 
 There is no supported API action that directly assigns season/episode numbers.
 NFO is the mapping interface. `readNfo` requires a recent tinyMediaManager API
 version and an unlocked show.
-
 ## Jellyfin
 
 The bundled client is `media_curator.services.jellyfin.JellyfinClient`. It handles
