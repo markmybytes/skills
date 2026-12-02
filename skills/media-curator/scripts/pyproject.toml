@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "media-curator"
+version = "0.1.0"
+description = "Deterministic media organization worker for agent-driven curation"
+readme = "README.md"
+requires-python = ">=3.15"
+authors = [{ name = "markmybytes" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "hypothesis>=6",
+  "mypy>=1.11,<1.20",
+  "pytest>=8",
+  "ruff>=0.9",
+]
+
+[project.scripts]
+media-curator = "media_curator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["media_curator*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+
+[tool.mypy]
+python_version = "3.15"
+strict = true
+files = ["media_curator"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "UP"]

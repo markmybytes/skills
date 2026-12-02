@@ -1,0 +1,178 @@
+"""Mapping-aware media placement into a Jellyfin library."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from media_curator.classification import MediaRole, classify_extension, probe_role
+from media_curator.core.fileops import FileOps
+from media_curator.features.nfo.api import MappedNFOResult, write_episode_nfo
+from media_curator.features.subtitles.mapped import (
+    MappedSubtitleResult,
+    place_episode_subtitles,
+)
+from media_curator.mapping import EpisodeMap, EpisodeMapping, SeriesIdentity
+
+type TransferMode = Literal["move", "hardlink", "copy"]
+
+
+@dataclass(frozen=True)
+class MappedOrganizeResult:
+    """Result of mapping-aware media placement."""
+
+    files_placed: list[tuple[Path, Path]]
+    subtitles: MappedSubtitleResult
+    nfos: MappedNFOResult
+    errors: list[str]
+
+
+@dataclass(frozen=True)
+class _PlacedEpisode:
+    source: Path
+    destination: Path
+    episode: EpisodeMapping
+
+
+def _safe_component(value: str) -> str:
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", value).strip(" .")
+    if not cleaned:
+        raise ValueError("series title produces an empty path component")
+    return cleaned
+
+
+def series_directory_name(series: SeriesIdentity) -> str:
+    """Build the canonical series directory name."""
+    title = _safe_component(series.title)
+    if series.year is not None:
+        title = f"{title} ({series.year})"
+    if series.tmdb_id is not None:
+        title = f"{title} [tmdbid-{series.tmdb_id}]"
+    return title
+
+
+def _validate_video(source: Path) -> None:
+    classification = classify_extension(source)
+    if classification.role is MediaRole.UNKNOWN:
+        if probe_role(source) is not MediaRole.VIDEO:
+            raise ValueError(f"mapped file is not a video: {source.name}")
+    elif classification.role is not MediaRole.VIDEO:
+        raise ValueError(f"mapped file is not a video: {source.name}")
+
+
+def _plan_episodes(
+    source_root: Path,
+    library_root: Path,
+    episode_map: EpisodeMap,
+) -> tuple[list[_PlacedEpisode], list[str]]:
+    planned: list[_PlacedEpisode] = []
+    errors: list[str] = []
+    series_dir = library_root / series_directory_name(episode_map.series)
+
+    for episode in episode_map.episodes:
+        source = (source_root / episode.file).resolve()
+        try:
+            source.relative_to(source_root)
+        except ValueError:
+            errors.append(f"Mapped file escapes source root: {episode.file}")
+            continue
+
+        if not source.is_file():
+            errors.append(f"Mapped video does not exist: {episode.file}")
+            continue
+
+        try:
+            _validate_video(source)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{episode.file}: {exc}")
+            continue
+
+        destination = series_dir / f"Season {episode.season:02d}" / source.name
+        if destination.exists() and not source.samefile(destination):
+            errors.append(f"Destination conflict: {destination}")
+            continue
+        planned.append(_PlacedEpisode(source=source, destination=destination, episode=episode))
+
+    return planned, errors
+
+
+def _record_nfo_action(
+    result: MappedNFOResult,
+    video: Path,
+    action: Literal["created", "updated", "skipped"],
+) -> None:
+    nfo = video.with_suffix(".nfo")
+    if action == "created":
+        result.created.append(nfo)
+    elif action == "updated":
+        result.updated.append(nfo)
+    else:
+        result.skipped.append(nfo)
+
+
+def organize_mapped_series(
+    source_root: Path,
+    library_root: Path,
+    episode_map: EpisodeMap,
+    *,
+    dry_run: bool = False,
+    transfer_mode: TransferMode = "hardlink",
+    force_nfo: bool = False,
+) -> MappedOrganizeResult:
+    """Place mapped episodes, subtitles, and authoritative NFO files."""
+    source_root = source_root.resolve()
+    library_root = library_root.resolve()
+    planned, errors = _plan_episodes(source_root, library_root, episode_map)
+    subtitles = MappedSubtitleResult(placed=[], errors=[])
+    if errors:
+        return MappedOrganizeResult(
+            files_placed=[],
+            subtitles=subtitles,
+            nfos=MappedNFOResult([], [], [], []),
+            errors=errors,
+        )
+
+    file_ops = FileOps(dry_run=dry_run, transfer_mode=transfer_mode, logger=lambda _line: None)
+    files_placed: list[tuple[Path, Path]] = []
+    nfos = MappedNFOResult(created=[], updated=[], skipped=[], errors=[])
+
+    for item in planned:
+        try:
+            if not item.destination.exists():
+                file_ops.move_file(item.source, item.destination)
+            files_placed.append((item.source, item.destination))
+
+            subtitle_result = place_episode_subtitles(
+                item.source,
+                item.destination,
+                dry_run=dry_run,
+                transfer_mode=transfer_mode,
+            )
+            subtitles.placed.extend(subtitle_result.placed)
+            subtitles.errors.extend(subtitle_result.errors)
+
+            if dry_run:
+                nfo = item.destination.with_suffix(".nfo")
+                if nfo.exists() and not force_nfo:
+                    action: Literal["created", "updated", "skipped"] = "skipped"
+                elif nfo.exists():
+                    action = "updated"
+                else:
+                    action = "created"
+            else:
+                action = write_episode_nfo(
+                    item.destination,
+                    item.episode,
+                    dry_run=dry_run,
+                    force=force_nfo,
+                )
+            _record_nfo_action(nfos, item.destination, action)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{item.episode.file}: {exc}")
+
+    errors.extend(subtitles.errors)
+    return MappedOrganizeResult(
+        files_placed=files_placed, subtitles=subtitles, nfos=nfos, errors=errors
+    )
