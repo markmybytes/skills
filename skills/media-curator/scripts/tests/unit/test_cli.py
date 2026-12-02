@@ -564,9 +564,164 @@ def test_notion_list_missing_data_source_never_emits_token(
     assert "secret-token" not in out
 
 
-def test_task_sync_not_implemented(capsys: pytest.CaptureFixture[str]) -> None:
+_SYNC_ENV = {
+    "NOTION_TOKEN": "token",
+    "NOTION_DATA_SOURCE_ID": "data-source-1",
+    "QBIT_URL": "http://localhost:8080",
+    "QBIT_API_KEY": "api-key",
+}
+
+
+def _set_sync_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in _SYNC_ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("MEDIA_CURATOR_CAMPAIGN_ROOT", raising=False)
+
+
+def _patch_sync_api(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    report_errors: tuple[str, ...] = (),
+    sync_errors: tuple[str, ...] = (),
+    planned: tuple[dict[str, Any], ...] = (),
+) -> dict[str, Any]:
+    captured: dict[str, Any] = {}
+    mismatch = {"kind": "notion_complete_campaign_not_done"}
+
+    class FakeReport:
+        def __init__(self) -> None:
+            self.errors = list(report_errors)
+
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "notion_rows": [],
+                "torrents": [],
+                "campaigns": [],
+                "mismatches": [mismatch],
+                "warnings": [],
+                "errors": list(self.errors),
+            }
+
+    class FakeSyncReport:
+        def __init__(self, dry_run: bool) -> None:
+            self.dry_run = dry_run
+            self.errors = list(sync_errors)
+
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "checked": [],
+                "planned": list(planned),
+                "applied": [] if self.dry_run else list(planned),
+                "skipped": [],
+                "mismatches": [mismatch],
+                "errors": list(self.errors),
+            }
+
+    def collect_status(**kwargs: Any) -> FakeReport:
+        captured["collect"] = kwargs
+        captured["report"] = FakeReport()
+        return captured["report"]
+
+    def sync_status(
+        report: object, notion_client: object, *, dry_run: bool = False
+    ) -> FakeSyncReport:
+        captured["sync"] = {"report": report, "notion_client": notion_client, "dry_run": dry_run}
+        return FakeSyncReport(dry_run)
+
+    monkeypatch.setattr(cli, "collect_status", collect_status)
+    monkeypatch.setattr(cli, "sync_status", sync_status)
+    return captured
+
+
+def test_task_sync_dry_run_shows_planned(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_sync_env(monkeypatch)
+    planned = ({"campaign_id": "c1", "from": "下載中", "to": "下載完成"},)
+    captured = _patch_sync_api(monkeypatch, planned=planned)
+
+    assert main(["task", "sync", "--campaign-root", str(tmp_path), "--dry-run"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["planned"] == list(planned)
+    assert payload["applied"] == []
+    assert payload["mismatches"] == [{"kind": "notion_complete_campaign_not_done"}]
+    assert captured["sync"]["dry_run"] is True
+    assert captured["sync"]["report"] is captured["report"]
+    assert captured["collect"]["campaign_root"] == tmp_path
+    assert captured["collect"]["campaign_path"] is None
+    assert captured["collect"]["data_source_id"] == "data-source-1"
+
+
+def test_task_sync_apply_writes_without_dry_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_sync_env(monkeypatch)
+    planned = ({"campaign_id": "c1", "from": "下載中", "to": "下載完成"},)
+    captured = _patch_sync_api(monkeypatch, planned=planned)
+    campaign = tmp_path / "campaign.json"
+
+    assert main(["task", "sync", "--campaign", str(campaign)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["applied"] == list(planned)
+    assert captured["sync"]["dry_run"] is False
+    assert captured["collect"]["campaign_path"] == campaign
+
+
+def test_task_sync_requires_env(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in _SYNC_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(cli, "collect_status", lambda **_: pytest.fail("collect requested"))
+    monkeypatch.setattr(cli, "sync_status", lambda *_, **__: pytest.fail("sync requested"))
+
+    assert main(["task", "sync", "--campaign-root", str(tmp_path)]) == 1
+
+    errors = json.loads(capsys.readouterr().out)["errors"]
+    for name in _SYNC_ENV:
+        assert any(name in error for error in errors)
+
+
+def test_task_sync_requires_campaign_source(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_sync_env(monkeypatch)
+    monkeypatch.setattr(cli, "collect_status", lambda **_: pytest.fail("collect requested"))
+    monkeypatch.setattr(cli, "sync_status", lambda *_, **__: pytest.fail("sync requested"))
+
     assert main(["task", "sync"]) == 1
-    assert "not implemented" in json.loads(capsys.readouterr().out)["errors"][0]
+
+    errors = json.loads(capsys.readouterr().out)["errors"]
+    assert "MEDIA_CURATOR_CAMPAIGN_ROOT" in errors[0]
+
+
+def test_task_sync_partial_report_errors_exit_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_sync_env(monkeypatch)
+    captured = _patch_sync_api(monkeypatch, report_errors=("notion query failed",))
+
+    assert main(["task", "sync", "--campaign-root", str(tmp_path)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["errors"] == ["notion query failed"]
+    assert payload["mismatches"] == [{"kind": "notion_complete_campaign_not_done"}]
+    assert "sync" not in captured
+
+
+def test_task_sync_sync_errors_exit_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_sync_env(monkeypatch)
+    _patch_sync_api(monkeypatch, sync_errors=("Notion update failed for page p1",))
+
+    assert main(["task", "sync", "--campaign-root", str(tmp_path)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["errors"] == ["Notion update failed for page p1"]
+    assert payload["planned"] == []
 
 
 def test_help_lists_canonical_commands(capsys: pytest.CaptureFixture[str]) -> None:

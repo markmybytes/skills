@@ -20,14 +20,11 @@ from media_curator.mapping import MappingError, load
 from media_curator.services.notion import NotionClient, NotionConfig, NotionError
 from media_curator.services.qbittorrent import QBitClient, QBitConfig, QBitError
 from media_curator.status import collect_status, normalize_notion_page
+from media_curator.sync import sync_status
 from media_curator.verification import verify_mapped_library
 
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
-
-
-def _add_no_args(_parser: argparse.ArgumentParser) -> None:
-    """Leaf that takes no arguments of its own."""
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -41,6 +38,12 @@ def _add_status_args(parser: argparse.ArgumentParser) -> None:
         choices=("all", "notion", "qbittorrent", "campaign"),
         default="all",
     )
+
+
+def _add_task_sync_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--campaign-root", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
 
 
 def _add_inventory_args(parser: argparse.ArgumentParser) -> None:
@@ -177,7 +180,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     task = subparsers.add_parser("task", help="Curation task steps")
     task_sub = task.add_subparsers(dest="action", required=True)
-    _leaf(task_sub, "sync", "Sync Notion status (not implemented)", _add_no_args, _run_task_sync)
+    _leaf(
+        task_sub, "sync", "Sync Notion status from campaigns", _add_task_sync_args, _run_task_sync
+    )
     _leaf(task_sub, "stage", "Copy qBit content to media staging", _add_stage_args, _run_stage)
     _leaf(task_sub, "nfo", "Generate NFO files from an episode map", _add_nfo_args, _run_nfo)
 
@@ -359,6 +364,16 @@ def _run_notion_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _campaign_root(args: argparse.Namespace) -> Path | None:
+    explicit: Path | None = args.campaign_root
+    if explicit is not None:
+        return explicit
+    env_root: str | None = os.environ.get("MEDIA_CURATOR_CAMPAIGN_ROOT")
+    if not env_root:
+        return None
+    return Path(env_root)
+
+
 def _run_status(args: argparse.Namespace) -> int:
     notion_client = None
     data_source_id = None
@@ -378,10 +393,7 @@ def _run_status(args: argparse.Namespace) -> int:
         except ValueError as exc:
             source_errors.append(str(exc))
 
-    campaign_root = args.campaign_root
-    if campaign_root is None:
-        env_root = os.environ.get("MEDIA_CURATOR_CAMPAIGN_ROOT")
-        campaign_root = Path(env_root) if env_root else None
+    campaign_root = _campaign_root(args)
     if args.source in ("all", "campaign") and args.campaign is None and campaign_root is None:
         source_errors.append(
             "campaign source requires --campaign, --campaign-root or MEDIA_CURATOR_CAMPAIGN_ROOT"
@@ -405,9 +417,38 @@ def _run_status(args: argparse.Namespace) -> int:
     return 1 if payload["errors"] else 0
 
 
-def _run_task_sync(_args: argparse.Namespace) -> int:
-    _emit({"errors": ["task sync is not implemented"]})
-    return 1
+def _run_task_sync(args: argparse.Namespace) -> int:
+    source_errors = [
+        f"{name} is required"
+        for name in ("NOTION_TOKEN", "NOTION_DATA_SOURCE_ID", "QBIT_URL", "QBIT_API_KEY")
+        if not os.environ.get(name)
+    ]
+    campaign_root = _campaign_root(args)
+    if args.campaign is None and campaign_root is None:
+        source_errors.append(
+            "campaign source requires --campaign, --campaign-root or MEDIA_CURATOR_CAMPAIGN_ROOT"
+        )
+    if source_errors:
+        _emit({"errors": source_errors})
+        return 1
+
+    notion_client = _notion_client()
+    data_source_id = _notion_data_source_id()
+    qbit_client = _qbit_client()
+    report = collect_status(
+        campaign_root=campaign_root,
+        campaign_path=args.campaign,
+        notion_client=notion_client,
+        qbit_client=qbit_client,
+        data_source_id=data_source_id,
+    )
+    if report.errors:
+        _emit(report.to_dict())
+        return 1
+
+    result = sync_status(report, notion_client, dry_run=args.dry_run)
+    _emit(result.to_dict())
+    return 1 if result.errors else 0
 
 
 def _run_subtitles(args: argparse.Namespace) -> int:

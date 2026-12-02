@@ -255,6 +255,16 @@ def _campaign_mismatches(
                         "notion_status": notion_row.get("status"),
                     }
                 )
+        if notion_ok and notion_row is not None and campaign.get("stage") != "done":
+            if notion_row.get("status") == "完成":
+                mismatches.append(
+                    {
+                        "kind": "notion_complete_campaign_not_done",
+                        "campaign_id": campaign_id,
+                        "notion_page_id": page_id,
+                        "campaign_stage": campaign.get("stage"),
+                    }
+                )
     return mismatches
 
 

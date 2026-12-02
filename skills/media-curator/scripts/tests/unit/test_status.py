@@ -155,7 +155,7 @@ def test_notion_filter_only_shapes_output(tmp_path: Path) -> None:
 
 def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) -> None:
     root = tmp_path / "campaigns"
-    _write_campaign(root, "one", notion_page_id="p1", qbit_hash="h1")
+    _write_campaign(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion(
         [
             _page("p1", **{"狀態": _select("完成")}),
@@ -178,7 +178,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
 
 def test_filtered_qbit_torrent_does_not_create_missing_mismatch(tmp_path: Path) -> None:
     root = tmp_path / "campaigns"
-    _write_campaign(root, "one", notion_page_id="p1", qbit_hash="h1")
+    _write_campaign(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p1", **{"狀態": _select("完成")})])
     qbit = _FakeQBit(
         [
@@ -278,7 +278,7 @@ def test_corrupt_campaign_in_root_is_skipped_with_warning(tmp_path: Path) -> Non
 
 def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
     root = tmp_path / "campaigns"
-    _write_campaign(root, "one", notion_page_id="p1", qbit_hash="h1")
+    _write_campaign(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("完成")})])
     qbit = _FakeQBit([_torrent("h1", name="Unrelated")])
 
@@ -310,6 +310,7 @@ def test_same_name_never_matches(tmp_path: Path) -> None:
         ("download", "下載中", True, "qbit_complete_notion_downloading"),
         ("download", "下載完成", False, "notion_complete_qbit_incomplete"),
         ("download", "待字幕", False, "notion_complete_qbit_incomplete"),
+        ("download", "完成", True, "notion_complete_campaign_not_done"),
         ("done", "整理中", True, "campaign_done_notion_incomplete"),
     ],
 )
@@ -338,6 +339,24 @@ def test_mismatch_detection(
 
     assert expected in [item["kind"] for item in report.mismatches]
     assert report.errors == []
+
+
+@pytest.mark.parametrize(
+    ("stage", "expected"),
+    [("download", True), ("done", False)],
+)
+def test_notion_complete_campaign_not_done(tmp_path: Path, stage: str, expected: bool) -> None:
+    root = tmp_path / "campaigns"
+    _write_campaign(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("完成")})])
+    qbit = _FakeQBit([_torrent("h1")])
+
+    report = collect_status(campaign_root=root, notion_client=notion, qbit_client=qbit)
+
+    kinds = [item["kind"] for item in report.mismatches]
+    assert ("notion_complete_campaign_not_done" in kinds) is expected
+    assert report.errors == []
+    assert report.warnings == []
 
 
 def test_partial_source_failure_keeps_other_data(tmp_path: Path) -> None:

@@ -1,0 +1,310 @@
+"""Tests for the deterministic Notion status sync engine."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from media_curator.services.notion import NotionError
+from media_curator.status import StatusReport
+from media_curator.sync import SyncReport, sync_status
+
+
+class _FakeNotion:
+    """Stub Notion client recording property updates."""
+
+    def __init__(self, fail_pages: set[str] | None = None) -> None:
+        self.updates: list[dict[str, Any]] = []
+        self.fail_pages = fail_pages or set()
+
+    def update_page_properties(self, page_id: str, properties: dict[str, Any]) -> dict[str, Any]:
+        if page_id in self.fail_pages:
+            raise NotionError(f"denied {page_id}")
+        self.updates.append({"page_id": page_id, "properties": properties})
+        return {"id": page_id}
+
+
+def _campaign(
+    campaign_id: str = "c1",
+    *,
+    stage: str = "download",
+    page_id: str | None = "p1",
+    torrent_hash: str | None = "h1",
+) -> dict[str, Any]:
+    return {
+        "campaign_id": campaign_id,
+        "stage": stage,
+        "media_root": "/media",
+        "notion_page_id": page_id,
+        "qbit_hash": torrent_hash,
+    }
+
+
+def _row(page_id: str = "p1", status: str | None = "下載中") -> dict[str, Any]:
+    return {"page_id": page_id, "status": status}
+
+
+def _torrent(
+    torrent_hash: str = "h1",
+    *,
+    state: str = "uploading",
+    complete: bool = True,
+) -> dict[str, Any]:
+    return {
+        "hash": torrent_hash,
+        "name": "Release",
+        "state": state,
+        "progress": 1.0 if complete else 0.2,
+        "completion_on": 1 if complete else 0,
+        "content_path": "/downloads/Release",
+        "size": 10,
+        "complete": complete,
+    }
+
+
+def _report(
+    *,
+    campaigns: list[dict[str, Any]] | None = None,
+    rows: list[dict[str, Any]] | None = None,
+    torrents: list[dict[str, Any]] | None = None,
+    mismatches: list[dict[str, Any]] | None = None,
+) -> StatusReport:
+    return StatusReport(
+        campaigns=list(campaigns or []),
+        notion_rows=list(rows or []),
+        torrents=list(torrents or []),
+        mismatches=list(mismatches or []),
+    )
+
+
+@pytest.mark.parametrize("current", ["待下載", "下載中"])
+def test_complete_torrent_marks_downloaded(current: str) -> None:
+    client = _FakeNotion()
+    report = _report(campaigns=[_campaign()], rows=[_row(status=current)], torrents=[_torrent()])
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["下載完成"]
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "下載完成"}}}
+
+
+def test_stage_promotes_downloaded_to_waiting_subtitles() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign(stage="stage")],
+        rows=[_row(status="下載完成")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["待字幕"]
+
+
+def test_done_stage_marks_complete() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign(stage="done")],
+        rows=[_row(status="待字幕")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["完成"]
+
+
+@pytest.mark.parametrize("state", ["error", "missingFiles"])
+def test_error_torrent_marks_blocked(state: str) -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign()],
+        rows=[_row(status="下載中")],
+        torrents=[_torrent(state=state, complete=False)],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["阻塞"]
+
+
+def test_broken_torrent_does_nothing() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign()],
+        rows=[_row(status="下載中")],
+        torrents=[_torrent(state="broken", complete=False)],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert result.applied == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "no_transition"
+
+
+@pytest.mark.parametrize(
+    ("current", "stage", "state", "complete"),
+    [
+        ("阻塞", "download", "error", False),
+        ("阻塞", "download", "uploading", True),
+        ("完成", "done", "uploading", True),
+        ("完成", "stage", "error", False),
+    ],
+)
+def test_terminal_states_are_never_overwritten(
+    current: str, stage: str, state: str, complete: bool
+) -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign(stage=stage)],
+        rows=[_row(status=current)],
+        torrents=[_torrent(state=state, complete=complete)],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "terminal"
+
+
+def test_already_downloaded_is_skipped() -> None:
+    client = _FakeNotion()
+    report = _report(campaigns=[_campaign()], rows=[_row(status="下載完成")], torrents=[_torrent()])
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert result.skipped[0]["reason"] == "no_transition"
+
+
+def test_unmatched_notion_row_writes_nothing() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign(page_id="p9")],
+        rows=[_row(page_id="p1", status="下載中")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "unmatched_notion"
+
+
+def test_missing_torrent_writes_nothing() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign(torrent_hash="h9")],
+        rows=[_row(status="下載中")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
+
+
+def test_dry_run_plans_without_applying() -> None:
+    client = _FakeNotion()
+    report = _report(campaigns=[_campaign()], rows=[_row(status="下載中")], torrents=[_torrent()])
+
+    result = sync_status(report, client, dry_run=True)
+
+    assert [write["to"] for write in result.planned] == ["下載完成"]
+    assert result.applied == []
+    assert client.updates == []
+
+
+def test_failed_patch_continues_remaining_writes() -> None:
+    client = _FakeNotion(fail_pages={"p1"})
+    report = _report(
+        campaigns=[
+            _campaign("c1", page_id="p1", torrent_hash="h1"),
+            _campaign("c2", page_id="p2", torrent_hash="h2"),
+        ],
+        rows=[_row("p1", "下載中"), _row("p2", "下載中")],
+        torrents=[_torrent("h1"), _torrent("h2")],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["notion_page_id"] for write in result.applied] == ["p2"]
+    assert len(result.errors) == 1
+    assert "p1" in result.errors[0]
+
+
+def test_property_payload_is_select_only() -> None:
+    client = _FakeNotion()
+    report = _report(campaigns=[_campaign()], rows=[_row(status="下載中")], torrents=[_torrent()])
+
+    sync_status(report, client)
+
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "下載完成"}}}
+
+
+def test_reverse_mismatch_is_carried_but_not_written() -> None:
+    client = _FakeNotion()
+    mismatch = {
+        "kind": "notion_complete_campaign_not_done",
+        "campaign_id": "c1",
+        "notion_page_id": "p1",
+    }
+    report = _report(
+        campaigns=[_campaign(stage="download")],
+        rows=[_row(status="完成")],
+        torrents=[_torrent()],
+        mismatches=[mismatch],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.mismatches == [mismatch]
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "terminal"
+
+
+def test_snapshot_errors_are_carried() -> None:
+    client = _FakeNotion()
+    report = _report(campaigns=[_campaign()], rows=[_row(status="下載中")])
+    report.errors.append("Notion query failed: down")
+    report.torrents = [_torrent()]
+
+    result = sync_status(report, client)
+
+    assert "Notion query failed: down" in result.errors
+
+
+def test_rerun_is_idempotent() -> None:
+    client = _FakeNotion()
+    first = _report(campaigns=[_campaign()], rows=[_row(status="下載中")], torrents=[_torrent()])
+
+    applied = sync_status(first, client)
+    assert len(applied.applied) == 1
+
+    second = _report(campaigns=[_campaign()], rows=[_row(status="下載完成")], torrents=[_torrent()])
+    rerun = sync_status(second, client)
+
+    assert rerun.planned == []
+    assert rerun.applied == []
+    assert len(client.updates) == 1
+
+
+def test_to_dict_is_json_serializable() -> None:
+    result = sync_status(
+        _report(campaigns=[_campaign()], rows=[_row(status="下載中")], torrents=[_torrent()]),
+        _FakeNotion(),
+        dry_run=True,
+    )
+
+    payload = result.to_dict()
+
+    assert isinstance(result, SyncReport)
+    assert payload["planned"] == result.planned
+    assert payload["applied"] == []
