@@ -305,12 +305,28 @@ def _path_list(paths: Sequence[Path]) -> list[str]:
     return [str(path) for path in paths]
 
 
-def _qbit_client() -> QBitClient:
+def _env_value(name: str) -> str | None:
+    return os.environ.get(name) or None
+
+
+def _qbit_config_from_env() -> QBitConfig:
+    """Build qBittorrent config from the environment, blank values read as unset."""
     base_url = os.environ.get("MC_QBIT_URL")
     if not base_url:
         raise ValueError("MC_QBIT_URL is required")
-    api_key = os.environ.get("MC_QBIT_API_KEY")
-    return QBitClient(QBitConfig(base_url=base_url, api_key=api_key or None))
+    return QBitConfig(
+        base_url=base_url,
+        app_auth=os.environ.get("MC_QBIT_AUTH") or "auto",
+        api_key=_env_value("MC_QBIT_API_KEY"),
+        username=_env_value("MC_QBIT_USER"),
+        password=_env_value("MC_QBIT_PASSWORD"),
+        proxy_user=_env_value("MC_QBIT_PROXY_USER"),
+        proxy_password=_env_value("MC_QBIT_PROXY_PASSWORD"),
+    )
+
+
+def _qbit_client() -> QBitClient:
+    return QBitClient(_qbit_config_from_env())
 
 
 def _notion_client() -> NotionClient:

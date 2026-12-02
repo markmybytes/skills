@@ -11,7 +11,8 @@ Collect only missing values:
 
 - Notion row URL or page ID.
 - Requested task: `sync`, `stage`, `subtitles`, `nfo`, `deploy`.
-- qBittorrent URL from environment; API key only when the WebAPI needs one.
+- qBittorrent URL from environment; API key or login only when the WebAPI
+  needs one.
 - qBit content path and matching local/SMB path.
 - Media root, staging root, and library root.
 - Subtitle directory or explicit `no subtitles`.
@@ -29,15 +30,28 @@ auto-loads `.env` from the working directory; existing environment variables win
 
 ```text
 MC_QBIT_URL
-MC_QBIT_API_KEY   # optional; unauthenticated access needs none
+MC_QBIT_AUTH          # auto | none | cookie | bearer; default auto
+MC_QBIT_API_KEY       # bearer mode; requires qBittorrent >= v5.2.0
+MC_QBIT_USER          # cookie mode
+MC_QBIT_PASSWORD      # cookie mode
+MC_QBIT_PROXY_USER    # optional proxy Basic auth
+MC_QBIT_PROXY_PASSWORD
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
 MC_CAMPAIGN_ROOT
 ```
 
-`MC_QBIT_API_KEY` is optional: without it the CLI sends no `Authorization`
-header, which works for unauthenticated local qBittorrent WebAPI access. An API
-key requires qBittorrent >= v5.2.0.
+qBittorrent auth is layered. A proxy (tinyauth/nginx) may demand Basic auth while
+qBittorrent itself needs none, a cookie login, or a Bearer API key.
+`MC_QBIT_AUTH=auto` picks bearer when `MC_QBIT_API_KEY` is set, else cookie when
+`MC_QBIT_USER` and `MC_QBIT_PASSWORD` are set, else none. Cookie mode POSTs to
+`/api/v2/auth/login` and reuses the returned `SID` cookie (qBittorrent < v5.2);
+an API key requires qBittorrent >= v5.2.0.
+
+Proxy Basic and qBittorrent Bearer cannot share one `Authorization` header, so
+the CLI refuses that combination and exits with an error. Use cookie login
+behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
++ cookie login is supported.
 
 ## Campaign ownership
 

@@ -5,16 +5,39 @@ auto-loads `.env` from the working directory; existing environment variables win
 
 ## qBittorrent
 
-Requires qBittorrent v5.2.0+/WebAPI v2.14.1+ only when using an API key.
-Requests send `Authorization: Bearer <MC_QBIT_API_KEY>` when that variable is
-set and non-empty; otherwise the header is omitted for unauthenticated access.
+Auth is layered: an optional proxy in front of qBittorrent (tinyauth/nginx) may
+require HTTP Basic auth, while qBittorrent itself needs none, a cookie login, or
+a Bearer API key.
 
 Environment:
 
 ```text
 MC_QBIT_URL
-MC_QBIT_API_KEY   # optional
+MC_QBIT_AUTH          # auto | none | cookie | bearer; default auto
+MC_QBIT_API_KEY       # bearer mode
+MC_QBIT_USER          # cookie mode
+MC_QBIT_PASSWORD      # cookie mode
+MC_QBIT_PROXY_USER    # optional proxy Basic auth
+MC_QBIT_PROXY_PASSWORD
 ```
+
+Modes:
+
+- `auto`: bearer when `MC_QBIT_API_KEY` is set, else cookie when both
+  `MC_QBIT_USER` and `MC_QBIT_PASSWORD` are set, else none.
+- `none`: no qBittorrent auth; refuses stray credentials.
+- `cookie`: POSTs `username`/`password` to `/api/v2/auth/login` as
+  `application/x-www-form-urlencoded` and reuses the returned `SID` cookie.
+  Works on qBittorrent < v5.2.
+- `bearer`: sends `Authorization: Bearer <MC_QBIT_API_KEY>`; requires
+  qBittorrent v5.2.0+/WebAPI v2.14.1+.
+
+Proxy Basic auth needs both `MC_QBIT_PROXY_USER` and `MC_QBIT_PROXY_PASSWORD`.
+Proxy Basic + cookie login is supported. Proxy Basic + Bearer is refused: a
+single `Authorization` header cannot carry both schemes, so use cookie login
+behind the proxy, a separate API ingress, or a proxy API-key header.
+
+Every request sends `Referer` and `Origin`.
 
 CLI:
 

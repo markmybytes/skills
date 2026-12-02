@@ -23,6 +23,11 @@ from media_curator.verification import VerificationResult
 _MC_ENV = (
     "MC_QBIT_URL",
     "MC_QBIT_API_KEY",
+    "MC_QBIT_AUTH",
+    "MC_QBIT_USER",
+    "MC_QBIT_PASSWORD",
+    "MC_QBIT_PROXY_USER",
+    "MC_QBIT_PROXY_PASSWORD",
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
     "MC_CAMPAIGN_ROOT",
@@ -344,21 +349,109 @@ def test_qbit_client_without_api_key(
     monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
     monkeypatch.delenv("MC_QBIT_API_KEY", raising=False)
 
-    assert cli._qbit_client().config.api_key is None
+    config = cli._qbit_client().config
+    assert config.api_key is None
+    assert config.app_auth == "none"
 
 
 def test_qbit_client_blank_api_key_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
     monkeypatch.setenv("MC_QBIT_API_KEY", "")
 
-    assert cli._qbit_client().config.api_key is None
+    config = cli._qbit_client().config
+    assert config.api_key is None
+    assert config.app_auth == "none"
 
 
 def test_qbit_client_passes_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
     monkeypatch.setenv("MC_QBIT_API_KEY", "qbt_test_key")
 
-    assert cli._qbit_client().config.api_key == "qbt_test_key"
+    config = cli._qbit_client().config
+    assert config.api_key == "qbt_test_key"
+    assert config.app_auth == "bearer"
+
+
+def test_qbit_client_cookie_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_USER", "admin")
+    monkeypatch.setenv("MC_QBIT_PASSWORD", "s3cret")
+
+    config = cli._qbit_client().config
+    assert config.app_auth == "cookie"
+    assert (config.username, config.password) == ("admin", "s3cret")
+
+
+def test_qbit_client_proxy_basic_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_PROXY_USER", "edge")
+    monkeypatch.setenv("MC_QBIT_PROXY_PASSWORD", "pw")
+
+    config = cli._qbit_client().config
+    assert (config.proxy_user, config.proxy_password) == ("edge", "pw")
+    assert config.app_auth == "none"
+
+
+def test_qbit_client_blank_proxy_values_are_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_PROXY_USER", "")
+    monkeypatch.setenv("MC_QBIT_PROXY_PASSWORD", "")
+
+    config = cli._qbit_client().config
+    assert config.proxy_user is None
+    assert config.proxy_password is None
+
+
+def test_qbit_client_explicit_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_AUTH", "cookie")
+    monkeypatch.setenv("MC_QBIT_USER", "admin")
+    monkeypatch.setenv("MC_QBIT_PASSWORD", "s3cret")
+
+    assert cli._qbit_client().config.app_auth == "cookie"
+
+
+def test_qbit_client_rejects_invalid_mode(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_AUTH", "digest")
+
+    assert main(["qbittorrent", "list"]) == 1
+    assert "MC_QBIT_AUTH" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_qbit_client_rejects_partial_proxy_credentials(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_PROXY_USER", "edge")
+
+    assert main(["qbittorrent", "list"]) == 1
+    assert "MC_QBIT_PROXY_PASSWORD" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_qbit_client_rejects_proxy_basic_with_bearer(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_PROXY_USER", "edge")
+    monkeypatch.setenv("MC_QBIT_PROXY_PASSWORD", "pw")
+    monkeypatch.setenv("MC_QBIT_API_KEY", "qbt_test_key")
+
+    assert main(["qbittorrent", "list"]) == 1
+    errors = json.loads(capsys.readouterr().out)["errors"]
+    assert "Authorization header" in errors[0]
+
+
+def test_qbit_client_rejects_cookie_without_password(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.setenv("MC_QBIT_USER", "admin")
+
+    assert main(["qbittorrent", "list"]) == 1
+    assert "MC_QBIT_PASSWORD" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
 def test_qbit_list_json(
@@ -909,6 +1002,22 @@ def test_task_sync_requires_env(
     for name in _SYNC_ENV:
         assert any(name in error for error in errors)
     assert not any("MC_QBIT_API_KEY" in error for error in errors)
+
+
+def test_task_sync_works_with_cookie_auth_and_no_api_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_sync_env(monkeypatch)
+    monkeypatch.setenv("MC_QBIT_USER", "admin")
+    monkeypatch.setenv("MC_QBIT_PASSWORD", "s3cret")
+    captured = _patch_sync_api(monkeypatch)
+
+    assert main(["task", "sync", "--campaign-root", str(tmp_path), "--dry-run"]) == 0
+    capsys.readouterr()
+
+    qbit_config = captured["collect"]["qbit_client"].config
+    assert qbit_config.app_auth == "cookie"
+    assert qbit_config.api_key is None
 
 
 def test_task_sync_requires_campaign_source(

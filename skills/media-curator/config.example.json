@@ -12,8 +12,15 @@
   },
   "qbit": {
     "url": "http://qbittorrent:8080",
-    "api_key_env": "MC_QBIT_API_KEY",
-    "api_key_optional": true,
-    "note": "Leave MC_QBIT_API_KEY unset for unauthenticated WebAPI access; an API key requires qBittorrent >= v5.2.0."
+    "auth": {
+      "mode_env": "MC_QBIT_AUTH",
+      "mode": "auto",
+      "bearer_api_key_env": "MC_QBIT_API_KEY",
+      "cookie_user_env": "MC_QBIT_USER",
+      "cookie_password_env": "MC_QBIT_PASSWORD",
+      "proxy_user_env": "MC_QBIT_PROXY_USER",
+      "proxy_password_env": "MC_QBIT_PROXY_PASSWORD",
+      "note": "auto = bearer when the API key is set, else cookie when user and password are set, else none. Proxy Basic auth must be paired with none or cookie auth; Basic plus Bearer cannot share the Authorization header. All secrets stay in the environment."
+    }
   }
 }

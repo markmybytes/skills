@@ -18,14 +18,27 @@ already set in the real environment take precedence.
 
 ```text
 MC_QBIT_URL
-MC_QBIT_API_KEY   # optional; omit for unauthenticated WebAPI access
+MC_QBIT_AUTH          # auto | none | cookie | bearer; default auto
+MC_QBIT_API_KEY       # bearer mode; requires qBittorrent >= v5.2.0
+MC_QBIT_USER          # cookie mode
+MC_QBIT_PASSWORD      # cookie mode
+MC_QBIT_PROXY_USER    # optional proxy Basic auth
+MC_QBIT_PROXY_PASSWORD
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
 MC_CAMPAIGN_ROOT
 ```
 
-`MC_QBIT_API_KEY` is optional. Without it requests carry no `Authorization`
-header; an API key requires qBittorrent >= v5.2.0.
+qBittorrent auth is layered: the proxy (tinyauth/nginx) may require Basic auth
+while qBittorrent itself needs none, a cookie login, or a Bearer API key.
+`MC_QBIT_AUTH=auto` picks bearer when `MC_QBIT_API_KEY` is set, otherwise cookie
+when `MC_QBIT_USER` and `MC_QBIT_PASSWORD` are set, otherwise none. Cookie mode
+POSTs to `/api/v2/auth/login` and reuses the returned `SID` cookie, which works
+on qBittorrent < v5.2; an API key requires qBittorrent >= v5.2.0.
+
+Proxy Basic and qBittorrent Bearer are refused together: one `Authorization`
+header cannot carry both schemes. Use cookie login behind the proxy, a separate
+API ingress, or a proxy API-key header instead. Proxy Basic + cookie is allowed.
 
 ## Commands
 
