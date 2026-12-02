@@ -3,11 +3,11 @@
 import argparse
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from media_curator import __version__
-from media_curator.campaign import load as load_campaign
 from media_curator.classification import classify_extension
 from media_curator.core.media import is_video
 from media_curator.features.nfo.api import generate_mapped_episode_nfos
@@ -17,10 +17,135 @@ from media_curator.features.replace import promote_candidate, replace_candidate
 from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.mapping import MappingError, load
+from media_curator.services.notion import NotionClient, NotionConfig, NotionError
 from media_curator.services.qbittorrent import QBitClient, QBitConfig, QBitError
+from media_curator.status import collect_status, normalize_notion_page
 from media_curator.verification import verify_mapped_library
 
 type CLIArgs = Sequence[str] | None
+type Handler = Callable[[argparse.Namespace], int]
+
+
+def _add_no_args(_parser: argparse.ArgumentParser) -> None:
+    """Leaf that takes no arguments of its own."""
+
+
+def _add_status_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--campaign-root", type=Path)
+    parser.add_argument("--stage")
+    parser.add_argument("--notion-status")
+    parser.add_argument("--qbit-state")
+    parser.add_argument(
+        "--source",
+        choices=("all", "notion", "qbittorrent", "campaign"),
+        default="all",
+    )
+
+
+def _add_inventory_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("path", type=Path)
+
+
+def _add_qbit_list_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--hash", action="append", default=[])
+    parser.add_argument("--complete", action="store_true", help="Only complete torrents")
+
+
+def _add_qbit_export_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("hash")
+    parser.add_argument("destination", type=Path)
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be a positive integer: {value}")
+    return number
+
+
+def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--status")
+    parser.add_argument("--type", dest="media_type", choices=("電影", "劇集"))
+    parser.add_argument("--limit", type=_positive_int, default=100)
+
+
+def _add_stage_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--staging", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_subtitles_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("staging", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_organize_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--force-nfo", action="store_true")
+    parser.add_argument(
+        "--transfer",
+        choices=("move", "hardlink", "copy"),
+        default="move",
+    )
+
+
+def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("source", type=Path)
+    parser.add_argument("library", type=Path)
+    parser.add_argument("--folder-name", required=True)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_nfo_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--force", action="store_true")
+
+
+def _add_verify_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("library", type=Path)
+    parser.add_argument("--mapping", type=Path, required=True)
+
+
+def _add_verify_movie_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("library", type=Path)
+    parser.add_argument("--folder-name", required=True)
+
+
+def _add_promote_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--destination", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_replace_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--target", type=Path, required=True)
+    parser.add_argument("--scope", choices=("series", "season"), required=True)
+    parser.add_argument("--season", type=int)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _leaf(
+    subparsers: Any,
+    name: str,
+    help_text: str,
+    add_arguments: Callable[[argparse.ArgumentParser], None],
+    handler: Handler,
+) -> argparse.ArgumentParser:
+    parser: argparse.ArgumentParser = subparsers.add_parser(name, help=help_text)
+    add_arguments(parser)
+    parser.set_defaults(handler=handler)
+    return parser
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -32,76 +157,107 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command")
 
-    qbit_list = subparsers.add_parser("qbit-list", help="List qBittorrent torrents as JSON")
-    qbit_list.add_argument("--hash", action="append", default=[])
-
-    qbit_export = subparsers.add_parser("qbit-export", help="Export a .torrent file")
-    qbit_export.add_argument("hash")
-    qbit_export.add_argument("destination", type=Path)
-
-    inventory = subparsers.add_parser("inventory", help="List files and detected roles")
-    inventory.add_argument("path", type=Path)
-
-    nfo = subparsers.add_parser("nfo", help="Generate NFO files from an episode map")
-    nfo.add_argument("root", type=Path)
-    nfo.add_argument("--mapping", type=Path, required=True)
-    nfo.add_argument("--dry-run", action="store_true")
-    nfo.add_argument("--force", action="store_true")
-
-    organize = subparsers.add_parser("organize", help="Place mapped episodes in a library")
-    organize.add_argument("source", type=Path)
-    organize.add_argument("output", type=Path)
-    organize.add_argument("--mapping", type=Path, required=True)
-    organize.add_argument("--dry-run", action="store_true")
-    organize.add_argument("--force-nfo", action="store_true")
-    organize.add_argument(
-        "--transfer",
-        choices=("move", "hardlink", "copy"),
-        default="move",
+    _leaf(subparsers, "status", "Show campaign and source status", _add_status_args, _run_status)
+    _leaf(
+        subparsers,
+        "inventory",
+        "List files and detected roles",
+        _add_inventory_args,
+        _run_inventory,
     )
 
-    status = subparsers.add_parser("status", help="Show campaign status")
-    status.add_argument("--campaign", type=Path, required=True)
+    qbittorrent = subparsers.add_parser("qbittorrent", help="qBittorrent source commands")
+    qbit_sub = qbittorrent.add_subparsers(dest="action", required=True)
+    _leaf(qbit_sub, "list", "List torrents as JSON", _add_qbit_list_args, _run_qbit_list)
+    _leaf(qbit_sub, "export", "Export a .torrent file", _add_qbit_export_args, _run_qbit_export)
 
-    subtitles = subparsers.add_parser("subtitles", help="Place staged subtitle sidecars")
-    subtitles.add_argument("staging", type=Path)
-    subtitles.add_argument("candidate", type=Path)
-    subtitles.add_argument("--mapping", type=Path, required=True)
-    subtitles.add_argument("--dry-run", action="store_true")
+    notion = subparsers.add_parser("notion", help="Notion source commands")
+    notion_sub = notion.add_subparsers(dest="action", required=True)
+    _leaf(notion_sub, "list", "List Notion rows as JSON", _add_notion_list_args, _run_notion_list)
 
-    stage = subparsers.add_parser("stage", help="Copy qBit content to media staging")
-    stage.add_argument("--source", type=Path, required=True)
-    stage.add_argument("--staging", type=Path, required=True)
-    stage.add_argument("--campaign", type=Path)
-    stage.add_argument("--dry-run", action="store_true")
+    task = subparsers.add_parser("task", help="Curation task steps")
+    task_sub = task.add_subparsers(dest="action", required=True)
+    _leaf(task_sub, "sync", "Sync Notion status (not implemented)", _add_no_args, _run_task_sync)
+    _leaf(task_sub, "stage", "Copy qBit content to media staging", _add_stage_args, _run_stage)
+    _leaf(task_sub, "nfo", "Generate NFO files from an episode map", _add_nfo_args, _run_nfo)
 
-    promote = subparsers.add_parser("promote", help="Move a new candidate into a library")
-    promote.add_argument("--candidate", type=Path, required=True)
-    promote.add_argument("--destination", type=Path, required=True)
-    promote.add_argument("--dry-run", action="store_true")
-
-    replace = subparsers.add_parser("replace", help="Replace an existing show or season")
-    replace.add_argument("--candidate", type=Path, required=True)
-    replace.add_argument("--target", type=Path, required=True)
-    replace.add_argument("--scope", choices=("series", "season"), required=True)
-    replace.add_argument("--season", type=int)
-    replace.add_argument("--dry-run", action="store_true")
-
-    organize_movie_parser = subparsers.add_parser(
-        "organize-movie", help="Place one movie release into a library"
+    organize = task_sub.add_parser("organize", help="Place a release into a library")
+    organize_sub = organize.add_subparsers(dest="kind", required=True)
+    _leaf(organize_sub, "series", "Place mapped episodes", _add_organize_args, _run_organize)
+    _leaf(
+        organize_sub,
+        "movie",
+        "Place one movie release",
+        _add_organize_movie_args,
+        _run_organize_movie,
     )
-    organize_movie_parser.add_argument("source", type=Path)
-    organize_movie_parser.add_argument("library", type=Path)
-    organize_movie_parser.add_argument("--folder-name", required=True)
-    organize_movie_parser.add_argument("--dry-run", action="store_true")
 
-    verify = subparsers.add_parser("verify", help="Verify mapped paths and NFO contents")
-    verify.add_argument("library", type=Path)
-    verify.add_argument("--mapping", type=Path, required=True)
+    subtitles = task_sub.add_parser("subtitles", help="Place staged subtitle sidecars")
+    subtitles_sub = subtitles.add_subparsers(dest="kind", required=True)
+    _leaf(
+        subtitles_sub,
+        "series",
+        "Place staged subtitle sidecars",
+        _add_subtitles_args,
+        _run_subtitles,
+    )
 
-    verify_movie = subparsers.add_parser("verify-movie", help="Verify one organized movie")
-    verify_movie.add_argument("library", type=Path)
-    verify_movie.add_argument("--folder-name", required=True)
+    verify = task_sub.add_parser("verify", help="Verify library contents")
+    verify_sub = verify.add_subparsers(dest="kind", required=True)
+    _leaf(
+        verify_sub, "series", "Verify mapped paths and NFO contents", _add_verify_args, _run_verify
+    )
+    _leaf(
+        verify_sub, "movie", "Verify one organized movie", _add_verify_movie_args, _run_verify_movie
+    )
+
+    deploy = task_sub.add_parser("deploy", help="Publish a candidate")
+    deploy_sub = deploy.add_subparsers(dest="kind", required=True)
+    _leaf(deploy_sub, "new", "Move a new candidate into a library", _add_promote_args, _run_promote)
+    _leaf(
+        deploy_sub, "replace", "Replace an existing show or season", _add_replace_args, _run_replace
+    )
+
+    # pass 1: flat aliases for the canonical tree above
+    _leaf(
+        subparsers, "qbit-list", "Alias for qbittorrent list", _add_qbit_list_args, _run_qbit_list
+    )
+    _leaf(
+        subparsers,
+        "qbit-export",
+        "Alias for qbittorrent export",
+        _add_qbit_export_args,
+        _run_qbit_export,
+    )
+    _leaf(subparsers, "stage", "Alias for task stage", _add_stage_args, _run_stage)
+    _leaf(
+        subparsers, "organize", "Alias for task organize series", _add_organize_args, _run_organize
+    )
+    _leaf(
+        subparsers,
+        "organize-movie",
+        "Alias for task organize movie",
+        _add_organize_movie_args,
+        _run_organize_movie,
+    )
+    _leaf(
+        subparsers,
+        "subtitles",
+        "Alias for task subtitles series",
+        _add_subtitles_args,
+        _run_subtitles,
+    )
+    _leaf(subparsers, "nfo", "Alias for task nfo", _add_nfo_args, _run_nfo)
+    _leaf(subparsers, "verify", "Alias for task verify series", _add_verify_args, _run_verify)
+    _leaf(
+        subparsers,
+        "verify-movie",
+        "Alias for task verify movie",
+        _add_verify_movie_args,
+        _run_verify_movie,
+    )
+    _leaf(subparsers, "promote", "Alias for task deploy new", _add_promote_args, _run_promote)
+    _leaf(subparsers, "replace", "Alias for task deploy replace", _add_replace_args, _run_replace)
 
     return parser
 
@@ -124,8 +280,24 @@ def _qbit_client() -> QBitClient:
     return QBitClient(QBitConfig(base_url=base_url, api_key=api_key))
 
 
+def _notion_client() -> NotionClient:
+    token = os.environ.get("NOTION_TOKEN")
+    if not token:
+        raise ValueError("NOTION_TOKEN is required")
+    return NotionClient(NotionConfig(token=token))
+
+
+def _notion_data_source_id() -> str:
+    value = os.environ.get("NOTION_DATA_SOURCE_ID")
+    if not value:
+        raise ValueError("NOTION_DATA_SOURCE_ID is required")
+    return value
+
+
 def _run_qbit_list(args: argparse.Namespace) -> int:
     torrents = _qbit_client().torrents(args.hash or None)
+    if args.complete:
+        torrents = [torrent for torrent in torrents if torrent.is_complete]
     _emit(
         {
             "torrents": [
@@ -152,9 +324,90 @@ def _run_qbit_export(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_status(args: argparse.Namespace) -> int:
-    _emit(load_campaign(args.campaign))
+def _notion_filter(args: argparse.Namespace) -> dict[str, Any] | None:
+    conditions: list[dict[str, Any]] = []
+    if args.status:
+        conditions.append({"property": "狀態", "select": {"equals": args.status}})
+    if args.media_type:
+        conditions.append({"property": "類型", "select": {"equals": args.media_type}})
+    if not conditions:
+        return None
+    if len(conditions) == 1:
+        return conditions[0]
+    return {"and": conditions}
+
+
+def _run_notion_list(args: argparse.Namespace) -> int:
+    client = _notion_client()
+    data_source_id = _notion_data_source_id()
+    filter_value = _notion_filter(args)
+    rows: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        response = client.query_data_source(
+            data_source_id,
+            filter_value=filter_value,
+            start_cursor=cursor,
+            page_size=min(args.limit - len(rows), 100),
+        )
+        results = response.get("results", [])
+        rows.extend(normalize_notion_page(page) for page in results if isinstance(page, dict))
+        cursor = response.get("next_cursor")
+        if len(rows) >= args.limit or not response.get("has_more") or not cursor:
+            break
+    _emit({"rows": rows[: args.limit]})
     return 0
+
+
+def _run_status(args: argparse.Namespace) -> int:
+    notion_client = None
+    data_source_id = None
+    qbit_client = None
+    source_errors: list[str] = []
+    if args.source in ("all", "notion"):
+        try:
+            notion_client = _notion_client()
+            data_source_id = _notion_data_source_id()
+        except ValueError as exc:
+            notion_client = None
+            data_source_id = None
+            source_errors.append(str(exc))
+    if args.source in ("all", "qbittorrent"):
+        try:
+            qbit_client = _qbit_client()
+        except ValueError as exc:
+            source_errors.append(str(exc))
+
+    campaign_root = args.campaign_root
+    if campaign_root is None:
+        env_root = os.environ.get("MEDIA_CURATOR_CAMPAIGN_ROOT")
+        campaign_root = Path(env_root) if env_root else None
+    if args.source in ("all", "campaign") and args.campaign is None and campaign_root is None:
+        source_errors.append(
+            "campaign source requires --campaign, --campaign-root or MEDIA_CURATOR_CAMPAIGN_ROOT"
+        )
+
+    status_args: dict[str, Any] = {
+        "campaign_root": campaign_root,
+        "campaign_path": args.campaign,
+        "stage": args.stage,
+        "notion_status": args.notion_status,
+        "qbit_state": args.qbit_state,
+        "notion_client": notion_client,
+        "qbit_client": qbit_client,
+    }
+    if data_source_id is not None:
+        status_args["data_source_id"] = data_source_id
+    report = collect_status(**status_args)
+    payload = report.to_dict()
+    payload["errors"] = [*(payload.get("errors") or []), *source_errors]
+    _emit(payload)
+    return 1 if payload["errors"] else 0
+
+
+def _run_task_sync(_args: argparse.Namespace) -> int:
+    _emit({"errors": ["task sync is not implemented"]})
+    return 1
 
 
 def _run_subtitles(args: argparse.Namespace) -> int:
@@ -378,40 +631,13 @@ def main(argv: CLIArgs = None) -> int:
     """Run the command-line interface."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command is None:
+    handler: Handler | None = getattr(args, "handler", None)
+    if handler is None:
         parser.print_help()
         return 0
 
     try:
-        if args.command == "qbit-list":
-            return _run_qbit_list(args)
-        if args.command == "qbit-export":
-            return _run_qbit_export(args)
-        if args.command == "status":
-            return _run_status(args)
-        if args.command == "subtitles":
-            return _run_subtitles(args)
-        if args.command == "stage":
-            return _run_stage(args)
-        if args.command == "promote":
-            return _run_promote(args)
-        if args.command == "replace":
-            return _run_replace(args)
-        if args.command == "inventory":
-            return _run_inventory(args)
-        if args.command == "nfo":
-            return _run_nfo(args)
-        if args.command == "organize":
-            return _run_organize(args)
-        if args.command == "organize-movie":
-            return _run_organize_movie(args)
-        if args.command == "verify":
-            return _run_verify(args)
-        if args.command == "verify-movie":
-            return _run_verify_movie(args)
-    except (MappingError, OSError, QBitError, ValueError) as exc:
+        return handler(args)
+    except (MappingError, NotionError, OSError, QBitError, ValueError) as exc:
         _emit({"errors": [str(exc)]})
         return 1
-
-    parser.error(f"unknown command: {args.command}")
-    return 2

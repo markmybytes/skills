@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -282,9 +283,410 @@ def test_subtitles_command_reports_unpaired(
     assert [Path(path).name for path in payload["unpaired"]] == ["orphan.srt"]
 
 
-def test_status_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def _patch_status_api(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    mismatches: tuple[str, ...] = (),
+    errors: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    captured: dict[str, Any] = {}
+
+    class FakeReport:
+        def to_dict(self) -> dict[str, Any]:
+            return {
+                "notion_rows": [],
+                "torrents": [],
+                "campaigns": [],
+                "mismatches": list(mismatches),
+                "warnings": [],
+                "errors": list(errors),
+            }
+
+    def collect_status(**kwargs: Any) -> FakeReport:
+        captured.update(kwargs)
+        return FakeReport()
+
+    monkeypatch.setattr(cli, "collect_status", collect_status)
+    monkeypatch.setattr(cli, "normalize_notion_page", lambda page: {"page_id": page["id"]})
+    return captured
+
+
+def test_status_command(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setattr(cli, "_qbit_client", lambda: object())
+    captured = _patch_status_api(monkeypatch)
     campaign = tmp_path / "campaign.json"
-    campaign.write_text(
+
+    assert main(["status", "--campaign", str(campaign)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["errors"] == []
+    assert captured["campaign_path"] == campaign
+    assert captured["campaign_root"] is None
+    assert captured["data_source_id"] == "data-source-1"
+
+
+def test_status_exits_zero_with_mismatches(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setattr(cli, "_qbit_client", lambda: object())
+    _patch_status_api(monkeypatch, mismatches=("episode mismatch",))
+
+    assert main(["status", "--campaign-root", str(tmp_path)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mismatches"] == ["episode mismatch"]
+    assert payload["errors"] == []
+
+
+def test_status_source_env_falls_back(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setattr(cli, "_qbit_client", lambda: object())
+    monkeypatch.setenv("MEDIA_CURATOR_CAMPAIGN_ROOT", str(tmp_path))
+    captured = _patch_status_api(monkeypatch)
+
+    assert main(["status", "--stage", "organize"]) == 0
+    capsys.readouterr()
+
+    assert captured["campaign_root"] == tmp_path
+    assert captured["stage"] == "organize"
+
+
+def test_status_partial_error_keeps_report(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.setattr(cli, "_qbit_client", lambda: object())
+    _patch_status_api(monkeypatch, mismatches=("mismatch",))
+
+    assert main(["status"]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mismatches"] == ["mismatch"]
+    assert "NOTION_TOKEN" in payload["errors"][0]
+
+
+def test_status_report_errors_exit_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setattr(cli, "_qbit_client", lambda: object())
+    _patch_status_api(monkeypatch, mismatches=("mismatch",), errors=("notion query failed",))
+
+    assert main(["status", "--campaign-root", str(tmp_path)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["mismatches"] == ["mismatch"]
+    assert payload["errors"] == ["notion query failed"]
+
+
+def test_status_requires_campaign_source(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MEDIA_CURATOR_CAMPAIGN_ROOT", raising=False)
+    monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
+    captured = _patch_status_api(monkeypatch)
+
+    assert main(["status", "--source", "campaign"]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert "campaign" in payload["errors"][0]
+    assert "MEDIA_CURATOR_CAMPAIGN_ROOT" in payload["errors"][0]
+    assert payload["campaigns"] == []
+    assert captured["campaign_path"] is None
+    assert captured["campaign_root"] is None
+
+
+def test_status_requires_notion_data_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.delenv("NOTION_DATA_SOURCE_ID", raising=False)
+    captured = _patch_status_api(monkeypatch)
+
+    assert main(["status", "--source", "notion", "--campaign-root", str(tmp_path)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert "NOTION_DATA_SOURCE_ID" in payload["errors"][0]
+    assert payload["campaigns"] == []
+    assert captured["notion_client"] is None
+    assert captured.get("data_source_id") is None
+
+
+def test_status_campaign_source_skips_clients(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("QBIT_URL", raising=False)
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
+    captured = _patch_status_api(monkeypatch)
+
+    assert main(["status", "--source", "campaign", "--campaign-root", str(tmp_path)]) == 0
+    capsys.readouterr()
+
+    assert captured["notion_client"] is None
+    assert captured["qbit_client"] is None
+
+
+class FakeNotionClient:
+    def __init__(self, *pages: dict[str, Any]) -> None:
+        self.pages = list(pages) or [{"results": [], "has_more": False, "next_cursor": None}]
+        self.calls: list[dict[str, Any]] = []
+
+    def query_data_source(
+        self,
+        data_source_id: str,
+        *,
+        filter_value: dict[str, Any] | None = None,
+        sorts: list[dict[str, str]] | None = None,
+        start_cursor: str | None = None,
+        page_size: int = 100,
+    ) -> dict[str, Any]:
+        self.calls.append(
+            {
+                "data_source_id": data_source_id,
+                "filter_value": filter_value,
+                "sorts": sorts,
+                "start_cursor": start_cursor,
+                "page_size": page_size,
+            }
+        )
+        return self.pages[min(len(self.calls), len(self.pages)) - 1]
+
+
+def test_notion_list_filters_and_rows(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient({"results": [{"id": "page-1"}], "has_more": False})
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+    _patch_status_api(monkeypatch)
+
+    assert main(["notion", "list", "--status", "完成", "--type", "電影", "--limit", "5"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["rows"] == [{"page_id": "page-1"}]
+    call = fake.calls[0]
+    assert call["data_source_id"] == "data-source-1"
+    assert call["page_size"] == 5
+    assert call["filter_value"] == {
+        "and": [
+            {"property": "狀態", "select": {"equals": "完成"}},
+            {"property": "類型", "select": {"equals": "電影"}},
+        ]
+    }
+
+
+def test_notion_list_without_filters(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient()
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+    _patch_status_api(monkeypatch)
+
+    assert main(["notion", "list"]) == 0
+    assert json.loads(capsys.readouterr().out)["rows"] == []
+    assert fake.calls[0]["filter_value"] is None
+
+
+def test_notion_list_paginates(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient(
+        {
+            "results": [{"id": "page-1"}, {"id": "page-2"}],
+            "has_more": True,
+            "next_cursor": "cursor-2",
+        },
+        {
+            "results": [{"id": "page-3"}, {"id": "page-4"}],
+            "has_more": False,
+            "next_cursor": None,
+        },
+    )
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+    _patch_status_api(monkeypatch)
+
+    assert main(["notion", "list", "--limit", "3"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert [row["page_id"] for row in payload["rows"]] == ["page-1", "page-2", "page-3"]
+    assert [call["start_cursor"] for call in fake.calls] == [None, "cursor-2"]
+    assert [call["page_size"] for call in fake.calls] == [3, 1]
+
+
+def test_notion_list_invalid_limit(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["notion", "list", "--limit", "0"])
+
+    assert exc_info.value.code == 2
+    assert "--limit" in capsys.readouterr().err
+
+
+def test_notion_list_requires_token(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+
+    assert main(["notion", "list"]) == 1
+    assert "NOTION_TOKEN" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_notion_list_missing_data_source_never_emits_token(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "secret-token")
+    monkeypatch.delenv("NOTION_DATA_SOURCE_ID", raising=False)
+
+    assert main(["notion", "list"]) == 1
+
+    out = capsys.readouterr().out
+    assert "NOTION_DATA_SOURCE_ID" in json.loads(out)["errors"][0]
+    assert "secret-token" not in out
+
+
+def test_task_sync_not_implemented(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["task", "sync"]) == 1
+    assert "not implemented" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_help_lists_canonical_commands(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 0
+
+    out = capsys.readouterr().out
+    for name in ("status", "inventory", "qbittorrent", "notion", "task"):
+        assert name in out
+
+
+def test_task_help_lists_actions(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["task", "--help"])
+
+    assert exc_info.value.code == 0
+    out = capsys.readouterr().out
+    for name in ("sync", "stage", "organize", "subtitles", "nfo", "verify", "deploy"):
+        assert name in out
+
+
+@pytest.mark.parametrize(
+    ("canonical", "alias"),
+    [
+        (["qbittorrent", "list"], ["qbit-list"]),
+        (["qbittorrent", "export", "abc", "out.torrent"], ["qbit-export", "abc", "out.torrent"]),
+        (
+            ["task", "stage", "--source", "a", "--staging", "b"],
+            ["stage", "--source", "a", "--staging", "b"],
+        ),
+        (
+            ["task", "organize", "series", "s", "o", "--mapping", "m"],
+            ["organize", "s", "o", "--mapping", "m"],
+        ),
+        (
+            ["task", "organize", "movie", "s", "l", "--folder-name", "F"],
+            ["organize-movie", "s", "l", "--folder-name", "F"],
+        ),
+        (
+            ["task", "subtitles", "series", "s", "c", "--mapping", "m"],
+            ["subtitles", "s", "c", "--mapping", "m"],
+        ),
+        (["task", "nfo", "r", "--mapping", "m"], ["nfo", "r", "--mapping", "m"]),
+        (["task", "verify", "series", "l", "--mapping", "m"], ["verify", "l", "--mapping", "m"]),
+        (
+            ["task", "verify", "movie", "l", "--folder-name", "F"],
+            ["verify-movie", "l", "--folder-name", "F"],
+        ),
+        (
+            ["task", "deploy", "new", "--candidate", "c", "--destination", "d"],
+            ["promote", "--candidate", "c", "--destination", "d"],
+        ),
+        (
+            ["task", "deploy", "replace", "--candidate", "c", "--target", "t", "--scope", "series"],
+            ["replace", "--candidate", "c", "--target", "t", "--scope", "series"],
+        ),
+    ],
+)
+def test_canonical_commands_match_flat_aliases(canonical: list[str], alias: list[str]) -> None:
+    parser = cli.build_parser()
+
+    assert parser.parse_args(canonical).handler is parser.parse_args(alias).handler
+
+
+def test_qbittorrent_list_complete_filter(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeClient:
+        def torrents(self, hashes: list[str] | None = None) -> list[TorrentStatus]:
+            return [
+                TorrentStatus(
+                    hash="done",
+                    name="Done",
+                    state="uploading",
+                    progress=1.0,
+                    completion_on=1,
+                    content_path="",
+                    size=1,
+                ),
+                TorrentStatus(
+                    hash="busy",
+                    name="Busy",
+                    state="downloading",
+                    progress=0.5,
+                    completion_on=0,
+                    content_path="",
+                    size=1,
+                ),
+            ]
+
+    monkeypatch.setattr(cli, "_qbit_client", lambda: FakeClient())
+
+    assert main(["qbittorrent", "list", "--complete"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert [torrent["hash"] for torrent in payload["torrents"]] == ["done"]
+
+
+def test_qbittorrent_export_canonical(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "release.torrent"
+
+    class FakeClient:
+        def export_torrent(self, torrent_hash: str, output: Path) -> None:
+            output.write_bytes(f"torrent:{torrent_hash}".encode())
+
+    monkeypatch.setattr(cli, "_qbit_client", lambda: FakeClient())
+
+    assert main(["qbittorrent", "export", "abc", str(destination)]) == 0
+
+    assert destination.read_bytes() == b"torrent:abc"
+    assert json.loads(capsys.readouterr().out)["hash"] == "abc"
+
+
+def test_status_reads_real_campaign_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    campaign_dir = tmp_path / "campaign-1"
+    campaign_dir.mkdir()
+    (campaign_dir / "campaign.json").write_text(
         json.dumps(
             {
                 "campaign_id": "campaign-1",
@@ -295,8 +697,11 @@ def test_status_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         encoding="utf-8",
     )
 
-    assert main(["status", "--campaign", str(campaign)]) == 0
-    assert json.loads(capsys.readouterr().out)["stage"] == "organize"
+    assert main(["status", "--source", "campaign", "--campaign-root", str(tmp_path)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert [item["campaign_id"] for item in payload["campaigns"]] == ["campaign-1"]
+    assert payload["errors"] == []
 
 
 def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
