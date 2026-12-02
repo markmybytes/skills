@@ -76,6 +76,20 @@ def test_requests_use_bearer_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert request.get_header("Origin") == "http://localhost:8080"
 
 
+def test_torrents_non_json_response_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", "qbt_test_key"))
+    opener = Mock()
+    opener.open.return_value = _Response(b"<html>proxy page</html>")
+    monkeypatch.setattr(client, "_opener", opener)
+
+    with pytest.raises(QBitError) as exc_info:
+        client.torrents()
+
+    message = str(exc_info.value)
+    assert "non-JSON" in message
+    assert "<html>proxy page</html>" in message
+
+
 def test_add_torrent_uploads_multipart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     torrent = tmp_path / "release.torrent"
     torrent.write_bytes(b"torrent-data")

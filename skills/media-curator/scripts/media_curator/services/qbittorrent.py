@@ -114,7 +114,14 @@ class QBitClient:
         path = "/api/v2/torrents/info"
         if hashes:
             path = f"{path}?{urlencode({'hashes': '|'.join(hashes)})}"
-        value: Any = json.loads(self._request(path))
+        body = self._request(path)
+        try:
+            value: Any = json.loads(body)
+        except json.JSONDecodeError as exc:
+            preview = body[:120].decode("utf-8", errors="replace")
+            raise QBitError(
+                f"qBittorrent returned a non-JSON response: {exc}; body starts with: {preview!r}"
+            ) from exc
         if not isinstance(value, list):
             raise QBitError("qBittorrent returned an invalid torrent list")
         return [TorrentStatus.from_dict(item) for item in value if isinstance(item, dict)]

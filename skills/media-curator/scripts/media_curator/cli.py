@@ -267,27 +267,34 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _dotenv_paths() -> list[Path]:
+    """Return ``.env`` candidates: current directory, then the project root."""
+    return [Path(".env"), Path(__file__).resolve().parent.parent / ".env"]
+
+
 def _load_dotenv() -> None:
-    """Load ``.env`` from the working directory without overriding real env."""
-    try:
-        content = Path(".env").read_text(encoding="utf-8")
-    except FileNotFoundError:
+    """Load the first ``.env`` found without overriding real env."""
+    for path in _dotenv_paths():
+        try:
+            content = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+        for raw_line in content.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("export "):
+                line = line[len("export ") :].strip()
+            key, separator, value = line.partition("=")
+            if not separator:
+                continue
+            key = key.strip()
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                value = value[1:-1]
+            if key and key not in os.environ:
+                os.environ[key] = value
         return
-    for raw_line in content.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[len("export ") :].strip()
-        key, separator, value = line.partition("=")
-        if not separator:
-            continue
-        key = key.strip()
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-            value = value[1:-1]
-        if key and key not in os.environ:
-            os.environ[key] = value
 
 
 def _emit(value: object) -> None:

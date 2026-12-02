@@ -20,6 +20,27 @@ from media_curator.features.subtitles.mapped import MappedSubtitleResult
 from media_curator.services.qbittorrent import TorrentStatus
 from media_curator.verification import VerificationResult
 
+_MC_ENV = (
+    "MC_QBIT_URL",
+    "MC_QBIT_API_KEY",
+    "MC_NOTION_TOKEN",
+    "MC_NOTION_DATA_SOURCE_ID",
+    "MC_CAMPAIGN_ROOT",
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_media_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Disable dotenv loading so tests do not read the developer's real .env."""
+    for name in _MC_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
+
+
+def _allow_cwd_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Opt one test into loading ``.env`` from the current directory."""
+    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [Path.cwd() / ".env"])
+
 
 def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 0
@@ -37,6 +58,7 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
 def test_env_file_loads_variables(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_cwd_dotenv(monkeypatch)
     monkeypatch.setattr(os, "environ", {})
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
@@ -50,6 +72,7 @@ def test_env_file_loads_variables(
 def test_env_file_real_environment_wins(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_cwd_dotenv(monkeypatch)
     monkeypatch.setattr(os, "environ", {"MC_QBIT_URL": "real"})
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("MC_QBIT_URL=file\n", encoding="utf-8")
@@ -71,9 +94,31 @@ def test_env_file_missing_is_a_no_op(
     assert "MC_QBIT_URL" not in os.environ
 
 
+def test_env_file_falls_back_to_project_root(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        "media_curator.cli._dotenv_paths",
+        lambda: [tmp_path / ".env", project_root / ".env"],
+    )
+    (project_root / ".env").write_text("MC_QBIT_URL=http://fallback:8080\n", encoding="utf-8")
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_QBIT_URL"] == "http://fallback:8080"
+
+
 def test_env_file_parses_quoted_values(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_cwd_dotenv(monkeypatch)
     monkeypatch.setattr(os, "environ", {})
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text(
@@ -94,6 +139,7 @@ def test_env_file_parses_quoted_values(
 def test_env_file_unreadable_exits_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_cwd_dotenv(monkeypatch)
     monkeypatch.setattr(os, "environ", {})
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").mkdir()
@@ -107,6 +153,7 @@ def test_env_file_unreadable_exits_one(
 def test_env_file_does_not_change_existing_commands(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_cwd_dotenv(monkeypatch)
     monkeypatch.setattr(os, "environ", {})
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
