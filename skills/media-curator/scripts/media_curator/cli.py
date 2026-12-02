@@ -3,11 +3,12 @@
 import argparse
 import json
 import os
+import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from media_curator import __version__
+from media_curator import __version__, campaign
 from media_curator.classification import classify_extension
 from media_curator.core.media import is_video
 from media_curator.features.nfo.api import generate_mapped_episode_nfos
@@ -26,6 +27,8 @@ from media_curator.verification import verify_mapped_library
 
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
+
+STAGE_RANKS = {"download": 0, "stage": 1, "organize": 2, "verify": 3, "done": 4}
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -81,6 +84,19 @@ def _add_stage_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true")
 
 
+def _add_bind_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--notion-page", required=True)
+    parser.add_argument("--qbit-hash", required=True)
+    parser.add_argument("--media-root", type=Path, required=True)
+    parser.add_argument("--staging-root", type=Path, required=True)
+    parser.add_argument("--library-root", type=Path, required=True)
+    parser.add_argument("--qbit-name")
+    parser.add_argument("--qbit-content-path")
+    parser.add_argument("--tmdb-id", type=int)
+    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
+
+
 def _add_subtitles_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("staging", type=Path)
     parser.add_argument("candidate", type=Path)
@@ -96,6 +112,7 @@ def _add_organize_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--force-nfo", action="store_true")
     parser.add_argument("--no-nfo", action="store_true", help="Skip NFO generation")
     parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
+    parser.add_argument("--campaign", type=Path)
     parser.add_argument(
         "--transfer",
         choices=("move", "hardlink", "copy"),
@@ -109,6 +126,7 @@ def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--folder-name", required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
+    parser.add_argument("--campaign", type=Path)
 
 
 def _add_subtitles_movie_args(parser: argparse.ArgumentParser) -> None:
@@ -128,17 +146,20 @@ def _add_nfo_args(parser: argparse.ArgumentParser) -> None:
 def _add_verify_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("library", type=Path)
     parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path)
 
 
 def _add_verify_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("library", type=Path)
     parser.add_argument("--folder-name", required=True)
+    parser.add_argument("--campaign", type=Path)
 
 
 def _add_promote_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--campaign", type=Path)
 
 
 def _add_replace_args(parser: argparse.ArgumentParser) -> None:
@@ -147,6 +168,7 @@ def _add_replace_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--scope", choices=("series", "season"), required=True)
     parser.add_argument("--season", type=int)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--campaign", type=Path)
 
 
 def _leaf(
@@ -195,6 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
         task_sub, "sync", "Sync Notion status from campaigns", _add_task_sync_args, _run_task_sync
     )
     _leaf(task_sub, "stage", "Copy qBit content to media staging", _add_stage_args, _run_stage)
+    _leaf(task_sub, "bind", "Bind a campaign to its sources and roots", _add_bind_args, _run_bind)
     _leaf(task_sub, "nfo", "Generate NFO files from an episode map", _add_nfo_args, _run_nfo)
 
     organize = task_sub.add_parser("organize", help="Place a release into a library")
@@ -355,6 +378,35 @@ def _campaign_root(args: argparse.Namespace) -> Path | None:
     return Path(env_root)
 
 
+def _stage_rank(stage: object) -> int:
+    """Rank a campaign stage, rejecting names outside the known ladder."""
+    if not isinstance(stage, str) or stage not in STAGE_RANKS:
+        raise ValueError(f"Unknown campaign stage: {stage!r}")
+    return STAGE_RANKS[stage]
+
+
+def _require_campaign(path: Path | None) -> Path | None:
+    """Validate an optional campaign before the operation runs."""
+    if path is not None:
+        _stage_rank(campaign.load(path).get("stage"))
+    return path
+
+
+def _advance_campaign(path: Path | None, stage: str) -> None:
+    """Record a strictly later stage on the campaign, if one was supplied."""
+    if path is None:
+        return
+    if _stage_rank(stage) > _stage_rank(campaign.load(path).get("stage")):
+        campaign.update(path, stage=stage)
+
+
+def _emit_campaign(payload: dict[str, Any], campaign_path: Path | None) -> None:
+    """Emit a payload, naming the campaign when one was supplied."""
+    if campaign_path is not None:
+        payload["campaign"] = str(campaign_path)
+    _emit(payload)
+
+
 def _run_status(args: argparse.Namespace) -> int:
     notion_client = None
     data_source_id = None
@@ -500,18 +552,53 @@ def _run_stage(args: argparse.Namespace) -> int:
     return 1 if result.errors else 0
 
 
+def _run_bind(args: argparse.Namespace) -> int:
+    campaign_id = str(uuid.uuid4())
+    campaign_path: Path | None = args.campaign
+    if campaign_path is None:
+        campaign_path = (
+            Path(args.media_root).expanduser().resolve()
+            / ".media-curator"
+            / "campaigns"
+            / campaign_id
+            / "campaign.json"
+        )
+    fields: dict[str, Any] = {
+        "notion_page_id": args.notion_page,
+        "qbit_hash": args.qbit_hash,
+        "media_root": args.media_root,
+        "staging_root": args.staging_root,
+        "library_root": args.library_root,
+        "qbit_name": args.qbit_name,
+        "qbit_content_path": args.qbit_content_path,
+        "tmdb_id": args.tmdb_id,
+        "campaign_id": campaign_id,
+    }
+    if args.dry_run:
+        state = campaign.merge(campaign_path, **fields)
+    else:
+        state = campaign.bind(campaign_path, **fields)
+    _emit({**state, "campaign_path": str(campaign_path), "dry_run": args.dry_run})
+    return 0
+
+
 def _run_promote(args: argparse.Namespace) -> int:
+    campaign_path = _require_campaign(args.campaign)
     result = promote_candidate(args.candidate, args.destination, dry_run=args.dry_run)
-    _emit(
-        {
-            "destination": str(result.destination),
-            "errors": result.errors,
-        }
-    )
-    return 1 if result.errors else 0
+    payload: dict[str, Any] = {
+        "destination": str(result.destination),
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
+    if result.errors:
+        return 1
+    if not args.dry_run:
+        _advance_campaign(campaign_path, "done")
+    return 0
 
 
 def _run_replace(args: argparse.Namespace) -> int:
+    campaign_path = _require_campaign(args.campaign)
     result = replace_candidate(
         args.candidate,
         args.target,
@@ -519,18 +606,21 @@ def _run_replace(args: argparse.Namespace) -> int:
         season=args.season,
         dry_run=args.dry_run,
     )
-    _emit(
-        {
-            "inherited": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.inherited
-            ],
-            "backup": str(result.backup) if result.backup is not None else None,
-            "destination": str(result.destination),
-            "errors": result.errors,
-        }
-    )
-    return 1 if result.errors else 0
+    payload: dict[str, Any] = {
+        "inherited": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.inherited
+        ],
+        "backup": str(result.backup) if result.backup is not None else None,
+        "destination": str(result.destination),
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
+    if result.errors:
+        return 1
+    if not args.dry_run:
+        _advance_campaign(campaign_path, "done")
+    return 0
 
 
 def _run_inventory(args: argparse.Namespace) -> int:
@@ -576,6 +666,7 @@ def _run_nfo(args: argparse.Namespace) -> int:
 
 
 def _run_organize(args: argparse.Namespace) -> int:
+    campaign_path = _require_campaign(args.campaign)
     episode_map = load(args.mapping)
     result = organize_mapped_series(
         args.source,
@@ -587,36 +678,40 @@ def _run_organize(args: argparse.Namespace) -> int:
         generate_nfo=not args.no_nfo,
         place_subtitles=not args.no_subs,
     )
-    _emit(
-        {
-            "files_placed": [
+    payload: dict[str, Any] = {
+        "files_placed": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.files_placed
+        ],
+        "subtitles": {
+            "placed": [
                 {"source": str(source), "destination": str(destination)}
-                for source, destination in result.files_placed
+                for source, destination in result.subtitles.placed
             ],
-            "subtitles": {
-                "placed": [
-                    {"source": str(source), "destination": str(destination)}
-                    for source, destination in result.subtitles.placed
-                ],
-                "errors": result.subtitles.errors,
-            },
-            "extras": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.extras
-            ],
-            "nfos": {
-                "created": _path_list(result.nfos.created),
-                "updated": _path_list(result.nfos.updated),
-                "skipped": _path_list(result.nfos.skipped),
-                "errors": result.nfos.errors,
-            },
-            "errors": result.errors,
-        }
-    )
-    return 1 if result.errors or result.nfos.errors else 0
+            "errors": result.subtitles.errors,
+        },
+        "extras": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.extras
+        ],
+        "nfos": {
+            "created": _path_list(result.nfos.created),
+            "updated": _path_list(result.nfos.updated),
+            "skipped": _path_list(result.nfos.skipped),
+            "errors": result.nfos.errors,
+        },
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
+    if result.errors or result.nfos.errors:
+        return 1
+    if not args.dry_run:
+        _advance_campaign(campaign_path, "organize")
+    return 0
 
 
 def _run_organize_movie(args: argparse.Namespace) -> int:
+    campaign_path = _require_campaign(args.campaign)
     result = organize_movie(
         args.source,
         args.library,
@@ -624,43 +719,52 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         place_subtitles=not args.no_subs,
     )
-    _emit(
-        {
-            "files_placed": [
+    payload: dict[str, Any] = {
+        "files_placed": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.files_placed
+        ],
+        "extras": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.extras
+        ],
+        "subtitles": {
+            "placed": [
                 {"source": str(source), "destination": str(destination)}
-                for source, destination in result.files_placed
+                for source, destination in result.subtitles_placed
             ],
-            "extras": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.extras
-            ],
-            "subtitles": {
-                "placed": [
-                    {"source": str(source), "destination": str(destination)}
-                    for source, destination in result.subtitles_placed
-                ],
-                "unpaired": _path_list(result.subtitles_unpaired),
-                "errors": result.subtitle_errors,
-            },
-            "skipped": _path_list(result.skipped),
-            "errors": result.errors,
-        }
-    )
+            "unpaired": _path_list(result.subtitles_unpaired),
+            "errors": result.subtitle_errors,
+        },
+        "skipped": _path_list(result.skipped),
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
     subtitle_failure = not args.no_subs and (result.subtitle_errors or result.subtitles_unpaired)
-    return 1 if result.errors or subtitle_failure else 0
+    if result.errors or subtitle_failure:
+        return 1
+    if not args.dry_run:
+        _advance_campaign(campaign_path, "organize")
+    return 0
 
 
 def _run_verify(args: argparse.Namespace) -> int:
+    campaign_path = _require_campaign(args.campaign)
     episode_map = load(args.mapping)
     result = verify_mapped_library(args.library, episode_map)
-    _emit({"checked": result.checked, "errors": result.errors})
-    return 1 if result.errors else 0
+    payload: dict[str, Any] = {"checked": result.checked, "errors": result.errors}
+    _emit_campaign(payload, campaign_path)
+    if result.errors:
+        return 1
+    _advance_campaign(campaign_path, "verify")
+    return 0
 
 
 def _run_verify_movie(args: argparse.Namespace) -> int:
+    campaign_path = _require_campaign(args.campaign)
     error = folder_name_error(args.folder_name)
     if error is not None:
-        _emit({"checked": [], "errors": [error]})
+        _emit_campaign({"checked": [], "errors": [error]}, campaign_path)
         return 1
     movie_dir = args.library.resolve() / args.folder_name
     errors: list[str] = []
@@ -672,8 +776,11 @@ def _run_verify_movie(args: argparse.Namespace) -> int:
         checked.extend(str(path) for path in videos)
         if len(videos) != 1:
             errors.append(f"Expected exactly one movie video, found {len(videos)}")
-    _emit({"checked": checked, "errors": errors})
-    return 1 if errors else 0
+    _emit_campaign({"checked": checked, "errors": errors}, campaign_path)
+    if errors:
+        return 1
+    _advance_campaign(campaign_path, "verify")
+    return 0
 
 
 def main(argv: CLIArgs = None) -> int:

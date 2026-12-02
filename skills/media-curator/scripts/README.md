@@ -25,22 +25,24 @@ uv run media-curator notion list --status 待下載 --type 劇集
 
 uv run media-curator task sync --campaign <campaign.json> --dry-run
 
+uv run media-curator task bind --notion-page <page-id> --qbit-hash <hash> --media-root <media-root> --staging-root <media-staging> --library-root <library-root>
+
 uv run media-curator task stage --source <qbit-path> --staging <media-staging>
 
 uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --dry-run
-uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --no-nfo --no-subs --dry-run
-uv run media-curator task organize movie <staging> <candidate-library> --folder-name <movie-folder> --no-subs --dry-run
+uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --no-nfo --no-subs --campaign <campaign.json> --dry-run
+uv run media-curator task organize movie <staging> <candidate-library> --folder-name <movie-folder> --no-subs --campaign <campaign.json> --dry-run
 
 uv run media-curator task subtitles series <staging> <candidate> --mapping episode-map.json --dry-run
 uv run media-curator task subtitles movie <staging> <candidate-library> --folder-name <movie-folder> --dry-run
 
 uv run media-curator task nfo <staging> --mapping episode-map.json --dry-run
 
-uv run media-curator task verify series <candidate> --mapping episode-map.json
-uv run media-curator task verify movie <candidate-library> --folder-name <movie-folder>
+uv run media-curator task verify series <candidate> --mapping episode-map.json --campaign <campaign.json>
+uv run media-curator task verify movie <candidate-library> --folder-name <movie-folder> --campaign <campaign.json>
 
-uv run media-curator task deploy new --candidate <candidate-item> --destination <library-target>
-uv run media-curator task deploy replace --candidate <candidate> --target <existing-show> --scope season --season 1
+uv run media-curator task deploy new --candidate <candidate-item> --destination <library-target> --campaign <campaign.json>
+uv run media-curator task deploy replace --candidate <candidate> --target <existing-show> --scope season --season 1 --campaign <campaign.json>
 ```
 
 All workflow commands emit JSON. Errors return a non-zero exit status.

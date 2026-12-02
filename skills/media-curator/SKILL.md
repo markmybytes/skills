@@ -32,6 +32,16 @@ NOTION_DATA_SOURCE_ID
 MEDIA_CURATOR_CAMPAIGN_ROOT
 ```
 
+## Campaign ownership
+
+- The CLI is the sole writer of `campaign.json`.
+- Bind and advance stages with `task bind` and task commands; never edit the
+  file by hand.
+- The agent supplies judgment inputs: page ID, hash, path mapping, and
+  `episode-map.json`.
+- Pass `--campaign` to `task organize`, `task verify`, and `task deploy` so the
+  CLI advances the recorded stage.
+
 ## Global rules
 
 - Process one release at a time.
@@ -74,7 +84,20 @@ uv run --project scripts media-curator inventory <path>
    ```
 
 7. Upload `release.torrent` to Notion `Torrent 檔案` with Notion MCP.
-8. Write hash, name, content path, and matched page ID to `campaign.json`.
+8. Bind the campaign:
+
+   ```bash
+   uv run --project scripts media-curator task bind \
+     --notion-page <page-id> \
+     --qbit-hash <hash> \
+     --qbit-name <torrent-name> \
+     --qbit-content-path <mapped-qbit-path> \
+     --media-root <media-root> \
+     --staging-root <media-staging> \
+     --library-root <library-root> \
+     --campaign <campaign-dir>/campaign.json
+   ```
+
 9. Set `狀態 = 下載中` with Notion MCP.
 
 ## 3. Sync status
@@ -152,14 +175,16 @@ For a movie:
 
 ```bash
 uv run --project scripts media-curator task organize movie <staging> <candidate-library> \
-  --folder-name <movie-folder> --no-subs --dry-run
+  --folder-name <movie-folder> --no-subs \
+  --campaign <campaign-dir>/campaign.json --dry-run
 ```
 
 For a series:
 
 ```bash
 uv run --project scripts media-curator task organize series <staging> <candidate> \
-  --mapping episode-map.json --transfer move --no-nfo --no-subs --dry-run
+  --mapping episode-map.json --transfer move --no-nfo --no-subs \
+  --campaign <campaign-dir>/campaign.json --dry-run
 ```
 
 1. Apply without `--dry-run` after review.
@@ -197,14 +222,14 @@ Series:
 
 ```bash
 uv run --project scripts media-curator task verify series <candidate> \
-  --mapping episode-map.json
+  --mapping episode-map.json --campaign <campaign-dir>/campaign.json
 ```
 
 Movie:
 
 ```bash
 uv run --project scripts media-curator task verify movie <candidate-library> \
-  --folder-name <movie-folder>
+  --folder-name <movie-folder> --campaign <campaign-dir>/campaign.json
 ```
 
 1. Stop on missing video, missing NFO, or NFO mismatch.
@@ -216,7 +241,8 @@ New show or movie:
 
 ```bash
 uv run --project scripts media-curator task deploy new \
-  --candidate <candidate-item> --destination <library-target> --dry-run
+  --candidate <candidate-item> --destination <library-target> \
+  --campaign <campaign-dir>/campaign.json --dry-run
 ```
 
 Existing show:
@@ -224,7 +250,8 @@ Existing show:
 ```bash
 uv run --project scripts media-curator task deploy replace \
   --candidate <candidate> --target <existing-show> \
-  --scope season --season <N> --dry-run
+  --scope season --season <N> \
+  --campaign <campaign-dir>/campaign.json --dry-run
 ```
 
 1. Require user approval for every deploy.
@@ -232,7 +259,7 @@ uv run --project scripts media-curator task deploy replace \
 3. Require explicit approval for whole-series replacement.
 4. Apply after approval.
 5. Keep the generated backup until the user explicitly deletes it.
-6. Edit `campaign.json` to set stage `done`.
+6. Confirm `task sync` reports `完成` after the CLI advanced the campaign stage.
 7. Run `task sync`.
 
 ## 12. Done
