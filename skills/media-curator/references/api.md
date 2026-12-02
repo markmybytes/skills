@@ -35,11 +35,13 @@ version and an unlocked show.
 
 ## Jellyfin
 
+The bundled client is `media_curator.services.jellyfin.JellyfinClient`. It handles
+library refresh and item queries with verification fields.
+
 - Enable NFO metadata reading.
 - Refresh metadata after NFO or filename changes.
 - Query the library to verify the result.
 - Treat the Jellyfin API key as an admin secret.
-
 ## Unknown file validation
 
 The CLI uses extension matching as a fast path. For unknown extensions, provide
