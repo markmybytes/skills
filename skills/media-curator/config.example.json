@@ -12,6 +12,6 @@
   },
   "qbit": {
     "url": "http://qbittorrent:8080",
-    "api_key_env": "QBIT_API_KEY"
+    "api_key_env": "MC_QBIT_API_KEY"
   }
 }

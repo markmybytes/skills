@@ -24,12 +24,15 @@ Use `config.example.json`, `references/flowchart.md`,
 
 ## Environment
 
+Copy `scripts/.env.sample` to `scripts/.env` and fill in the secrets. The CLI
+auto-loads `.env` from the working directory; existing environment variables win.
+
 ```text
-QBIT_URL
-QBIT_API_KEY
-NOTION_TOKEN
-NOTION_DATA_SOURCE_ID
-MEDIA_CURATOR_CAMPAIGN_ROOT
+MC_QBIT_URL
+MC_QBIT_API_KEY
+MC_NOTION_TOKEN
+MC_NOTION_DATA_SOURCE_ID
+MC_CAMPAIGN_ROOT
 ```
 
 ## Campaign ownership

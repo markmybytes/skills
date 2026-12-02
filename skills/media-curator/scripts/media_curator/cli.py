@@ -267,6 +267,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _load_dotenv() -> None:
+    """Load ``.env`` from the working directory without overriding real env."""
+    try:
+        content = Path(".env").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def _emit(value: object) -> None:
     print(json.dumps(value, ensure_ascii=False, indent=2))
 
@@ -276,26 +299,26 @@ def _path_list(paths: Sequence[Path]) -> list[str]:
 
 
 def _qbit_client() -> QBitClient:
-    base_url = os.environ.get("QBIT_URL")
+    base_url = os.environ.get("MC_QBIT_URL")
     if not base_url:
-        raise ValueError("QBIT_URL is required")
-    api_key = os.environ.get("QBIT_API_KEY")
+        raise ValueError("MC_QBIT_URL is required")
+    api_key = os.environ.get("MC_QBIT_API_KEY")
     if not api_key:
-        raise ValueError("QBIT_API_KEY is required")
+        raise ValueError("MC_QBIT_API_KEY is required")
     return QBitClient(QBitConfig(base_url=base_url, api_key=api_key))
 
 
 def _notion_client() -> NotionClient:
-    token = os.environ.get("NOTION_TOKEN")
+    token = os.environ.get("MC_NOTION_TOKEN")
     if not token:
-        raise ValueError("NOTION_TOKEN is required")
+        raise ValueError("MC_NOTION_TOKEN is required")
     return NotionClient(NotionConfig(token=token))
 
 
 def _notion_data_source_id() -> str:
-    value = os.environ.get("NOTION_DATA_SOURCE_ID")
+    value = os.environ.get("MC_NOTION_DATA_SOURCE_ID")
     if not value:
-        raise ValueError("NOTION_DATA_SOURCE_ID is required")
+        raise ValueError("MC_NOTION_DATA_SOURCE_ID is required")
     return value
 
 
@@ -372,7 +395,7 @@ def _campaign_root(args: argparse.Namespace) -> Path | None:
     explicit: Path | None = args.campaign_root
     if explicit is not None:
         return explicit
-    env_root: str | None = os.environ.get("MEDIA_CURATOR_CAMPAIGN_ROOT")
+    env_root: str | None = os.environ.get("MC_CAMPAIGN_ROOT")
     if not env_root:
         return None
     return Path(env_root)
@@ -429,7 +452,7 @@ def _run_status(args: argparse.Namespace) -> int:
     campaign_root = _campaign_root(args)
     if args.source in ("all", "campaign") and args.campaign is None and campaign_root is None:
         source_errors.append(
-            "campaign source requires --campaign, --campaign-root or MEDIA_CURATOR_CAMPAIGN_ROOT"
+            "campaign source requires --campaign, --campaign-root or MC_CAMPAIGN_ROOT"
         )
 
     status_args: dict[str, Any] = {
@@ -455,13 +478,18 @@ def _run_status(args: argparse.Namespace) -> int:
 def _run_task_sync(args: argparse.Namespace) -> int:
     source_errors = [
         f"{name} is required"
-        for name in ("NOTION_TOKEN", "NOTION_DATA_SOURCE_ID", "QBIT_URL", "QBIT_API_KEY")
+        for name in (
+            "MC_NOTION_TOKEN",
+            "MC_NOTION_DATA_SOURCE_ID",
+            "MC_QBIT_URL",
+            "MC_QBIT_API_KEY",
+        )
         if not os.environ.get(name)
     ]
     campaign_root = _campaign_root(args)
     if args.campaign is None and campaign_root is None:
         source_errors.append(
-            "campaign source requires --campaign, --campaign-root or MEDIA_CURATOR_CAMPAIGN_ROOT"
+            "campaign source requires --campaign, --campaign-root or MC_CAMPAIGN_ROOT"
         )
     if source_errors:
         _emit({"errors": source_errors})
@@ -785,6 +813,11 @@ def _run_verify_movie(args: argparse.Namespace) -> int:
 
 def main(argv: CLIArgs = None) -> int:
     """Run the command-line interface."""
+    try:
+        _load_dotenv()
+    except (OSError, UnicodeDecodeError) as exc:
+        _emit({"errors": [f"Failed to read .env: {exc}"]})
+        return 1
     parser = build_parser()
     args = parser.parse_args(argv)
     handler: Handler | None = getattr(args, "handler", None)

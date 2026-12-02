@@ -10,6 +10,20 @@ this project, but file and API operations stay deterministic here.
 uv sync --extra dev
 ```
 
+## Environment
+
+Copy `.env.sample` to `.env` in this directory and fill in the secrets. The CLI
+auto-loads `.env` from the current working directory at startup; variables
+already set in the real environment take precedence.
+
+```text
+MC_QBIT_URL
+MC_QBIT_API_KEY
+MC_NOTION_TOKEN
+MC_NOTION_DATA_SOURCE_ID
+MC_CAMPAIGN_ROOT
+```
+
 ## Commands
 
 ```bash

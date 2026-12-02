@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,91 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
 
     assert exc_info.value.code == 0
     assert capsys.readouterr().out.strip() == __version__
+
+
+def test_env_file_loads_variables(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_QBIT_URL"] == "http://localhost:8080"
+
+
+def test_env_file_real_environment_wins(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "environ", {"MC_QBIT_URL": "real"})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("MC_QBIT_URL=file\n", encoding="utf-8")
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_QBIT_URL"] == "real"
+
+
+def test_env_file_missing_is_a_no_op(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+
+    assert main([]) == 0
+    assert "usage: media-curator" in capsys.readouterr().out
+    assert "MC_QBIT_URL" not in os.environ
+
+
+def test_env_file_parses_quoted_values(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        'MC_NOTION_TOKEN="token with spaces"\n'
+        "export MC_CAMPAIGN_ROOT='/tmp/campaign'\n"
+        "MC_QBIT_API_KEY=plain\n",
+        encoding="utf-8",
+    )
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_NOTION_TOKEN"] == "token with spaces"
+    assert os.environ["MC_CAMPAIGN_ROOT"] == "/tmp/campaign"
+    assert os.environ["MC_QBIT_API_KEY"] == "plain"
+
+
+def test_env_file_unreadable_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").mkdir()
+
+    assert main([]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert ".env" in payload["errors"][0]
+
+
+def test_env_file_does_not_change_existing_commands(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
+    (tmp_path / "episode.mkv").touch()
+
+    assert main(["inventory", str(tmp_path)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    roles = {item["path"]: item["role"] for item in payload["files"]}
+    assert roles["episode.mkv"] == "video"
 
 
 def test_inventory_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -199,20 +285,20 @@ def test_verify_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
 def test_qbit_list_requires_url(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("QBIT_URL", raising=False)
+    monkeypatch.delenv("MC_QBIT_URL", raising=False)
 
     assert main(["qbittorrent", "list"]) == 1
-    assert "QBIT_URL" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert "MC_QBIT_URL" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
 def test_qbit_list_requires_api_key(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("QBIT_URL", "http://localhost:8080")
-    monkeypatch.delenv("QBIT_API_KEY", raising=False)
+    monkeypatch.setenv("MC_QBIT_URL", "http://localhost:8080")
+    monkeypatch.delenv("MC_QBIT_API_KEY", raising=False)
 
     assert main(["qbittorrent", "list"]) == 1
-    assert "QBIT_API_KEY" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert "MC_QBIT_API_KEY" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
 def test_qbit_list_json(
@@ -332,8 +418,8 @@ def _patch_status_api(
 def test_status_command(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     captured = _patch_status_api(monkeypatch)
     campaign = tmp_path / "campaign.json"
@@ -353,7 +439,7 @@ def test_status_command(
 def test_status_source_flags_set_include_flags(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("MC_NOTION_TOKEN", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
@@ -373,8 +459,8 @@ def test_status_source_flags_set_include_flags(
 def test_status_exits_zero_with_mismatches(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("episode mismatch",))
 
@@ -388,10 +474,10 @@ def test_status_exits_zero_with_mismatches(
 def test_status_source_env_falls_back(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
-    monkeypatch.setenv("MEDIA_CURATOR_CAMPAIGN_ROOT", str(tmp_path))
+    monkeypatch.setenv("MC_CAMPAIGN_ROOT", str(tmp_path))
     captured = _patch_status_api(monkeypatch)
 
     assert main(["status", "--stage", "organize"]) == 0
@@ -404,7 +490,7 @@ def test_status_source_env_falls_back(
 def test_status_partial_error_keeps_report(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("MC_NOTION_TOKEN", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("mismatch",))
 
@@ -412,14 +498,14 @@ def test_status_partial_error_keeps_report(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["mismatches"] == ["mismatch"]
-    assert "NOTION_TOKEN" in payload["errors"][0]
+    assert "MC_NOTION_TOKEN" in payload["errors"][0]
 
 
 def test_status_report_errors_exit_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("mismatch",), errors=("notion query failed",))
 
@@ -433,7 +519,7 @@ def test_status_report_errors_exit_one(
 def test_status_requires_campaign_source(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("MEDIA_CURATOR_CAMPAIGN_ROOT", raising=False)
+    monkeypatch.delenv("MC_CAMPAIGN_ROOT", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
@@ -441,7 +527,7 @@ def test_status_requires_campaign_source(
 
     payload = json.loads(capsys.readouterr().out)
     assert "campaign" in payload["errors"][0]
-    assert "MEDIA_CURATOR_CAMPAIGN_ROOT" in payload["errors"][0]
+    assert "MC_CAMPAIGN_ROOT" in payload["errors"][0]
     assert payload["campaigns"] == []
     assert captured["campaign_path"] is None
     assert captured["campaign_root"] is None
@@ -450,14 +536,14 @@ def test_status_requires_campaign_source(
 def test_status_requires_notion_data_source(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.delenv("NOTION_DATA_SOURCE_ID", raising=False)
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.delenv("MC_NOTION_DATA_SOURCE_ID", raising=False)
     captured = _patch_status_api(monkeypatch)
 
     assert main(["status", "--source", "notion", "--campaign-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
-    assert "NOTION_DATA_SOURCE_ID" in payload["errors"][0]
+    assert "MC_NOTION_DATA_SOURCE_ID" in payload["errors"][0]
     assert payload["campaigns"] == []
     assert captured["notion_client"] is None
     assert captured.get("data_source_id") is None
@@ -466,8 +552,8 @@ def test_status_requires_notion_data_source(
 def test_status_campaign_source_skips_clients(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("QBIT_URL", raising=False)
-    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("MC_QBIT_URL", raising=False)
+    monkeypatch.delenv("MC_NOTION_TOKEN", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
@@ -507,8 +593,8 @@ class FakeNotionClient:
 def test_notion_list_filters_and_rows(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     fake = FakeNotionClient({"results": [{"id": "page-1"}], "has_more": False})
     monkeypatch.setattr(cli, "_notion_client", lambda: fake)
     _patch_status_api(monkeypatch)
@@ -531,8 +617,8 @@ def test_notion_list_filters_and_rows(
 def test_notion_list_without_filters(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     fake = FakeNotionClient()
     monkeypatch.setattr(cli, "_notion_client", lambda: fake)
     _patch_status_api(monkeypatch)
@@ -545,8 +631,8 @@ def test_notion_list_without_filters(
 def test_notion_list_paginates(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     fake = FakeNotionClient(
         {
             "results": [{"id": "page-1"}, {"id": "page-2"}],
@@ -574,8 +660,8 @@ def test_notion_list_paginates(
 def test_notion_list_limited_when_limit_stops_pagination(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     fake = FakeNotionClient(
         {
             "results": [{"id": "page-1"}, {"id": "page-2"}],
@@ -597,8 +683,8 @@ def test_notion_list_limited_when_limit_stops_pagination(
 def test_notion_list_not_limited_when_source_exhausted(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     fake = FakeNotionClient({"results": [{"id": "page-1"}], "has_more": False})
     monkeypatch.setattr(cli, "_notion_client", lambda: fake)
     _patch_status_api(monkeypatch)
@@ -613,8 +699,8 @@ def test_notion_list_not_limited_when_source_exhausted(
 def test_notion_list_invalid_limit(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "token")
-    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
 
     with pytest.raises(SystemExit) as exc_info:
         main(["notion", "list", "--limit", "0"])
@@ -626,37 +712,37 @@ def test_notion_list_invalid_limit(
 def test_notion_list_requires_token(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("MC_NOTION_TOKEN", raising=False)
 
     assert main(["notion", "list"]) == 1
-    assert "NOTION_TOKEN" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert "MC_NOTION_TOKEN" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
 def test_notion_list_missing_data_source_never_emits_token(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("NOTION_TOKEN", "secret-token")
-    monkeypatch.delenv("NOTION_DATA_SOURCE_ID", raising=False)
+    monkeypatch.setenv("MC_NOTION_TOKEN", "secret-token")
+    monkeypatch.delenv("MC_NOTION_DATA_SOURCE_ID", raising=False)
 
     assert main(["notion", "list"]) == 1
 
     out = capsys.readouterr().out
-    assert "NOTION_DATA_SOURCE_ID" in json.loads(out)["errors"][0]
+    assert "MC_NOTION_DATA_SOURCE_ID" in json.loads(out)["errors"][0]
     assert "secret-token" not in out
 
 
 _SYNC_ENV = {
-    "NOTION_TOKEN": "token",
-    "NOTION_DATA_SOURCE_ID": "data-source-1",
-    "QBIT_URL": "http://localhost:8080",
-    "QBIT_API_KEY": "api-key",
+    "MC_NOTION_TOKEN": "token",
+    "MC_NOTION_DATA_SOURCE_ID": "data-source-1",
+    "MC_QBIT_URL": "http://localhost:8080",
+    "MC_QBIT_API_KEY": "api-key",
 }
 
 
 def _set_sync_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in _SYNC_ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("MEDIA_CURATOR_CAMPAIGN_ROOT", raising=False)
+    monkeypatch.delenv("MC_CAMPAIGN_ROOT", raising=False)
 
 
 def _patch_sync_api(
@@ -775,7 +861,7 @@ def test_task_sync_requires_campaign_source(
     assert main(["task", "sync"]) == 1
 
     errors = json.loads(capsys.readouterr().out)["errors"]
-    assert "MEDIA_CURATOR_CAMPAIGN_ROOT" in errors[0]
+    assert "MC_CAMPAIGN_ROOT" in errors[0]
 
 
 def test_task_sync_partial_report_errors_exit_one(

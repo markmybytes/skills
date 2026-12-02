@@ -1,15 +1,18 @@
 # Service contracts
 
+Copy `scripts/.env.sample` to `scripts/.env` and fill in the secrets. The CLI
+auto-loads `.env` from the working directory; existing environment variables win.
+
 ## qBittorrent
 
 Requires qBittorrent v5.2.0+／WebAPI v2.14.1+. Requests use
-`Authorization: Bearer <QBIT_API_KEY>`.
+`Authorization: Bearer <MC_QBIT_API_KEY>`.
 
 Environment:
 
 ```text
-QBIT_URL
-QBIT_API_KEY
+MC_QBIT_URL
+MC_QBIT_API_KEY
 ```
 
 CLI:
@@ -38,8 +41,8 @@ Require `progress == 1` and `completion_on > 0`.
 Environment:
 
 ```text
-NOTION_TOKEN
-NOTION_DATA_SOURCE_ID
+MC_NOTION_TOKEN
+MC_NOTION_DATA_SOURCE_ID
 ```
 
 Ownership split:
