@@ -41,17 +41,16 @@ Season `0` is valid for specials.
 
 ## tinyMediaManager order
 
-Use three API requests:
-
-1. `update` + `scrape`: import files and fetch metadata/artwork.
-2. `readNfo`: restore explicit season/episode mapping after scraping.
-3. `rename` + `writeNfo`: rename using restored numbers and persist final NFOs.
-
-A single request is unsafe because tinyMediaManager reorders `readNfo` into the
-update phase, before `scrape`.
+1. `update`: import files; valid episode NFOs take precedence over filename
+   parsing.
+2. `scrape`: fetch metadata and artwork.
+3. `readNfo`: restore explicit season/episode mapping after scraping.
+4. `rename`: rename using the restored numbers.
+5. `writeNfo`: persist final NFOs.
 
 For existing episodes, ordinary `update` is not enough; use `readNfo`. Keep the
 show unlocked during the merge.
+
 ## Jellyfin gate
 
 - Refresh metadata once per batch.
