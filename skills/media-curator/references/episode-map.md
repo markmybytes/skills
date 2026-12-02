@@ -1,6 +1,4 @@
-# Episode map reference
-
-## Schema
+# Episode map contract
 
 ```json
 {
@@ -30,23 +28,39 @@
 }
 ```
 
-## Rules
+## Validation
 
-- `series.title` is required and non-empty.
-- `episodes` must be a non-empty array.
-- `file` must be a safe relative path.
-- Absolute paths, `..`, backslashes, and NUL bytes are rejected.
-- `season` and `episode` are non-negative integers.
-- `season: 0` is valid for specials.
-- `title` is required and XML-escaped when written.
-- File paths must be unique.
-- `(season, episode)` pairs must be unique.
-- Provider IDs are optional positive integers.
+- `series.title`: required non-empty string.
+- `episodes`: non-empty array.
+- `file`: safe relative path from the root passed to `inventory`, `nfo`,
+  `organize`, and `verify`.
+- Reject absolute paths, `..`, backslashes, and NUL bytes.
+- `season`, `episode`: non-negative integers.
+- `season: 0`: specials.
+- `title`: required non-empty string.
+- File paths: unique.
+- `(season, episode)`: unique.
+- Provider IDs: optional positive integers.
 
-## Mapping guidance
+## Ambiguity report
 
-- Treat the raw torrent name as evidence, not as a path.
-- Preserve the source filename until tinyMediaManager performs the final rename.
-- Use TMDB/TVDB/AniList identities to disambiguate similarly named series.
-- Do not infer absolute-to-aired conversion from filename numbers alone.
-- Put unresolved choices in the ambiguity report instead of inventing a mapping.
+Save unresolved choices to `reports/ambiguity.json`:
+
+```json
+{
+  "items": [
+    {
+      "file": "Show - SP01.mkv",
+      "candidates": [
+        {"season": 0, "episode": 1, "title": "Special One"},
+        {"season": 0, "episode": 2, "title": "Special Two"}
+      ],
+      "sources": ["https://example.com/wiki"],
+      "confidence": 0.4,
+      "reason": "Conflicting sequence"
+    }
+  ]
+}
+```
+
+Stop until the user approves every item.

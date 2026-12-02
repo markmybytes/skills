@@ -1,0 +1,18 @@
+{
+  "notion": {
+    "data_source_id": "428494c3-1912-81c9-bc35-000b5d0b5b22"
+  },
+  "paths": {
+    "media_root": "/srv/media",
+    "staging_root": "/srv/media/staging",
+    "tv_library": "/srv/media/tv",
+    "movie_library": "/srv/media/movies",
+    "qbit_content_path": "/downloads",
+    "agent_content_path": "Z:/Downloads"
+  },
+  "qbit": {
+    "url": "http://qbittorrent:8080",
+    "username_env": "QBIT_USERNAME",
+    "password_env": "QBIT_PASSWORD"
+  }
+}

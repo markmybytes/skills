@@ -1,33 +1,39 @@
-# Jellyfin naming reference
+# Media layout contract
 
 ## Series
 
 ```text
-Series (Year) [tmdbid-N]/
+Series folder/
+└─ Season NN/
+   ├─ <original video filename>
+   └─ <original video basename>.nfo
 ```
 
-If no TMDB ID is available, omit the bracket suffix. If no year is available,
-omit the parentheses.
+- Preserve video filenames.
+- Use zero-padded `Season NN`.
+- Use `Season 00` for specials.
+- Episode NFO basename must match the video basename.
 
-## Seasons
+## Movies
 
-```text
-Season 00/
-Season 01/
-Season 02/
-```
+- Preserve the user's movie folder name.
+- Preserve the movie filename.
+- Do not generate `movie.nfo`.
 
-Specials use `Season 00`.
+## Subtitles
 
-## Episode NFO
+- Input: `<staging>/subs/`.
+- Output: beside the matched video.
+- Preserve language and flags.
+- Normalize known language tags; report unknown tags.
 
-Place the NFO next to the video with the same basename:
+## Extras
 
-```text
-<video basename>.nfo
-```
+- Keep artwork in the movie or series folder.
+- Move all other non-main files to `EXTRA/`.
+- Do not claim Jellyfin indexes `EXTRA/`.
 
-Minimum elements:
+## NFO minimum
 
 ```xml
 <episodedetails>
@@ -36,25 +42,3 @@ Minimum elements:
   <episode>2</episode>
 </episodedetails>
 ```
-
-`title` is mandatory. XML special characters must be escaped.
-
-## Subtitles
-
-Use the video basename plus language and extension:
-
-```text
-<video basename>.<lang>.<ext>
-```
-
-Do not delete unpaired or unmapped subtitles automatically.
-
-## Extras
-
-Prefer Jellyfin-recognized directories such as `extras/` or `featurettes/`.
-Do not use `EXTRA/`.
-
-## Final naming
-
-The bundled organizer preserves source filenames. tinyMediaManager performs the
-final `SxxExx` rename after `readNfo` restores the explicit mapping.
