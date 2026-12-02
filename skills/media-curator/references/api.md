@@ -15,8 +15,9 @@ QBIT_API_KEY
 CLI:
 
 ```bash
-media-curator qbit-list
-media-curator qbit-export <hash> <path>
+media-curator qbittorrent list
+media-curator qbittorrent list --complete
+media-curator qbittorrent export <hash> <path>
 ```
 
 Complete states:
@@ -34,10 +35,34 @@ Require `progress == 1` and `completion_on > 0`.
 
 ## Notion
 
-- Use Notion MCP for page reads, status updates, Context updates, and file upload.
+Environment:
+
+```text
+NOTION_TOKEN
+NOTION_DATA_SOURCE_ID
+```
+
+Ownership split:
+
+- `task sync` owns evidence transitions: `下載完成`, `待字幕`, `完成`, `阻塞`.
+- Notion MCP may set only judgment statuses: `下載中`, `待配對`, `整理中`,
+  `驗證中`.
+- Notion MCP owns page reads, `Context` updates, and `Torrent 檔案` upload.
+- Never write `備注` with either path.
 - Use database `428494c3-1912-81c9-bc35-000b5d0b5b22`.
 - Re-fetch pages before downloading attached files.
 - Never expose tokens.
+
+`task sync` safe transitions:
+
+| Evidence | Action |
+|---|---|
+| qBit complete + `待下載`/`下載中` | `下載完成` |
+| Campaign staged + `下載完成` | `待字幕` |
+| Campaign done + row not `阻塞`/`完成` | `完成` |
+| qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
+| Missing row or torrent | Report only |
+| Notion `阻塞`/`完成` | Never overwritten |
 
 ## tinyMediaManager
 

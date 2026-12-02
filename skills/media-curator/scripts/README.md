@@ -1,8 +1,8 @@
 # media-curator
 
 Deterministic worker for media organization, episode NFO generation, subtitle
-renaming, and verification. Agent skills may call this project, but file and API
-operations stay deterministic here.
+renaming, verification, and Notion status synchronization. Agent skills may call
+this project, but file and API operations stay deterministic here.
 
 ## Setup
 
@@ -13,22 +13,38 @@ uv sync --extra dev
 ## Commands
 
 ```bash
-uv run media-curator qbit-list
-uv run media-curator qbit-export <hash> release.torrent
-uv run media-curator stage --source <qbit-path> --staging <media-staging>
+uv run media-curator status
 uv run media-curator inventory <path>
-uv run media-curator nfo <root> --mapping episode-map.json --dry-run
-uv run media-curator organize <source> <candidate> --mapping episode-map.json --dry-run
-uv run media-curator organize-movie <source> <library> --folder-name <movie-folder> --dry-run
-uv run media-curator subtitles <staging> <candidate> --mapping episode-map.json --dry-run
-uv run media-curator verify <candidate> --mapping episode-map.json
-uv run media-curator verify-movie <library> --folder-name <movie-folder>
-uv run media-curator promote --candidate <candidate-item> --destination <library-target>
-uv run media-curator replace --candidate <candidate> --target <existing-show> --scope season --season 1
-uv run media-curator status --campaign <campaign.json>
+
+uv run media-curator qbittorrent list
+uv run media-curator qbittorrent list --complete
+uv run media-curator qbittorrent export <hash> release.torrent
+
+uv run media-curator notion list
+uv run media-curator notion list --status 待下載 --type 劇集
+
+uv run media-curator task sync --campaign <campaign.json> --dry-run
+
+uv run media-curator task stage --source <qbit-path> --staging <media-staging>
+
+uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --dry-run
+uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --no-nfo --no-subs --dry-run
+uv run media-curator task organize movie <staging> <candidate-library> --folder-name <movie-folder> --no-subs --dry-run
+
+uv run media-curator task subtitles series <staging> <candidate> --mapping episode-map.json --dry-run
+uv run media-curator task subtitles movie <staging> <candidate-library> --folder-name <movie-folder> --dry-run
+
+uv run media-curator task nfo <staging> --mapping episode-map.json --dry-run
+
+uv run media-curator task verify series <candidate> --mapping episode-map.json
+uv run media-curator task verify movie <candidate-library> --folder-name <movie-folder>
+
+uv run media-curator task deploy new --candidate <candidate-item> --destination <library-target>
+uv run media-curator task deploy replace --candidate <candidate> --target <existing-show> --scope season --season 1
 ```
 
 All workflow commands emit JSON. Errors return a non-zero exit status.
+`unpaired` subtitles are a review list and block the command.
 
 ## Episode map
 
@@ -61,6 +77,7 @@ All workflow commands emit JSON. Errors return a non-zero exit status.
 ```
 
 Season `0` is valid for specials. File paths must be safe relative paths.
+`task nfo` resolves `episode.file` under the supplied staging root.
 
 ## Verify
 

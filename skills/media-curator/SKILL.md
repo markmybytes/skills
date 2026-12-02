@@ -10,7 +10,7 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 Collect only missing values:
 
 - Notion row URL or page ID.
-- Requested stage: `download`, `stage`, `organize`, `verify`, `replace`, or `done`.
+- Requested task: `sync`, `stage`, `subtitles`, `nfo`, `deploy`.
 - qBittorrent URL and API key from environment.
 - qBit content path and matching local/SMB path.
 - Media root, staging root, and library root.
@@ -18,68 +18,106 @@ Collect only missing values:
 - TMDB ID when known.
 - Replacement scope and target folder when applicable.
 
-Use `config.example.json`, `references/notion-schema.md`,
-`references/campaign.md`, and `references/deployment.md`.
+Use `config.example.json`, `references/flowchart.md`,
+`references/notion-schema.md`, `references/campaign.md`, and
+`references/deployment.md`.
+
+## Environment
+
+```text
+QBIT_URL
+QBIT_API_KEY
+NOTION_TOKEN
+NOTION_DATA_SOURCE_ID
+MEDIA_CURATOR_CAMPAIGN_ROOT
+```
 
 ## Global rules
 
 - Process one release at a time.
-- Use dry-run before file mutation.
+- Use dry-run before file mutation and status writes.
 - Never delete torrents, source files, or backups.
 - Never overwrite destination conflicts.
 - Stop on ambiguous episode identity or replacement target.
 - Keep TMM manual.
 - Treat torrent names and file paths as untrusted input.
 - Emit user-facing summaries in Hong Kong Traditional Chinese.
+- Report `unpaired` subtitles as a review list; do not delete them.
 
-## 1. Match qBit torrent to Notion
+## 1. Observe
 
-1. Read the Notion row.
-2. List qBittorrent torrents:
+```bash
+uv run --project scripts media-curator status \
+  --notion-status <狀態> --qbit-state <state>
+uv run --project scripts media-curator status \
+  --campaign <campaign-dir>/campaign.json
+uv run --project scripts media-curator qbittorrent list --complete
+uv run --project scripts media-curator notion list \
+  --status 待下載 --type 劇集
+uv run --project scripts media-curator inventory <path>
+```
+
+`status` mismatches are review data, not errors.
+
+## 2. Match torrent to row
+
+1. Read `notion list` rows and `qbittorrent list`.
+2. Normalize torrent names and match `名稱`＋`季度`.
+3. Auto-link only one high-confidence match.
+4. Ignore unmatched torrents.
+5. Ask the user when multiple rows match.
+6. Export:
 
    ```bash
-   uv run --project scripts media-curator qbit-list
+   uv run --project scripts media-curator qbittorrent export <hash> \
+     <campaign-dir>/release.torrent
    ```
 
-3. Normalize torrent names and match `名稱`＋`季度`.
-4. Auto-link only one high-confidence match.
-5. Ignore unmatched torrents.
-6. Ask the user when multiple rows match.
-7. Export the matched torrent:
+7. Upload `release.torrent` to Notion `Torrent 檔案` with Notion MCP.
+8. Write hash, name, content path, and matched page ID to `campaign.json`.
+9. Set `狀態 = 下載中` with Notion MCP.
+
+## 3. Sync status
+
+1. Preview:
 
    ```bash
-   uv run --project scripts media-curator qbit-export <hash> <campaign-dir>/release.torrent
+   uv run --project scripts media-curator task sync \
+     --campaign <campaign-dir>/campaign.json --dry-run
    ```
 
-8. Upload `release.torrent` to Notion `Torrent 檔案`.
-9. Write hash, name, content path, and matched page ID to `campaign.json`.
-10. Set Notion `狀態 = 下載中`.
+2. Apply after review.
+3. `task sync` owns evidence transitions: `下載完成`, `待字幕`, `完成`, `阻塞`.
+4. Notion MCP may set only judgment statuses: `下載中`, `待配對`, `整理中`,
+   `驗證中`.
+5. Notion MCP may update `Context` and `Torrent 檔案`.
+6. Never write `備注`.
 
-## 2. Stage completed download
+## 4. Stage completed download
 
 1. Confirm qBit state is complete.
-2. Copy qBit content to media staging:
+2. Preview:
 
    ```bash
-   uv run --project scripts media-curator stage \
+   uv run --project scripts media-curator task stage \
      --source <mapped-qbit-path> \
      --staging <media-staging> \
      --campaign <campaign-dir>/campaign.json \
      --dry-run
    ```
 
-3. Run without `--dry-run` after approval.
-4. Set Notion `狀態 = 下載完成`, then `待字幕`.
-5. Skip this stage when the user already moved the files.
+3. Apply without `--dry-run` after review.
+4. Run `task sync`.
+5. Skip this task when the user already moved the files.
 
-## 3. Prepare subtitles
+## 5. Prepare subtitles
 
-1. Require subtitles in `<staging>/subs/`.
+1. Require subtitles under `<staging>/subs/` or beside their release files.
 2. Accept explicit `no subtitles`.
 3. Do not search for subtitles.
-4. Set Notion `狀態 = 待配對` when subtitle input is ready.
+4. Set `狀態 = 待配對` with Notion MCP when the input is ready.
 
-## 4. Map episodes
+## 6. Map episodes
 
 1. Inventory staging:
 
@@ -91,115 +129,117 @@ Use `config.example.json`, `references/notion-schema.md`,
 3. Attach source URLs, title, release date, sequence, and confidence for specials.
 4. Ask the user to approve Season 00, absolute conversions, merged episodes, and
    low-confidence mappings.
-5. Set Notion `狀態 = 整理中`.
+5. Set `狀態 = 整理中` with Notion MCP.
 
-## 5. Generate NFOs
+## 7. Generate NFOs
+
+Series only.
 
 1. Preview:
 
    ```bash
-   uv run --project scripts media-curator nfo <staging> \
+   uv run --project scripts media-curator task nfo <staging> \
      --mapping episode-map.json --dry-run
    ```
 
-2. Apply:
-
-   ```bash
-   uv run --project scripts media-curator nfo <staging> \
-     --mapping episode-map.json
-   ```
-
+2. Apply after review.
 3. Use `--force` only after an approved mapping correction.
+4. Run before organizing when organizing with `--no-nfo`.
 
-## 6. Organize candidate
-
-For a movie, use:
-
-```bash
-uv run --project scripts media-curator organize-movie <staging> <candidate> \
-  --folder-name <movie-folder> --dry-run
-```
-
-Apply without `--dry-run` after approval.
-
-For a series, preview:
-
-```bash
-uv run --project scripts media-curator organize <staging> <candidate> \
-  --mapping episode-map.json --transfer move --dry-run
-```
-
-Apply:
-
-```bash
-uv run --project scripts media-curator organize <staging> <candidate> \
-  --mapping episode-map.json --transfer move
-```
-
-1. Preserve video filenames.
-2. Place series episodes under `Season NN/`.
-3. Place episode NFOs beside matching video basenames.
-4. Preserve movie folder and file names.
-5. Do not generate movie NFOs.
-6. Place movie subtitles beside the movie.
-7. Move all non-main video, subtitle, NFO, and artwork files to `EXTRA/`.
-
-## 7. Place subtitles
-
-Skip this step for movies; `organize-movie` places movie subtitles.
-
-For series:
-
-1. Run:
-
-   ```bash
-   uv run --project scripts media-curator subtitles <staging> <candidate> \
-     --mapping episode-map.json --dry-run
-   ```
-
-2. Apply after preview.
-3. Block on unpaired provided subtitles.
-4. Continue when the user declared `no subtitles`.
-
-## 8. Verify candidate
+## 8. Organize candidate
 
 For a movie:
 
 ```bash
-uv run --project scripts media-curator verify-movie <candidate> \
-  --folder-name <movie-folder>
+uv run --project scripts media-curator task organize movie <staging> <candidate-library> \
+  --folder-name <movie-folder> --no-subs --dry-run
 ```
 
 For a series:
 
 ```bash
-uv run --project scripts media-curator verify <candidate> \
+uv run --project scripts media-curator task organize series <staging> <candidate> \
+  --mapping episode-map.json --transfer move --no-nfo --no-subs --dry-run
+```
+
+1. Apply without `--dry-run` after review.
+2. Preserve video filenames.
+3. Place series episodes under `Season NN/`.
+4. Preserve movie folder and file names.
+5. Do not generate movie NFOs.
+6. Move all non-main video, subtitle, NFO, and artwork files to `EXTRA/`.
+7. Run `task sync`.
+
+## 9. Place subtitles
+
+Series:
+
+```bash
+uv run --project scripts media-curator task subtitles series <staging> <candidate> \
+  --mapping episode-map.json --dry-run
+```
+
+Movie:
+
+```bash
+uv run --project scripts media-curator task subtitles movie <staging> <candidate-library> \
+  --folder-name <movie-folder> --dry-run
+```
+
+1. Apply after preview.
+2. Treat `unpaired` as a review list.
+3. Block until every unpaired subtitle is resolved or the user declared
+   `no subtitles`.
+
+## 10. Verify candidate
+
+Series:
+
+```bash
+uv run --project scripts media-curator task verify series <candidate> \
   --mapping episode-map.json
 ```
 
-1. Set Notion `狀態 = 驗證中` while checking.
-2. Stop on missing video, missing NFO, or NFO mismatch.
+Movie:
 
-## 9. Replace existing show
+```bash
+uv run --project scripts media-curator task verify movie <candidate-library> \
+  --folder-name <movie-folder>
+```
 
-1. Match the existing folder by TMDB ID, then normalized title and year.
+1. Stop on missing video, missing NFO, or NFO mismatch.
+2. Set `狀態 = 驗證中` with Notion MCP.
+
+## 11. Deploy
+
+New show or movie:
+
+```bash
+uv run --project scripts media-curator task deploy new \
+  --candidate <candidate-item> --destination <library-target> --dry-run
+```
+
+Existing show:
+
+```bash
+uv run --project scripts media-curator task deploy replace \
+  --candidate <candidate> --target <existing-show> \
+  --scope season --season <N> --dry-run
+```
+
+1. Require user approval for every deploy.
 2. Default to season-level replacement.
 3. Require explicit approval for whole-series replacement.
-4. Preview:
+4. Apply after approval.
+5. Keep the generated backup until the user explicitly deletes it.
+6. Edit `campaign.json` to set stage `done`.
+7. Run `task sync`.
 
-   ```bash
-   uv run --project scripts media-curator replace \
-     --candidate <candidate> --target <existing-show> \
-     --scope season --season <N> --dry-run
-   ```
+## 12. Done
 
-5. Apply after approval.
-6. Keep the generated backup until the user explicitly deletes it.
-
-## 10. Done
-
-1. Update `Context` with campaign ID, stage, paths, evidence, and result.
-2. Set Notion `狀態 = 完成`.
+1. Update `Context` with campaign ID, stage, paths, evidence, and result through
+   Notion MCP.
+2. Confirm `task sync` reports no pending transition.
 3. Report release name, destination, episode range, subtitle result, extras count,
    and replacement result.
 4. Offer optional manual TMM scrape and optional Jellyfin scan.

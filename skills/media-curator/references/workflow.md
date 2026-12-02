@@ -2,17 +2,18 @@
 
 | Stage | Handler | Action | Notion status |
 |---|---|---|---|
-| Match | Agent + CLI + Notion MCP | Match qBit torrent, export `.torrent`, attach file | `下載中` |
-| Download | qBittorrent | Download and seed | `下載中` |
-| Stage | CLI | Copy qBit content to media staging | `下載完成` → `待字幕` |
-| Subtitles | User | Place files in `<staging>/subs/` or declare none | `待配對` |
-| Mapping | Agent + User | Research and approve episode map | `整理中` |
-| NFO | CLI | Write episode NFOs | `整理中` |
-| Organize | CLI | Rename/move into candidate | `整理中` |
-| Subtitle placement | CLI | Place sidecars | `整理中` |
-| Verify | CLI | Verify video paths and NFOs | `驗證中` |
-| Replace | Agent + User + CLI | Inherit, backup, swap | `驗證中` |
-| Done | Agent + Notion MCP | Update Context and status | `完成` |
+| Observe | Agent + CLI | `status`, `notion list`, `qbittorrent list`, `inventory` | current |
+| Match | Agent + CLI + Notion MCP | Match torrent, export `.torrent`, attach file | Agent MCP sets `下載中` |
+| Download | qBittorrent | Download and seed | `sync` applies `下載完成` |
+| Stage | CLI | `task stage` copy qBit content to media staging | `sync` applies `待字幕` |
+| Subtitles | User | Place files under staging or declare none | Agent MCP sets `待配對` |
+| Mapping | Agent + User | Research and approve episode map | Agent MCP sets `整理中` |
+| NFO | CLI | `task nfo` write episode NFOs | `整理中` |
+| Organize | CLI | `task organize series\|movie` place files | `整理中` |
+| Subtitle placement | CLI | `task subtitles series\|movie` place sidecars | `整理中` |
+| Verify | CLI | `task verify series\|movie` check candidate | Agent MCP sets `驗證中` |
+| Deploy | User + CLI | `task deploy new\|replace` publish candidate | `sync` applies `完成` |
+| Done | Agent + CLI | Update `Context`, confirm sync clean | `完成` |
 | TMM | User | Manual scrape | Optional |
 | Jellyfin | Agent or User | Optional scan | Optional |
 

@@ -278,8 +278,14 @@ def collect_status(
     notion_client: NotionClient | None = None,
     qbit_client: QBitClient | None = None,
     data_source_id: str = NOTION_DATA_SOURCE_ID,
+    include_notion: bool = True,
+    include_qbit: bool = True,
 ) -> StatusReport:
-    """Collect campaign, Notion and qBittorrent status without mutating anything."""
+    """Collect campaign, Notion and qBittorrent status without mutating anything.
+
+    ``include_notion``/``include_qbit`` mark a source as in scope: an excluded
+    source is neither queried nor reported as a missing client.
+    """
     report = StatusReport()
     campaigns = _load_campaigns(
         campaign_path=campaign_path,
@@ -292,28 +298,30 @@ def collect_status(
     report.campaigns = campaigns
 
     notion_rows: list[dict[str, Any]] | None = None
-    if notion_client is None:
-        report.warnings.append("Notion client not supplied; notion_rows unavailable")
-    else:
-        notion_rows = _fetch_notion_rows(notion_client, data_source_id, report.errors)
-        if notion_rows is not None:
-            report.notion_rows = [
-                row
-                for row in notion_rows
-                if notion_status is None or row.get("status") == notion_status
-            ]
+    if include_notion:
+        if notion_client is None:
+            report.warnings.append("Notion client not supplied; notion_rows unavailable")
+        else:
+            notion_rows = _fetch_notion_rows(notion_client, data_source_id, report.errors)
+            if notion_rows is not None:
+                report.notion_rows = [
+                    row
+                    for row in notion_rows
+                    if notion_status is None or row.get("status") == notion_status
+                ]
 
     torrents: list[dict[str, Any]] | None = None
-    if qbit_client is None:
-        report.warnings.append("qBittorrent client not supplied; torrents unavailable")
-    else:
-        torrents = _fetch_torrents(qbit_client, report.errors)
-        if torrents is not None:
-            report.torrents = [
-                torrent
-                for torrent in torrents
-                if qbit_state is None or torrent["state"] == qbit_state
-            ]
+    if include_qbit:
+        if qbit_client is None:
+            report.warnings.append("qBittorrent client not supplied; torrents unavailable")
+        else:
+            torrents = _fetch_torrents(qbit_client, report.errors)
+            if torrents is not None:
+                report.torrents = [
+                    torrent
+                    for torrent in torrents
+                    if qbit_state is None or torrent["state"] == qbit_state
+                ]
 
     # Joins and mismatch detection use the complete snapshots, never the filtered output.
     notion_by_id = {

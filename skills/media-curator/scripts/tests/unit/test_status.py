@@ -381,3 +381,33 @@ def test_missing_clients_only_warn() -> None:
     assert report.errors == []
     assert len(report.warnings) == 2
     assert report.to_dict()["warnings"] == report.warnings
+
+
+def test_excluded_sources_do_not_warn() -> None:
+    report = collect_status(include_notion=False, include_qbit=False)
+
+    assert report.warnings == []
+    assert report.errors == []
+
+
+def test_include_notion_false_warns_only_for_qbit() -> None:
+    report = collect_status(include_notion=False)
+
+    assert report.warnings == ["qBittorrent client not supplied; torrents unavailable"]
+
+
+def test_excluded_source_with_client_is_not_queried() -> None:
+    notion = _FakeNotion([_page("p1")])
+    qbit = _FakeQBit([_torrent("h1")])
+
+    report = collect_status(
+        notion_client=notion,
+        qbit_client=qbit,
+        include_notion=False,
+        include_qbit=False,
+    )
+
+    assert notion.calls == []
+    assert report.notion_rows == []
+    assert report.torrents == []
+    assert report.warnings == []

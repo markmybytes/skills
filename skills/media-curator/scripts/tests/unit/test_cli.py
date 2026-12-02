@@ -63,7 +63,7 @@ def test_nfo_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
         encoding="utf-8",
     )
 
-    assert main(["nfo", str(tmp_path), "--mapping", str(mapping)]) == 0
+    assert main(["task", "nfo", str(tmp_path), "--mapping", str(mapping)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == []
@@ -96,7 +96,9 @@ def test_organize_dry_run_json(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert (
         main(
             [
+                "task",
                 "organize",
+                "series",
                 str(source),
                 str(output),
                 "--mapping",
@@ -124,7 +126,9 @@ def test_organize_movie_command(tmp_path: Path, capsys: pytest.CaptureFixture[st
     assert (
         main(
             [
-                "organize-movie",
+                "task",
+                "organize",
+                "movie",
                 str(source),
                 str(library),
                 "--folder-name",
@@ -148,10 +152,10 @@ def test_verify_movie_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     extra.mkdir()
     (extra / "trailer.mkv").touch()
 
-    assert main(["verify-movie", str(tmp_path), "--folder-name", "Movie (2026)"]) == 0
+    assert main(["task", "verify", "movie", str(tmp_path), "--folder-name", "Movie (2026)"]) == 0
     assert json.loads(capsys.readouterr().out)["errors"] == []
 
-    assert main(["verify-movie", str(tmp_path), "--folder-name", "../escape"]) == 1
+    assert main(["task", "verify", "movie", str(tmp_path), "--folder-name", "../escape"]) == 1
     assert "Invalid movie folder name" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
@@ -177,10 +181,13 @@ def test_verify_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         ),
         encoding="utf-8",
     )
-    assert main(["organize", str(source), str(library), "--mapping", str(mapping)]) == 0
+    assert (
+        main(["task", "organize", "series", str(source), str(library), "--mapping", str(mapping)])
+        == 0
+    )
     capsys.readouterr()
 
-    assert main(["verify", str(library), "--mapping", str(mapping)]) == 0
+    assert main(["task", "verify", "series", str(library), "--mapping", str(mapping)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == []
@@ -192,7 +199,7 @@ def test_qbit_list_requires_url(
 ) -> None:
     monkeypatch.delenv("QBIT_URL", raising=False)
 
-    assert main(["qbit-list"]) == 1
+    assert main(["qbittorrent", "list"]) == 1
     assert "QBIT_URL" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
@@ -202,7 +209,7 @@ def test_qbit_list_requires_api_key(
     monkeypatch.setenv("QBIT_URL", "http://localhost:8080")
     monkeypatch.delenv("QBIT_API_KEY", raising=False)
 
-    assert main(["qbit-list"]) == 1
+    assert main(["qbittorrent", "list"]) == 1
     assert "QBIT_API_KEY" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
@@ -225,7 +232,7 @@ def test_qbit_list_json(
 
     monkeypatch.setattr(cli, "_qbit_client", lambda: FakeClient())
 
-    assert main(["qbit-list"]) == 0
+    assert main(["qbittorrent", "list"]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["torrents"][0]["complete"] is True
@@ -243,7 +250,7 @@ def test_qbit_export_command(
 
     monkeypatch.setattr(cli, "_qbit_client", lambda: FakeClient())
 
-    assert main(["qbit-export", "abc", str(destination)]) == 0
+    assert main(["qbittorrent", "export", "abc", str(destination)]) == 0
 
     assert destination.read_bytes() == b"torrent:abc"
     assert json.loads(capsys.readouterr().out)["hash"] == "abc"
@@ -280,7 +287,12 @@ def test_subtitles_command_reports_unpaired(
         encoding="utf-8",
     )
 
-    assert main(["subtitles", str(staging), str(candidate), "--mapping", str(mapping)]) == 1
+    assert (
+        main(
+            ["task", "subtitles", "series", str(staging), str(candidate), "--mapping", str(mapping)]
+        )
+        == 1
+    )
 
     payload = json.loads(capsys.readouterr().out)
     assert len(payload["placed"]) == 1
@@ -328,9 +340,32 @@ def test_status_command(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == []
+    assert payload["warnings"] == []
     assert captured["campaign_path"] == campaign
     assert captured["campaign_root"] is None
     assert captured["data_source_id"] == "data-source-1"
+    assert captured["include_notion"] is True
+    assert captured["include_qbit"] is True
+
+
+def test_status_source_flags_set_include_flags(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("NOTION_TOKEN", raising=False)
+    monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
+    captured = _patch_status_api(monkeypatch)
+
+    assert main(["status", "--source", "notion", "--campaign-root", str(tmp_path)]) == 1
+    capsys.readouterr()
+    assert captured["include_notion"] is True
+    assert captured["include_qbit"] is False
+
+    monkeypatch.setattr(cli, "_qbit_client", lambda: object())
+
+    assert main(["status", "--source", "qbittorrent", "--campaign-root", str(tmp_path)]) == 0
+    capsys.readouterr()
+    assert captured["include_notion"] is False
+    assert captured["include_qbit"] is True
 
 
 def test_status_exits_zero_with_mismatches(
@@ -531,6 +566,46 @@ def test_notion_list_paginates(
     assert [row["page_id"] for row in payload["rows"]] == ["page-1", "page-2", "page-3"]
     assert [call["start_cursor"] for call in fake.calls] == [None, "cursor-2"]
     assert [call["page_size"] for call in fake.calls] == [3, 1]
+    assert payload["limited"] is False
+
+
+def test_notion_list_limited_when_limit_stops_pagination(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient(
+        {
+            "results": [{"id": "page-1"}, {"id": "page-2"}],
+            "has_more": True,
+            "next_cursor": "cursor-2",
+        }
+    )
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+    _patch_status_api(monkeypatch)
+
+    assert main(["notion", "list", "--limit", "2"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert [row["page_id"] for row in payload["rows"]] == ["page-1", "page-2"]
+    assert payload["limited"] is True
+    assert len(fake.calls) == 1
+
+
+def test_notion_list_not_limited_when_source_exhausted(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTION_TOKEN", "token")
+    monkeypatch.setenv("NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient({"results": [{"id": "page-1"}], "has_more": False})
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+    _patch_status_api(monkeypatch)
+
+    assert main(["notion", "list", "--limit", "5"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["rows"]) == 1
+    assert payload["limited"] is False
 
 
 def test_notion_list_invalid_limit(
@@ -728,6 +803,30 @@ def test_task_sync_sync_errors_exit_one(
     assert payload["planned"] == []
 
 
+@pytest.mark.parametrize(
+    "flat",
+    [
+        ["qbit-list"],
+        ["qbit-export", "abc", "out.torrent"],
+        ["stage", "--source", "a", "--staging", "b"],
+        ["organize", "s", "o", "--mapping", "m"],
+        ["organize-movie", "s", "l", "--folder-name", "F"],
+        ["subtitles", "s", "c", "--mapping", "m"],
+        ["nfo", "r", "--mapping", "m"],
+        ["verify", "l", "--mapping", "m"],
+        ["verify-movie", "l", "--folder-name", "F"],
+        ["promote", "--candidate", "c", "--destination", "d"],
+        ["replace", "--candidate", "c", "--target", "t", "--scope", "series"],
+    ],
+)
+def test_flat_aliases_are_gone(flat: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(flat)
+
+    assert exc_info.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+
+
 def test_help_lists_canonical_commands(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == 0
 
@@ -744,49 +843,6 @@ def test_task_help_lists_actions(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     for name in ("sync", "stage", "organize", "subtitles", "nfo", "verify", "deploy"):
         assert name in out
-
-
-@pytest.mark.parametrize(
-    ("canonical", "alias"),
-    [
-        (["qbittorrent", "list"], ["qbit-list"]),
-        (["qbittorrent", "export", "abc", "out.torrent"], ["qbit-export", "abc", "out.torrent"]),
-        (
-            ["task", "stage", "--source", "a", "--staging", "b"],
-            ["stage", "--source", "a", "--staging", "b"],
-        ),
-        (
-            ["task", "organize", "series", "s", "o", "--mapping", "m"],
-            ["organize", "s", "o", "--mapping", "m"],
-        ),
-        (
-            ["task", "organize", "movie", "s", "l", "--folder-name", "F"],
-            ["organize-movie", "s", "l", "--folder-name", "F"],
-        ),
-        (
-            ["task", "subtitles", "series", "s", "c", "--mapping", "m"],
-            ["subtitles", "s", "c", "--mapping", "m"],
-        ),
-        (["task", "nfo", "r", "--mapping", "m"], ["nfo", "r", "--mapping", "m"]),
-        (["task", "verify", "series", "l", "--mapping", "m"], ["verify", "l", "--mapping", "m"]),
-        (
-            ["task", "verify", "movie", "l", "--folder-name", "F"],
-            ["verify-movie", "l", "--folder-name", "F"],
-        ),
-        (
-            ["task", "deploy", "new", "--candidate", "c", "--destination", "d"],
-            ["promote", "--candidate", "c", "--destination", "d"],
-        ),
-        (
-            ["task", "deploy", "replace", "--candidate", "c", "--target", "t", "--scope", "series"],
-            ["replace", "--candidate", "c", "--target", "t", "--scope", "series"],
-        ),
-    ],
-)
-def test_canonical_commands_match_flat_aliases(canonical: list[str], alias: list[str]) -> None:
-    parser = cli.build_parser()
-
-    assert parser.parse_args(canonical).handler is parser.parse_args(alias).handler
 
 
 def test_qbittorrent_list_complete_filter(
@@ -880,7 +936,7 @@ def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFi
         encoding="utf-8",
     )
 
-    assert main(["stage", "--source", str(source), "--staging", str(staging)]) == 0
+    assert main(["task", "stage", "--source", str(source), "--staging", str(staging)]) == 0
     capsys.readouterr()
     assert (staging / "episode.mkv").read_bytes() == b"video"
     assert (source / "episode.mkv").exists()
@@ -888,6 +944,7 @@ def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFi
     assert (
         main(
             [
+                "task",
                 "stage",
                 "--source",
                 str(source),
@@ -971,7 +1028,7 @@ def test_organize_series_defaults_enable_nfo_and_subs(
     captured = _patch_organize(monkeypatch, _empty_organize_result())
     mapping = _mapping_file(tmp_path)
 
-    assert main(["organize", "s", "o", "--mapping", str(mapping)]) == 0
+    assert main(["task", "organize", "series", "s", "o", "--mapping", str(mapping)]) == 0
 
     assert captured["generate_nfo"] is True
     assert captured["place_subtitles"] is True
@@ -1020,7 +1077,7 @@ def test_organize_movie_unpaired_exits_one(
     result = _movie_result(subtitles_unpaired=[tmp_path / "orphan.srt"])
     monkeypatch.setattr(cli, "organize_movie", lambda *_a, **_kw: result)
 
-    assert main(["organize-movie", "s", "l", "--folder-name", "Movie (2026)"]) == 1
+    assert main(["task", "organize", "movie", "s", "l", "--folder-name", "Movie (2026)"]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert [Path(item).name for item in payload["subtitles"]["unpaired"]] == ["orphan.srt"]
@@ -1139,27 +1196,3 @@ def test_subtitles_movie_requires_folder_name(capsys: pytest.CaptureFixture[str]
 
     assert exc_info.value.code == 2
     assert "--folder-name" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
-    ("canonical", "alias"),
-    [
-        (
-            ["task", "organize", "series", "s", "o", "--mapping", "m", "--no-nfo", "--no-subs"],
-            ["organize", "s", "o", "--mapping", "m", "--no-nfo", "--no-subs"],
-        ),
-        (
-            ["task", "organize", "movie", "s", "l", "--folder-name", "F", "--no-subs"],
-            ["organize-movie", "s", "l", "--folder-name", "F", "--no-subs"],
-        ),
-    ],
-)
-def test_flag_parity_between_canonical_and_alias(canonical: list[str], alias: list[str]) -> None:
-    parser = cli.build_parser()
-    canonical_parsed = parser.parse_args(canonical)
-    alias_parsed = parser.parse_args(alias)
-
-    assert canonical_parsed.handler is alias_parsed.handler
-    for name in ("no_nfo", "no_subs"):
-        if hasattr(canonical_parsed, name):
-            assert getattr(canonical_parsed, name) is getattr(alias_parsed, name)

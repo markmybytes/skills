@@ -241,47 +241,6 @@ def build_parser() -> argparse.ArgumentParser:
         deploy_sub, "replace", "Replace an existing show or season", _add_replace_args, _run_replace
     )
 
-    # pass 1: flat aliases for the canonical tree above
-    _leaf(
-        subparsers, "qbit-list", "Alias for qbittorrent list", _add_qbit_list_args, _run_qbit_list
-    )
-    _leaf(
-        subparsers,
-        "qbit-export",
-        "Alias for qbittorrent export",
-        _add_qbit_export_args,
-        _run_qbit_export,
-    )
-    _leaf(subparsers, "stage", "Alias for task stage", _add_stage_args, _run_stage)
-    _leaf(
-        subparsers, "organize", "Alias for task organize series", _add_organize_args, _run_organize
-    )
-    _leaf(
-        subparsers,
-        "organize-movie",
-        "Alias for task organize movie",
-        _add_organize_movie_args,
-        _run_organize_movie,
-    )
-    _leaf(
-        subparsers,
-        "subtitles",
-        "Alias for task subtitles series",
-        _add_subtitles_args,
-        _run_subtitles,
-    )
-    _leaf(subparsers, "nfo", "Alias for task nfo", _add_nfo_args, _run_nfo)
-    _leaf(subparsers, "verify", "Alias for task verify series", _add_verify_args, _run_verify)
-    _leaf(
-        subparsers,
-        "verify-movie",
-        "Alias for task verify movie",
-        _add_verify_movie_args,
-        _run_verify_movie,
-    )
-    _leaf(subparsers, "promote", "Alias for task deploy new", _add_promote_args, _run_promote)
-    _leaf(subparsers, "replace", "Alias for task deploy replace", _add_replace_args, _run_replace)
-
     return parser
 
 
@@ -366,6 +325,7 @@ def _run_notion_list(args: argparse.Namespace) -> int:
     filter_value = _notion_filter(args)
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
+    limited = False
     while True:
         response = client.query_data_source(
             data_source_id,
@@ -376,9 +336,12 @@ def _run_notion_list(args: argparse.Namespace) -> int:
         results = response.get("results", [])
         rows.extend(normalize_notion_page(page) for page in results if isinstance(page, dict))
         cursor = response.get("next_cursor")
-        if len(rows) >= args.limit or not response.get("has_more") or not cursor:
+        if not response.get("has_more") or not cursor:
             break
-    _emit({"rows": rows[: args.limit]})
+        if len(rows) >= args.limit:
+            limited = True
+            break
+    _emit({"rows": rows[: args.limit], "limited": limited})
     return 0
 
 
@@ -425,6 +388,8 @@ def _run_status(args: argparse.Namespace) -> int:
         "qbit_state": args.qbit_state,
         "notion_client": notion_client,
         "qbit_client": qbit_client,
+        "include_notion": args.source in ("all", "notion"),
+        "include_qbit": args.source in ("all", "qbittorrent"),
     }
     if data_source_id is not None:
         status_args["data_source_id"] = data_source_id
