@@ -26,16 +26,18 @@ Use the WebAPI for:
 No webhook is assumed; poll the API.
 ## tinyMediaManager
 
-Use actions in this order:
+tinyMediaManager is a manual checkpoint. Do not call its API from the agent or
+worker.
+
+Ask the user to perform the TMM work manually in this order:
 
 ```text
 update → scrape → readNfo → rename → writeNfo
 ```
 
-There is no supported API action that directly assigns season/episode numbers.
-NFO is the mapping interface. `readNfo` requires a recent tinyMediaManager API
-version and an unlocked show.
-
+NFO remains the episode-number authority. `readNfo` restores explicit numbers
+after scraping. Keep the show unlocked during the re-read, and resume automation
+only after the user confirms TMM finished.
 ## Jellyfin
 
 The bundled client is `media_curator.services.jellyfin.JellyfinClient`. It handles

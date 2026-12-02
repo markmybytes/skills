@@ -83,8 +83,8 @@ uv sync --project scripts --extra dev
    ```
 
    Use `copy` across filesystems. Use `move` only when the source must be removed.
-10. Run tinyMediaManager in this order: `update` → `scrape` → `readNfo` →
-    `rename` → `writeNfo`. Keep the show unlocked while re-reading NFOs.
+10. Pause for the user's manual tinyMediaManager checkpoint. Ask them to run
+    `update` → `scrape` → `readNfo` → `rename` → `writeNfo`. Do not automate TMM.
 11. Verify local paths and NFO values:
 
     ```bash
@@ -114,10 +114,10 @@ Read `references/workflow.md` for state transitions and failure handling.
 ## Current tool boundary
 
 The bundled CLI implements `inventory`, `nfo`, `organize`, and `verify`.
-qBittorrent, Jellyfin, and Notion client libraries are bundled, but the
-tinyMediaManager adapter is not yet exposed through the CLI. Use approved
-MCP/API tools for that step, or stop and report the missing capability. Never
-invent an endpoint or claim a service action succeeded without evidence.
+qBittorrent, Jellyfin, and Notion client libraries are bundled. tinyMediaManager
+is intentionally manual: no TMM client or CLI automation is provided. Pause for
+the user to complete the TMM checkpoint, then resume verification only after the
+user confirms it is done.
 ## Output contract
 
 A completed campaign should leave:

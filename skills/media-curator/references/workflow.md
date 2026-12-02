@@ -39,7 +39,9 @@ The agent proposes; the user approves ambiguity. Each mapped file needs:
 
 Season `0` is valid for specials.
 
-## tinyMediaManager order
+## tinyMediaManager manual checkpoint
+
+Pause automation and ask the user to run tinyMediaManager manually:
 
 1. `update`: import files; valid episode NFOs take precedence over filename
    parsing.
@@ -48,9 +50,8 @@ Season `0` is valid for specials.
 4. `rename`: rename using the restored numbers.
 5. `writeNfo`: persist final NFOs.
 
-For existing episodes, ordinary `update` is not enough; use `readNfo`. Keep the
-show unlocked during the merge.
-
+Do not call the TMM API. Keep the show unlocked during the NFO re-read. Resume
+only after the user confirms the manual checkpoint is complete.
 ## Jellyfin gate
 
 - Refresh metadata once per batch.
