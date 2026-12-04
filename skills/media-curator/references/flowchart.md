@@ -222,8 +222,11 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 ### TMDB ID matching
 
 - Notion `TMDB ID` 係 show/movie 級；劇集多個季度分享同一個 show ID。
+- 按 Notion 階段選 source：
+  - `待決定`／`待下載`／`下載中`／`下載完成`／`待字幕`／`待配對`：未有 library NFO，用 provider research（TMDB/TVDB/AniList）；唔好假設 media 檔案存在。
+  - `整理中`／`驗證中`／`完成`／replace：可以用 local `tvshow.nfo`／`movie.nfo` 嘅 `<tmdbid>` 作 verify 或填寫。
 - `發佈年份` 呢一行嘅發佈年；TV NFO year 係 show 年。Year 唔同唔可以單獨否決 exact title match。
-- 只用 `tvshow.nfo`／`movie.nfo` 嘅 `<tmdbid>`；永遠唔好用 episode NFO 嘅 `<uniqueid type="tmdb">`。
+- 永遠唔好用 episode NFO 嘅 `<uniqueid type="tmdb">` 做 Notion `TMDB ID`。
 - Exact title + `類型` 匹配 + 唯一 candidate -> 接受，即使 year mismatch。
 - 多個 candidate 有唔同 TMDB ID -> review；唔准靠 title 相似度亂猜。
 - 已有 `TMDB ID` 永不 overwrite。

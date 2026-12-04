@@ -17,6 +17,7 @@ Collect only missing values:
 - Media root, staging root, and library root.
 - Subtitle directory or explicit `no subtitles`.
 - TMDB ID when known. For `劇集`, this is the TMDB show id, not a season id.
+- Before the release is staged or organized, get TMDB ID from provider research; local media NFO is only usable after staging/organizing or for replace verification.
 - 發佈年份 when provider-confirmed; for TV rows it is the season release year, not the show year. Never guess it.
 - Replacement scope and target folder when applicable.
 
