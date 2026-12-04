@@ -210,7 +210,7 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 ### Promote 同 Replace
 
 - 新項目：destination 必須不存在。
-- 已有劇集：先用 TMDB ID 匹配，再用正規化 title／year。
+- 已有項目：優先 Notion `TMDB ID`；若空白，用單一 exact media NFO 嘅 show/movie ID；normalized title + `類型` + `季度` 判斷 scope，year 只作 tie-breaker。
 - 預設 replacement scope 係單一 season。
 - Whole-series replacement 必須明確批准。
 - 繼承缺少嘅 `tvshow.nfo`、`season.nfo`、相同相對路徑嘅 episode NFO
@@ -218,6 +218,15 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 - 舊 target rename 做 `.backup-YYYYMMDD-HHMMSS`。
 - 永不自動刪除 backup。
 - Backup 後 promote rename 失敗時，嘗試 rollback。
+
+### TMDB ID matching
+
+- Notion `TMDB ID` 係 show/movie 級；劇集多個季度分享同一個 show ID。
+- `發佈年份` 呢一行嘅發佈年；TV NFO year 係 show 年。Year 唔同唔可以單獨否決 exact title match。
+- 只用 `tvshow.nfo`／`movie.nfo` 嘅 `<tmdbid>`；永遠唔好用 episode NFO 嘅 `<uniqueid type="tmdb">`。
+- Exact title + `類型` 匹配 + 唯一 candidate -> 接受，即使 year mismatch。
+- 多個 candidate 有唔同 TMDB ID -> review；唔准靠 title 相似度亂猜。
+- 已有 `TMDB ID` 永不 overwrite。
 
 ### Done 條件
 

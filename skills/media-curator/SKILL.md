@@ -16,8 +16,8 @@ Collect only missing values:
 - qBit content path and matching local/SMB path.
 - Media root, staging root, and library root.
 - Subtitle directory or explicit `no subtitles`.
-- TMDB ID when known.
-- 發佈年份 when provider-confirmed; never guess it.
+- TMDB ID when known. For `劇集`, this is the TMDB show id, not a season id.
+- 發佈年份 when provider-confirmed; for TV rows it is the season release year, not the show year. Never guess it.
 - Replacement scope and target folder when applicable.
 
 Use `config.example.json`, `references/flowchart.md`,

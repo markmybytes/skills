@@ -41,6 +41,9 @@
 - File paths: unique.
 - `(season, episode)`: unique.
 - Provider IDs: optional positive integers.
+- `series.tmdb_id`: TMDB show id for TV or movie id for movies; never a season id.
+- `tmdb_episode_id`: episode id only; not a substitute for `series.tmdb_id`.
+- `series.year`: show-level year for TV or movie year for movies; not the Notion season release year.
 
 ## Ambiguity report
 
