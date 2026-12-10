@@ -4,18 +4,18 @@ from pathlib import Path
 
 import pytest
 
-from media_curator import campaign
+from media_curator import job
 from media_curator.features.staging import StageResult, stage_copy
 
 
-def _make_campaign(tmp_path: Path, *, staging_root: str = "/bound/staging") -> Path:
-    path = tmp_path / "campaign.json"
-    campaign.save(
+def _make_job(tmp_path: Path, *, staging_root: str = "/bound/staging") -> Path:
+    path = tmp_path / "job.json"
+    job.save(
         path,
         {
-            "campaign_id": "frieren-s01",
+            "job_id": "frieren-s01",
             "stage": "download",
-            "campaign_root": "/m",
+            "job_root": "/m",
             "staging_root": staging_root,
             "library_root": "/l",
             "notion_page_id": "page-1",
@@ -138,44 +138,44 @@ class TestDryRun:
         assert result.errors == []
         assert not staging.exists()
 
-    def test_dry_run_does_not_touch_campaign(self, tmp_path: Path) -> None:
+    def test_dry_run_does_not_touch_job(self, tmp_path: Path) -> None:
         src = tmp_path / "Episode.01.mkv"
         src.write_bytes(b"data")
-        campaign_path = _make_campaign(tmp_path)
+        job_path = _make_job(tmp_path)
 
-        stage_copy(src, tmp_path / "staging", dry_run=True, campaign_path=campaign_path)
+        stage_copy(src, tmp_path / "staging", dry_run=True, job_path=job_path)
 
-        loaded = campaign.load(campaign_path)
+        loaded = job.load(job_path)
         assert loaded["stage"] == "download"
-        assert "agent_content_path" not in loaded
+        assert "source_path" not in loaded
 
 
-class TestCampaignUpdate:
-    """Tests for campaign state after a real stage."""
+class TestJobUpdate:
+    """Tests for job state after a real stage."""
 
     def test_successful_stage_records_stage_details(self, tmp_path: Path) -> None:
         src = tmp_path / "release"
         src.mkdir()
         (src / "a.mkv").write_bytes(b"data")
         staging = tmp_path / "staging"
-        campaign_path = _make_campaign(tmp_path)
-        before = campaign.load(campaign_path)["updated_at"]
+        job_path = _make_job(tmp_path)
+        before = job.load(job_path)["updated_at"]
 
-        result = stage_copy(src, staging, campaign_path=campaign_path)
+        result = stage_copy(src, staging, job_path=job_path)
 
         assert result.errors == []
-        loaded = campaign.load(campaign_path)
+        loaded = job.load(job_path)
         assert loaded["stage"] == "stage"
-        assert loaded["agent_content_path"] == str(src)
+        assert loaded["source_path"] == str(src)
         assert loaded["staging_root"] == "/bound/staging"
         assert loaded["updated_at"] != before
 
-    def test_failed_stage_leaves_campaign_alone(self, tmp_path: Path) -> None:
-        campaign_path = _make_campaign(tmp_path)
+    def test_failed_stage_leaves_job_alone(self, tmp_path: Path) -> None:
+        job_path = _make_job(tmp_path)
 
-        stage_copy(tmp_path / "absent", tmp_path / "staging", campaign_path=campaign_path)
+        stage_copy(tmp_path / "absent", tmp_path / "staging", job_path=job_path)
 
-        assert campaign.load(campaign_path)["stage"] == "download"
+        assert job.load(job_path)["stage"] == "download"
 
 
 class TestStageResult:
@@ -256,18 +256,18 @@ class TestSymlinks:
         assert not (staging / "linked").exists()
         assert not (staging / "secret.mkv").exists()
 
-    def test_symlink_error_blocks_campaign_update(self, tmp_path: Path) -> None:
+    def test_symlink_error_blocks_job_update(self, tmp_path: Path) -> None:
         src = tmp_path / "release"
         src.mkdir()
         (src / "real.mkv").write_bytes(b"real")
         outside = tmp_path / "outside.mkv"
         outside.write_bytes(b"secret")
         _symlink(outside, src / "link.mkv")
-        campaign_path = _make_campaign(tmp_path)
+        job_path = _make_job(tmp_path)
 
-        stage_copy(src, tmp_path / "staging", campaign_path=campaign_path)
+        stage_copy(src, tmp_path / "staging", job_path=job_path)
 
-        assert campaign.load(campaign_path)["stage"] == "download"
+        assert job.load(job_path)["stage"] == "download"
 
 
 class TestSymlinkBranchesWithoutOsSupport:

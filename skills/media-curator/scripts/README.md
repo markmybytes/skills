@@ -28,7 +28,7 @@ MC_QBIT_PROXY_USER    # optional proxy Basic auth
 MC_QBIT_PROXY_PASSWORD
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
-MC_CAMPAIGN_ROOT
+MC_JOB_ROOT
 ```
 
 qBittorrent auth is layered: the proxy (tinyauth/nginx) may require Basic auth
@@ -46,7 +46,7 @@ API ingress, or a proxy API-key header instead. Proxy Basic + cookie is allowed.
 
 ```bash
 uv run media-curator status
-uv run media-curator status --source campaign --campaign-root <campaign-root>
+uv run media-curator status --source job --job-root <job-root>
 uv run media-curator inventory <path>
 
 uv run media-curator qbittorrent list
@@ -56,29 +56,29 @@ uv run media-curator qbittorrent export <hash> release.torrent
 uv run media-curator notion list
 uv run media-curator notion list --status 待下載 --type 劇集
 
-uv run media-curator task sync --campaign <campaign.json> --dry-run
+uv run media-curator task sync --job <job.json> --dry-run
 
-uv run media-curator task bind --campaign-root <campaign-root> --staging-root <staging-root> --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--agent-content-path <agent-content-path>] [--qbit-content-path <qbit-content-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--campaign <campaign.json>]
+uv run media-curator task bind --job-root <job-root> --staging-root <staging-root> --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job <job.json>]
 
-uv run media-curator task stage --source-path <agent-content-path> --staging-root <staging-root> --campaign <campaign.json> --dry-run
+uv run media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> --dry-run
 
-uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --campaign <campaign.json> [--transfer move|copy] [--no-nfo] [--no-subs]
-uv run media-curator task organize movie <staging_root> <candidate_root> --folder-name <movie-folder> --campaign <campaign.json> --dry-run
+uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--no-nfo] [--no-subs]
+uv run media-curator task organize movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json> --dry-run
 
-uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --campaign <campaign.json>
-uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --campaign <campaign.json>
+uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --job <job.json>
+uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json>
 
-uv run media-curator task nfo <candidate_root> --mapping <episode-map.json> --campaign <campaign.json> --force
+uv run media-curator task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> --force
 
-uv run media-curator task verify series <candidate_root> --mapping <episode-map.json> --campaign <campaign.json>
-uv run media-curator task verify movie <candidate_root> --folder-name <movie-folder> --campaign <campaign.json>
+uv run media-curator task verify series <candidate_root> --mapping <episode-map.json> --job <job.json>
+uv run media-curator task verify movie <candidate_root> --folder-name <movie-folder> --job <job.json>
 
-uv run media-curator task deploy new --candidate-root <item> --destination-root <library-target> --campaign <campaign.json> --dry-run
-uv run media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series --season <n> --campaign <campaign.json> [--allow-partial-replacement]
+uv run media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> --dry-run
+uv run media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series --season <n> --job <job.json> [--allow-partial-replacement]
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
-`campaign`), not a filesystem path.
+`job`), not a filesystem path.
 
 All workflow commands emit JSON. Errors return a non-zero exit status.
 `unpaired` subtitles are a review list and block the command.

@@ -1,7 +1,7 @@
-"""Read-only cross-source status: campaigns, Notion rows, qBittorrent torrents.
+"""Read-only cross-source status: jobs, Notion rows, qBittorrent torrents.
 
-Joins only on stored identifiers (``campaign.notion_page_id`` and
-``campaign.qbit_hash``). Names are never used for matching.
+Joins only on stored identifiers (``job.notion_page_id`` and
+``job.qbit_hash``). Names are never used for matching.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from media_curator import campaign as campaign_state
+from media_curator import job as job_state
 from media_curator.services.notion import NotionClient
 from media_curator.services.qbittorrent import QBitClient
 
@@ -37,7 +37,7 @@ class StatusReport:
 
     notion_rows: list[dict[str, Any]] = field(default_factory=list)
     torrents: list[dict[str, Any]] = field(default_factory=list)
-    campaigns: list[dict[str, Any]] = field(default_factory=list)
+    jobs: list[dict[str, Any]] = field(default_factory=list)
     mismatches: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -104,27 +104,27 @@ def normalize_notion_page(page: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
-def _load_campaigns(
+def _load_jobs(
     *,
-    campaign_path: Path | None,
-    campaign_root: Path | None,
+    job_path: Path | None,
+    job_root: Path | None,
     warnings: list[str],
     errors: list[str],
 ) -> list[dict[str, Any]]:
-    if campaign_path is not None:
+    if job_path is not None:
         try:
-            return [campaign_state.load(campaign_path)]
+            return [job_state.load(job_path)]
         except (OSError, ValueError) as exc:
-            errors.append(f"Failed to load campaign {campaign_path}: {exc}")
+            errors.append(f"Failed to load job {job_path}: {exc}")
             return []
-    if campaign_root is None:
+    if job_root is None:
         return []
     loaded: list[dict[str, Any]] = []
-    for path in sorted(Path(campaign_root).glob("*/campaign.json")):
+    for path in sorted(Path(job_root).glob("*/job.json")):
         try:
-            loaded.append(campaign_state.load(path))
+            loaded.append(job_state.load(path))
         except (OSError, ValueError) as exc:
-            warnings.append(f"Skipped corrupt campaign {path}: {exc}")
+            warnings.append(f"Skipped corrupt job {path}: {exc}")
     return loaded
 
 
@@ -193,8 +193,8 @@ def _fetch_torrents(
     return torrents
 
 
-def _campaign_mismatches(
-    campaigns: list[dict[str, Any]],
+def _job_mismatches(
+    jobs: list[dict[str, Any]],
     notion_by_id: dict[str, dict[str, Any]],
     torrent_by_hash: dict[str, dict[str, Any]],
     *,
@@ -202,10 +202,10 @@ def _campaign_mismatches(
     qbit_ok: bool,
 ) -> list[dict[str, Any]]:
     mismatches: list[dict[str, Any]] = []
-    for campaign in campaigns:
-        campaign_id = campaign.get("campaign_id")
-        page_id = campaign.get("notion_page_id")
-        torrent_hash = campaign.get("qbit_hash")
+    for job in jobs:
+        job_id = job.get("job_id")
+        page_id = job.get("notion_page_id")
+        torrent_hash = job.get("qbit_hash")
         notion_row = notion_by_id.get(page_id) if isinstance(page_id, str) else None
         torrent = torrent_by_hash.get(torrent_hash) if isinstance(torrent_hash, str) else None
 
@@ -213,7 +213,7 @@ def _campaign_mismatches(
             mismatches.append(
                 {
                     "kind": "missing_notion_page",
-                    "campaign_id": campaign_id,
+                    "job_id": job_id,
                     "notion_page_id": page_id,
                 }
             )
@@ -221,7 +221,7 @@ def _campaign_mismatches(
             mismatches.append(
                 {
                     "kind": "missing_qbit_torrent",
-                    "campaign_id": campaign_id,
+                    "job_id": job_id,
                     "qbit_hash": torrent_hash,
                 }
             )
@@ -231,7 +231,7 @@ def _campaign_mismatches(
                 mismatches.append(
                     {
                         "kind": "qbit_complete_notion_downloading",
-                        "campaign_id": campaign_id,
+                        "job_id": job_id,
                         "notion_page_id": page_id,
                         "qbit_hash": torrent_hash,
                     }
@@ -240,29 +240,29 @@ def _campaign_mismatches(
                 mismatches.append(
                     {
                         "kind": "notion_complete_qbit_incomplete",
-                        "campaign_id": campaign_id,
+                        "job_id": job_id,
                         "notion_page_id": page_id,
                         "qbit_hash": torrent_hash,
                     }
                 )
-        if notion_ok and notion_row is not None and campaign.get("stage") == "done":
+        if notion_ok and notion_row is not None and job.get("stage") == "done":
             if notion_row.get("status") != "完成":
                 mismatches.append(
                     {
-                        "kind": "campaign_done_notion_incomplete",
-                        "campaign_id": campaign_id,
+                        "kind": "job_done_notion_incomplete",
+                        "job_id": job_id,
                         "notion_page_id": page_id,
                         "notion_status": notion_row.get("status"),
                     }
                 )
-        if notion_ok and notion_row is not None and campaign.get("stage") != "done":
+        if notion_ok and notion_row is not None and job.get("stage") != "done":
             if notion_row.get("status") == "完成":
                 mismatches.append(
                     {
-                        "kind": "notion_complete_campaign_not_done",
-                        "campaign_id": campaign_id,
+                        "kind": "notion_complete_job_not_done",
+                        "job_id": job_id,
                         "notion_page_id": page_id,
-                        "campaign_stage": campaign.get("stage"),
+                        "job_stage": job.get("stage"),
                     }
                 )
     return mismatches
@@ -270,8 +270,8 @@ def _campaign_mismatches(
 
 def collect_status(
     *,
-    campaign_root: Path | None = None,
-    campaign_path: Path | None = None,
+    job_root: Path | None = None,
+    job_path: Path | None = None,
     stage: str | None = None,
     notion_status: str | None = None,
     qbit_state: str | None = None,
@@ -281,21 +281,21 @@ def collect_status(
     include_notion: bool = True,
     include_qbit: bool = True,
 ) -> StatusReport:
-    """Collect campaign, Notion and qBittorrent status without mutating anything.
+    """Collect job, Notion and qBittorrent status without mutating anything.
 
     ``include_notion``/``include_qbit`` mark a source as in scope: an excluded
     source is neither queried nor reported as a missing client.
     """
     report = StatusReport()
-    campaigns = _load_campaigns(
-        campaign_path=campaign_path,
-        campaign_root=campaign_root,
+    jobs = _load_jobs(
+        job_path=job_path,
+        job_root=job_root,
         warnings=report.warnings,
         errors=report.errors,
     )
     if stage is not None:
-        campaigns = [item for item in campaigns if item.get("stage") == stage]
-    report.campaigns = campaigns
+        jobs = [item for item in jobs if item.get("stage") == stage]
+    report.jobs = jobs
 
     notion_rows: list[dict[str, Any]] | None = None
     if include_notion:
@@ -329,23 +329,21 @@ def collect_status(
     }
     torrent_by_hash = {torrent["hash"]: torrent for torrent in torrents or []}
 
-    report.mismatches = _campaign_mismatches(
-        campaigns,
+    report.mismatches = _job_mismatches(
+        jobs,
         notion_by_id,
         torrent_by_hash,
         notion_ok=notion_rows is not None,
         qbit_ok=torrents is not None,
     )
 
-    # Unmatched lists only make sense when a campaign source was requested.
-    if campaign_path is not None or campaign_root is not None:
+    # Unmatched lists only make sense when a job source was requested.
+    if job_path is not None or job_root is not None:
         referenced_pages = {
-            item["notion_page_id"]
-            for item in campaigns
-            if isinstance(item.get("notion_page_id"), str)
+            item["notion_page_id"] for item in jobs if isinstance(item.get("notion_page_id"), str)
         }
         referenced_hashes = {
-            item["qbit_hash"] for item in campaigns if isinstance(item.get("qbit_hash"), str)
+            item["qbit_hash"] for item in jobs if isinstance(item.get("qbit_hash"), str)
         }
         if notion_rows is not None:
             report.unmatched_notion = [

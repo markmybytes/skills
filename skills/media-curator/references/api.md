@@ -45,11 +45,11 @@ CLI:
 media-curator qbittorrent list
 media-curator qbittorrent list --complete
 media-curator qbittorrent export <hash> <path>
-media-curator status --source campaign --campaign-root <campaign-root>
+media-curator status --source job --job-root <job-root>
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
-`campaign`), not a filesystem path.
+`job`), not a filesystem path.
 
 Complete states:
 
@@ -89,8 +89,8 @@ Ownership split (full table in `references/workflow.md`):
 | Evidence | Action |
 |---|---|
 | qBit complete + `待下載`/`下載中` | `下載完成` |
-| Campaign staged + `下載完成` | `待字幕` |
-| Campaign `done` + verification passed + row not `阻塞`/`完成` | `完成` |
+| Job staged + `下載完成` | `待字幕` |
+| Job `done` + verification passed + row not `阻塞`/`完成` | `完成` |
 | qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
 | `阻塞` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
 | Missing row or torrent | Report only |

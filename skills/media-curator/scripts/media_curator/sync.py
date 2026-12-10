@@ -2,15 +2,15 @@
 
 Plans and applies the safe subset of status transitions derived from a
 :class:`~media_curator.status.StatusReport` snapshot. Rows are joined only on
-stored identifiers (``campaign.notion_page_id`` / ``campaign.qbit_hash``);
-names are never used for matching, and a campaign whose row cannot be matched
+stored identifiers (``job.notion_page_id`` / ``job.qbit_hash``);
+names are never used for matching, and a job whose row cannot be matched
 is never written.
 
 Transitions are evaluated in this order, first match wins:
 
 1. qBittorrent complete, Notion ``待下載``/``下載中``/``阻塞`` -> ``下載完成``.
-2. campaign ``stage == "stage"``, Notion ``下載完成`` -> ``待字幕``.
-3. campaign ``stage == "done"`` and ``verify_status == "passed"``, Notion not
+2. job ``stage == "stage"``, Notion ``下載完成`` -> ``待字幕``.
+3. job ``stage == "done"`` and ``verify_status == "passed"``, Notion not
    ``完成`` -> ``完成``.
 4. qBittorrent ``error``/``missingFiles``, Notion not ``完成`` -> ``阻塞``.
 
@@ -62,7 +62,7 @@ class SyncReport:
 
 
 def _target_status(
-    campaign: dict[str, Any],
+    job: dict[str, Any],
     row: dict[str, Any],
     torrent: dict[str, Any] | None,
 ) -> str | None:
@@ -72,13 +72,9 @@ def _target_status(
         return None
     if torrent is not None and torrent.get("complete") and current in _REDOWNLOADABLE:
         return DOWNLOADED
-    if campaign.get("stage") == "stage" and current == DOWNLOADED:
+    if job.get("stage") == "stage" and current == DOWNLOADED:
         return WAITING_SUBTITLES
-    if (
-        campaign.get("stage") == "done"
-        and campaign.get("verify_status") == "passed"
-        and current != DONE
-    ):
+    if job.get("stage") == "done" and job.get("verify_status") == "passed" and current != DONE:
         return DONE
     if torrent is not None and torrent.get("state") in _BLOCKING_STATES:
         return BLOCKED
@@ -106,20 +102,20 @@ def sync_status(
         if isinstance(torrent.get("hash"), str)
     }
 
-    for campaign in report.campaigns:
-        campaign_id = campaign.get("campaign_id")
-        page_id = campaign.get("notion_page_id")
-        torrent_hash = campaign.get("qbit_hash")
+    for job in report.jobs:
+        job_id = job.get("job_id")
+        page_id = job.get("notion_page_id")
+        torrent_hash = job.get("qbit_hash")
         row = notion_by_id.get(page_id) if isinstance(page_id, str) else None
         torrent = torrent_by_hash.get(torrent_hash) if isinstance(torrent_hash, str) else None
         current = row.get("status") if row is not None else None
-        target = _target_status(campaign, row, torrent) if row is not None else None
+        target = _target_status(job, row, torrent) if row is not None else None
 
         checked = {
-            "campaign_id": campaign_id,
+            "job_id": job_id,
             "notion_page_id": page_id,
             "qbit_hash": torrent_hash,
-            "stage": campaign.get("stage"),
+            "stage": job.get("stage"),
             "current": current,
             "target": target,
         }
@@ -134,7 +130,7 @@ def sync_status(
             continue
 
         write = {
-            "campaign_id": campaign_id,
+            "job_id": job_id,
             "notion_page_id": page_id,
             "from": current,
             "to": target,

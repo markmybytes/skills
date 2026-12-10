@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from media_curator import campaign
+from media_curator import job
 from media_curator.services.qbittorrent import TorrentStatus
 from media_curator.status import (
     NOTION_DATA_SOURCE_ID,
@@ -88,19 +88,19 @@ def _torrent(torrent_hash: str, **overrides: object) -> TorrentStatus:
     return TorrentStatus.from_dict(value)
 
 
-def _write_campaign(root: Path, name: str, **fields: Any) -> Path:
-    path = root / name / "campaign.json"
+def _write_job(root: Path, name: str, **fields: Any) -> Path:
+    path = root / name / "job.json"
     data: dict[str, Any] = {
-        "campaign_id": name,
+        "job_id": name,
         "stage": "download",
-        "campaign_root": "/m",
+        "job_root": "/m",
         "staging_root": "/s",
         "library_root": "/l",
         "notion_page_id": "page-1",
         "qbit_hash": "h1",
     }
     data.update(fields)
-    campaign.save(path, data)
+    job.save(path, data)
     return path
 
 
@@ -113,7 +113,7 @@ def test_normalize_flattens_common_properties() -> None:
             "季度": {"number": 1},
             "發佈年份": {"number": 2023},
             "狀態": _select("下載中"),
-            "Context": _rich_text("Campaign ID: x"),
+            "Context": _rich_text("Job ID: x"),
             "TMDB ID": {"number": 209867},
             "備注": _rich_text("user note"),
         },
@@ -126,7 +126,7 @@ def test_normalize_flattens_common_properties() -> None:
         "season": 1,
         "release_year": 2023,
         "status": "下載中",
-        "context": "Campaign ID: x",
+        "context": "Job ID: x",
         "tmdb_id": 209867,
         "notes": "user note",
     }
@@ -162,8 +162,8 @@ def test_notion_filter_only_shapes_output(tmp_path: Path) -> None:
 
 
 def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion(
         [
             _page("p1", **{"狀態": _select("完成")}),
@@ -173,7 +173,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
     qbit = _FakeQBit([_torrent("h1")])
 
     report = collect_status(
-        campaign_root=root,
+        job_root=root,
         notion_client=notion,
         qbit_client=qbit,
         notion_status="下載中",
@@ -185,8 +185,8 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
 
 
 def test_filtered_qbit_torrent_does_not_create_missing_mismatch(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p1", **{"狀態": _select("完成")})])
     qbit = _FakeQBit(
         [
@@ -196,7 +196,7 @@ def test_filtered_qbit_torrent_does_not_create_missing_mismatch(tmp_path: Path) 
     )
 
     report = collect_status(
-        campaign_root=root,
+        job_root=root,
         notion_client=notion,
         qbit_client=qbit,
         qbit_state="downloading",
@@ -230,67 +230,67 @@ def test_qbit_state_filter(tmp_path: Path) -> None:
 
 
 def test_stage_filter(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", stage="download")
-    _write_campaign(root, "two", stage="done")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", stage="download")
+    _write_job(root, "two", stage="done")
 
-    report = collect_status(campaign_root=root, stage="done")
+    report = collect_status(job_root=root, stage="done")
 
-    assert [item["campaign_id"] for item in report.campaigns] == ["two"]
+    assert [item["job_id"] for item in report.jobs] == ["two"]
 
 
-def test_campaign_path_loads_one(tmp_path: Path) -> None:
-    path = _write_campaign(tmp_path / "campaigns", "one")
+def test_job_path_loads_one(tmp_path: Path) -> None:
+    path = _write_job(tmp_path / "jobs", "one")
 
-    report = collect_status(campaign_path=path)
+    report = collect_status(job_path=path)
 
-    assert [item["campaign_id"] for item in report.campaigns] == ["one"]
+    assert [item["job_id"] for item in report.jobs] == ["one"]
     assert report.errors == []
 
 
-def test_campaign_root_globs_every_campaign(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one")
-    _write_campaign(root, "two")
+def test_job_root_globs_every_job(tmp_path: Path) -> None:
+    root = tmp_path / "jobs"
+    _write_job(root, "one")
+    _write_job(root, "two")
 
-    report = collect_status(campaign_root=root)
+    report = collect_status(job_root=root)
 
-    assert [item["campaign_id"] for item in report.campaigns] == ["one", "two"]
+    assert [item["job_id"] for item in report.jobs] == ["one", "two"]
 
 
-def test_single_corrupt_campaign_is_an_error(tmp_path: Path) -> None:
-    path = tmp_path / "campaign.json"
+def test_single_corrupt_job_is_an_error(tmp_path: Path) -> None:
+    path = tmp_path / "job.json"
     path.write_text("{not json", encoding="utf-8")
 
-    report = collect_status(campaign_path=path)
+    report = collect_status(job_path=path)
 
-    assert report.campaigns == []
+    assert report.jobs == []
     assert len(report.errors) == 1
-    assert not any("campaign" in warning.lower() for warning in report.warnings)
+    assert not any("job" in warning.lower() for warning in report.warnings)
 
 
-def test_corrupt_campaign_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "good")
+def test_corrupt_job_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
+    root = tmp_path / "jobs"
+    _write_job(root, "good")
     (root / "bad").mkdir(parents=True)
-    (root / "bad" / "campaign.json").write_text("{not json", encoding="utf-8")
+    (root / "bad" / "job.json").write_text("{not json", encoding="utf-8")
 
-    report = collect_status(campaign_root=root)
+    report = collect_status(job_root=root)
 
-    assert [item["campaign_id"] for item in report.campaigns] == ["good"]
-    campaign_warnings = [warning for warning in report.warnings if "campaign" in warning.lower()]
-    assert len(campaign_warnings) == 1
-    assert "bad" in campaign_warnings[0]
+    assert [item["job_id"] for item in report.jobs] == ["good"]
+    job_warnings = [warning for warning in report.warnings if "job" in warning.lower()]
+    assert len(job_warnings) == 1
+    assert "bad" in job_warnings[0]
     assert report.errors == []
 
 
 def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("完成")})])
     qbit = _FakeQBit([_torrent("h1", name="Unrelated")])
 
-    report = collect_status(campaign_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
 
     assert report.mismatches == []
     assert report.unmatched_notion == []
@@ -298,12 +298,12 @@ def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
 
 
 def test_same_name_never_matches(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", notion_page_id="p1", qbit_hash="h1")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p2", **{"名稱": _title("Release"), "狀態": _select("完成")})])
     qbit = _FakeQBit([_torrent("h2", name="Release")])
 
-    report = collect_status(campaign_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
 
     kinds = sorted(item["kind"] for item in report.mismatches)
     assert kinds == ["missing_notion_page", "missing_qbit_torrent"]
@@ -318,8 +318,8 @@ def test_same_name_never_matches(tmp_path: Path) -> None:
         ("download", "下載中", True, "qbit_complete_notion_downloading"),
         ("download", "下載完成", False, "notion_complete_qbit_incomplete"),
         ("download", "待字幕", False, "notion_complete_qbit_incomplete"),
-        ("download", "完成", True, "notion_complete_campaign_not_done"),
-        ("done", "整理中", True, "campaign_done_notion_incomplete"),
+        ("download", "完成", True, "notion_complete_job_not_done"),
+        ("done", "整理中", True, "job_done_notion_incomplete"),
     ],
 )
 def test_mismatch_detection(
@@ -329,8 +329,8 @@ def test_mismatch_detection(
     complete: bool,
     expected: str,
 ) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p1", **{"狀態": _select(notion_status)})])
     qbit = _FakeQBit(
         [
@@ -343,7 +343,7 @@ def test_mismatch_detection(
         ]
     )
 
-    report = collect_status(campaign_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
 
     assert expected in [item["kind"] for item in report.mismatches]
     assert report.errors == []
@@ -353,27 +353,27 @@ def test_mismatch_detection(
     ("stage", "expected"),
     [("download", True), ("done", False)],
 )
-def test_notion_complete_campaign_not_done(tmp_path: Path, stage: str, expected: bool) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
+def test_notion_complete_job_not_done(tmp_path: Path, stage: str, expected: bool) -> None:
+    root = tmp_path / "jobs"
+    _write_job(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([_page("p1", **{"狀態": _select("完成")})])
     qbit = _FakeQBit([_torrent("h1")])
 
-    report = collect_status(campaign_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
 
     kinds = [item["kind"] for item in report.mismatches]
-    assert ("notion_complete_campaign_not_done" in kinds) is expected
+    assert ("notion_complete_job_not_done" in kinds) is expected
     assert report.errors == []
     assert report.warnings == []
 
 
 def test_partial_source_failure_keeps_other_data(tmp_path: Path) -> None:
-    root = tmp_path / "campaigns"
-    _write_campaign(root, "one", notion_page_id="p1", qbit_hash="h1")
+    root = tmp_path / "jobs"
+    _write_job(root, "one", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion([], error=RuntimeError("notion down"))
     qbit = _FakeQBit([_torrent("h1")])
 
-    report = collect_status(campaign_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
 
     assert report.notion_rows == []
     assert [torrent["hash"] for torrent in report.torrents] == ["h1"]

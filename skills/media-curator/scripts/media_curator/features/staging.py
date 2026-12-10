@@ -11,7 +11,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import campaign
+from .. import job
 
 
 @dataclass
@@ -34,7 +34,7 @@ def stage_copy(
     staging_root: Path,
     *,
     dry_run: bool = False,
-    campaign_path: Path | None = None,
+    job_path: Path | None = None,
 ) -> StageResult:
     """Copy ``source`` into ``staging_root``.
 
@@ -48,8 +48,8 @@ def stage_copy(
         source: Torrent content: a file or a directory tree.
         staging_root: Destination staging directory.
         dry_run: If True, report the plan without writing anything.
-        campaign_path: Optional campaign JSON advanced to ``stage`` on success. Only
-            ``stage`` and ``agent_content_path`` are written; bound roots are kept.
+        job_path: Optional job JSON advanced to ``stage`` on success. Only
+            ``stage`` and ``source_path`` are written; bound roots are kept.
 
     Returns:
         Result object with placed, skipped and error lists.
@@ -90,8 +90,8 @@ def stage_copy(
         except OSError as exc:
             result.errors.append(f"Failed to copy {src} -> {dst}: {exc}")
 
-    if campaign_path is not None and not dry_run and not result.errors:
-        campaign.set_stage(campaign_path, "stage")
-        campaign.update(campaign_path, agent_content_path=str(src_root))
+    if job_path is not None and not dry_run and not result.errors:
+        job.set_stage(job_path, "stage")
+        job.update(job_path, source_path=str(src_root))
 
     return result

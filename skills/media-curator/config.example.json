@@ -3,11 +3,9 @@
     "data_source_id": "428494c3-1912-81c9-bc35-000b5d0b5b22"
   },
   "paths": {
-    "campaign_root": "/srv/media",
+    "job_root": "/srv/media",
     "staging_root": "/srv/media/staging",
-    "library_root": "/srv/media",
-    "qbit_content_path": "/downloads",
-    "agent_content_path": "Z:/Downloads"
+    "library_root": "/srv/media"
   },
   "qbit": {
     "url": "http://qbittorrent:8080",

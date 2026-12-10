@@ -13,8 +13,11 @@ Collect only missing values:
 - Requested task: `sync`, `stage`, `subtitles`, `nfo`, `deploy`.
 - qBittorrent URL from environment; API key or login only when the WebAPI
   needs one.
-- `agent_content_path` for this host and its recorded `qbit_content_path`.
-- `campaign_root`, `staging_root`, and `library_root`.
+- `source_path`: the release path this host can open, local or SMB mount.
+  qBit reports its own view (`/downloads/Show [Group]/`); map it to the CLI view
+  (`Z:/Downloads/Show [Group]/`) and pass that as `--source-path`. The qBit-side
+  path is never written to job state.
+- `job_root`, `staging_root`, and `library_root`.
 - Subtitle directory or explicit `no subtitles`.
 - TMDB ID when known. For `劇集`, this is the TMDB show id, not a season id.
 - Before the release is staged or organized, get TMDB ID from provider research; local media NFO is only usable after staging/organizing or for replace verification.
@@ -25,7 +28,7 @@ Path names are defined once in `references/path-contract.md`. Read it before
 building any command.
 
 Use `config.example.json`, `references/flowchart.md`,
-`references/notion-schema.md`, `references/campaign.md`, and
+`references/notion-schema.md`, `references/job.md`, and
 `references/deployment.md`.
 
 ## Environment
@@ -43,7 +46,7 @@ MC_QBIT_PROXY_USER    # optional proxy Basic auth
 MC_QBIT_PROXY_PASSWORD
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
-MC_CAMPAIGN_ROOT
+MC_JOB_ROOT
 ```
 
 qBittorrent auth is layered. A proxy (tinyauth/nginx) may demand Basic auth while
@@ -58,16 +61,20 @@ the CLI refuses that combination and exits with an error. Use cookie login
 behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
 + cookie login is supported.
 
-## Campaign ownership
+## Job ownership
 
-- The CLI is the sole writer of `campaign.json`.
+- The CLI is the sole writer of `job.json`. Agents never hand-edit it.
+- `job_root` is the media root that holds
+  `.media-curator/jobs/<job_id>/job.json`; a wrong job root is an error, not an
+  empty success.
+- The job file is a local execution join record, not a Notion status tracker.
 - Bind and advance stages with `task bind` and task commands; never edit the
   file by hand.
 - The agent supplies judgment inputs: page ID, hash, path mapping, and
   `episode-map.json`.
-- Pass `--campaign` to task commands so the CLI advances the recorded stage.
-- Unknown campaign keys are rejected; `media_root` and `source` are deprecated
-  aliases. See `references/campaign.md`.
+- Pass `--job` to task commands so the CLI advances the recorded stage.
+- Unknown job keys are rejected; deprecated aliases are read for older job
+  files only. See `references/job.md`.
 
 ## Global rules
 
@@ -89,9 +96,9 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
 uv run --project scripts media-curator status \
   --notion-status <狀態> --qbit-state <state>
 uv run --project scripts media-curator status \
-  --campaign <campaign.json>
+  --job <job.json>
 uv run --project scripts media-curator status \
-  --source campaign --campaign-root <campaign-root>
+  --source job --job-root <job-root>
 uv run --project scripts media-curator qbittorrent list --complete
 uv run --project scripts media-curator notion list \
   --status 待下載 --type 劇集
@@ -99,7 +106,7 @@ uv run --project scripts media-curator inventory <path>
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
-`campaign`), not a filesystem path. `status` mismatches are review data, not
+`job`), not a filesystem path. `status` mismatches are review data, not
 errors.
 
 ## 2. Match torrent to row
@@ -117,19 +124,18 @@ errors.
    ```
 
 7. Upload `release.torrent` to Notion `Torrent 檔案` with Notion MCP.
-8. Bind the campaign:
+8. Bind the job:
 
    ```bash
    uv run --project scripts media-curator task bind \
-     --campaign-root <campaign-root> \
+     --job-root <job-root> \
      --staging-root <staging-root> \
      --library-root <library-root> \
      --qbit-hash <hash> \
      --notion-page <page-id> \
-     --agent-content-path <agent-content-path> \
-     --qbit-content-path <qbit-content-path> \
+     --source-path <source-path> \
      --qbit-name <torrent-name> \
-     --campaign <campaign.json>
+     --job <job.json>
    ```
 
 9. Set `狀態 = 下載中` with Notion MCP.
@@ -140,7 +146,7 @@ errors.
 
    ```bash
    uv run --project scripts media-curator task sync \
-     --campaign <campaign.json> --dry-run
+     --job <job.json> --dry-run
    ```
 
 2. Apply after review.
@@ -159,9 +165,9 @@ The full status↔stage↔task table is in `references/workflow.md`.
 
    ```bash
    uv run --project scripts media-curator task stage \
-     --source-path <agent-content-path> \
+     --source-path Z:/Downloads/Show [Group]/ \
      --staging-root <staging-root> \
-     --campaign <campaign.json> \
+     --job <job.json> \
      --dry-run
    ```
 
@@ -200,7 +206,7 @@ For a movie:
 ```bash
 uv run --project scripts media-curator task organize movie <staging_root> <candidate_root> \
   --folder-name <movie-folder> \
-  --campaign <campaign.json> --dry-run
+  --job <job.json> --dry-run
 ```
 
 For a series:
@@ -208,7 +214,7 @@ For a series:
 ```bash
 uv run --project scripts media-curator task organize series <staging_root> <organize_output_root> \
   --mapping <episode-map.json> --transfer move \
-  --campaign <campaign.json> --dry-run
+  --job <job.json> --dry-run
 ```
 
 1. Apply without `--dry-run` after review.
@@ -233,12 +239,12 @@ gaps or repair an approved mapping correction.
 
    ```bash
    uv run --project scripts media-curator task nfo <candidate_root> \
-     --mapping <episode-map.json> --campaign <campaign.json> --dry-run
+     --mapping <episode-map.json> --job <job.json> --dry-run
    ```
 
 2. Apply after review.
 3. Use `--force` only after an approved mapping correction.
-4. NFO updates do not advance the campaign stage.
+4. NFO updates do not advance the job stage.
 
 ## 9. Place subtitles
 
@@ -246,21 +252,21 @@ Series:
 
 ```bash
 uv run --project scripts media-curator task subtitles series <staging_root> <candidate_root> \
-  --mapping <episode-map.json> --campaign <campaign.json> --dry-run
+  --mapping <episode-map.json> --job <job.json> --dry-run
 ```
 
 Movie:
 
 ```bash
 uv run --project scripts media-curator task subtitles movie <staging_root> <candidate_root> \
-  --folder-name <movie-folder> --campaign <campaign.json> --dry-run
+  --folder-name <movie-folder> --job <job.json> --dry-run
 ```
 
 1. Apply after preview.
 2. Treat `unpaired` as a review list.
 3. Block until every unpaired subtitle is resolved or the user declared
    `no subtitles`.
-4. Subtitle placement does not advance the campaign stage.
+4. Subtitle placement does not advance the job stage.
 
 ## 10. Verify candidate
 
@@ -268,14 +274,14 @@ Series:
 
 ```bash
 uv run --project scripts media-curator task verify series <candidate_root> \
-  --mapping <episode-map.json> --campaign <campaign.json>
+  --mapping <episode-map.json> --job <job.json>
 ```
 
 Movie:
 
 ```bash
 uv run --project scripts media-curator task verify movie <candidate_root> \
-  --folder-name <movie-folder> --campaign <campaign.json>
+  --folder-name <movie-folder> --job <job.json>
 ```
 
 1. Series: stop on missing video, missing NFO, or NFO mismatch.
@@ -290,7 +296,7 @@ New show or movie:
 ```bash
 uv run --project scripts media-curator task deploy new \
   --candidate-root <item> --destination-root <library-target> \
-  --campaign <campaign.json> --dry-run
+  --job <job.json> --dry-run
 ```
 
 Existing show:
@@ -299,7 +305,7 @@ Existing show:
 uv run --project scripts media-curator task deploy replace \
   --candidate-root <item> --target-root <existing-show> \
   --scope season --season <n> \
-  --campaign <campaign.json> --dry-run
+  --job <job.json> --dry-run
 ```
 
 1. Require user approval for every deploy.
@@ -308,14 +314,14 @@ uv run --project scripts media-curator task deploy replace \
 4. Require explicit approval for whole-series replacement.
 5. Apply after approval.
 6. Keep the generated backup until the user explicitly deletes it.
-7. Confirm `task sync` reports `完成` after the CLI advanced the campaign stage.
+7. Confirm `task sync` reports `完成` after the CLI advanced the job stage.
 8. Run `task sync`.
 
 Supported and blocked cases are in `references/deployment.md`.
 
 ## 12. Done
 
-1. Update `Context` with campaign ID, stage, paths, evidence, and result through
+1. Update `Context` with job ID, stage, paths, evidence, and result through
    Notion MCP.
 2. Confirm `task sync` reports no pending transition.
 3. Report release name, destination, episode range, subtitle result, extras count,

@@ -49,7 +49,7 @@
 ## Ambiguity report
 
 Unresolved choices are an agent-written review aid, not a CLI artifact. The
-CLI writes only `campaign.json`. Save the list beside the map when useful:
+CLI writes only `job.json`. Save the list beside the map when useful:
 
 ```json
 {

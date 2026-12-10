@@ -30,7 +30,7 @@ _MC_ENV = (
     "MC_QBIT_PROXY_PASSWORD",
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
-    "MC_CAMPAIGN_ROOT",
+    "MC_JOB_ROOT",
 )
 
 
@@ -128,7 +128,7 @@ def test_env_file_parses_quoted_values(
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text(
         'MC_NOTION_TOKEN="token with spaces"\n'
-        "export MC_CAMPAIGN_ROOT='/tmp/campaign'\n"
+        "export MC_JOB_ROOT='/tmp/job'\n"
         "MC_QBIT_API_KEY=plain\n",
         encoding="utf-8",
     )
@@ -137,7 +137,7 @@ def test_env_file_parses_quoted_values(
     capsys.readouterr()
 
     assert os.environ["MC_NOTION_TOKEN"] == "token with spaces"
-    assert os.environ["MC_CAMPAIGN_ROOT"] == "/tmp/campaign"
+    assert os.environ["MC_JOB_ROOT"] == "/tmp/job"
     assert os.environ["MC_QBIT_API_KEY"] == "plain"
 
 
@@ -211,8 +211,8 @@ def test_nfo_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
                 str(tmp_path),
                 "--mapping",
                 str(mapping),
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 0
@@ -256,8 +256,8 @@ def test_organize_dry_run_json(tmp_path: Path, capsys: pytest.CaptureFixture[str
                 str(output),
                 "--mapping",
                 str(mapping),
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
                 "--dry-run",
             ]
         )
@@ -288,8 +288,8 @@ def test_organize_movie_command(tmp_path: Path, capsys: pytest.CaptureFixture[st
                 str(library),
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 0
@@ -318,8 +318,8 @@ def test_verify_movie_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]
                 str(tmp_path),
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(_campaign_file(tmp_path, stage="organize")),
+                "--job",
+                str(_job_file(tmp_path, stage="organize")),
             ]
         )
         == 0
@@ -335,8 +335,8 @@ def test_verify_movie_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]
                 str(tmp_path),
                 "--folder-name",
                 "../escape",
-                "--campaign",
-                str(_campaign_file(tmp_path, stage="organize")),
+                "--job",
+                str(_job_file(tmp_path, stage="organize")),
             ]
         )
         == 1
@@ -366,7 +366,7 @@ def test_verify_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         ),
         encoding="utf-8",
     )
-    campaign = _campaign_file(tmp_path)
+    job = _job_file(tmp_path)
     assert (
         main(
             [
@@ -377,8 +377,8 @@ def test_verify_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
                 str(library),
                 "--mapping",
                 str(mapping),
-                "--campaign",
-                str(campaign),
+                "--job",
+                str(job),
             ]
         )
         == 0
@@ -395,8 +395,8 @@ def test_verify_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
                 str(candidate),
                 "--mapping",
                 str(mapping),
-                "--campaign",
-                str(campaign),
+                "--job",
+                str(job),
             ]
         )
         == 0
@@ -611,8 +611,8 @@ def test_subtitles_command_reports_unpaired(
                 str(candidate),
                 "--mapping",
                 str(mapping),
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 1
@@ -636,7 +636,7 @@ def _patch_status_api(
             return {
                 "notion_rows": [],
                 "torrents": [],
-                "campaigns": [],
+                "jobs": [],
                 "mismatches": list(mismatches),
                 "warnings": [],
                 "errors": list(errors),
@@ -658,15 +658,15 @@ def test_status_command(
     monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     captured = _patch_status_api(monkeypatch)
-    campaign = tmp_path / "campaign.json"
+    job = tmp_path / "job.json"
 
-    assert main(["status", "--campaign", str(campaign)]) == 0
+    assert main(["status", "--job", str(job)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == []
     assert payload["warnings"] == []
-    assert captured["campaign_path"] == campaign
-    assert captured["campaign_root"] is None
+    assert captured["job_path"] == job
+    assert captured["job_root"] is None
     assert captured["data_source_id"] == "data-source-1"
     assert captured["include_notion"] is True
     assert captured["include_qbit"] is True
@@ -679,14 +679,14 @@ def test_status_source_flags_set_include_flags(
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "notion", "--campaign-root", str(tmp_path)]) == 1
+    assert main(["status", "--source", "notion", "--job-root", str(tmp_path)]) == 1
     capsys.readouterr()
     assert captured["include_notion"] is True
     assert captured["include_qbit"] is False
 
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
 
-    assert main(["status", "--source", "qbittorrent", "--campaign-root", str(tmp_path)]) == 0
+    assert main(["status", "--source", "qbittorrent", "--job-root", str(tmp_path)]) == 0
     capsys.readouterr()
     assert captured["include_notion"] is False
     assert captured["include_qbit"] is True
@@ -700,7 +700,7 @@ def test_status_exits_zero_with_mismatches(
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("episode mismatch",))
 
-    assert main(["status", "--campaign-root", str(tmp_path)]) == 0
+    assert main(["status", "--job-root", str(tmp_path)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["mismatches"] == ["episode mismatch"]
@@ -713,13 +713,13 @@ def test_status_source_env_falls_back(
     monkeypatch.setenv("MC_NOTION_TOKEN", "token")
     monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
-    monkeypatch.setenv("MC_CAMPAIGN_ROOT", str(tmp_path))
+    monkeypatch.setenv("MC_JOB_ROOT", str(tmp_path))
     captured = _patch_status_api(monkeypatch)
 
     assert main(["status", "--stage", "organize"]) == 0
     capsys.readouterr()
 
-    assert captured["campaign_root"] == tmp_path
+    assert captured["job_root"] == tmp_path
     assert captured["stage"] == "organize"
 
 
@@ -745,28 +745,28 @@ def test_status_report_errors_exit_one(
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("mismatch",), errors=("notion query failed",))
 
-    assert main(["status", "--campaign-root", str(tmp_path)]) == 1
+    assert main(["status", "--job-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["mismatches"] == ["mismatch"]
     assert payload["errors"] == ["notion query failed"]
 
 
-def test_status_requires_campaign_source(
+def test_status_requires_job_source(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("MC_CAMPAIGN_ROOT", raising=False)
+    monkeypatch.delenv("MC_JOB_ROOT", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "campaign"]) == 1
+    assert main(["status", "--source", "job"]) == 1
 
     payload = json.loads(capsys.readouterr().out)
-    assert "campaign" in payload["errors"][0]
-    assert "MC_CAMPAIGN_ROOT" in payload["errors"][0]
-    assert payload["campaigns"] == []
-    assert captured["campaign_path"] is None
-    assert captured["campaign_root"] is None
+    assert "job" in payload["errors"][0]
+    assert "MC_JOB_ROOT" in payload["errors"][0]
+    assert payload["jobs"] == []
+    assert captured["job_path"] is None
+    assert captured["job_root"] is None
 
 
 def test_status_requires_notion_data_source(
@@ -776,16 +776,16 @@ def test_status_requires_notion_data_source(
     monkeypatch.delenv("MC_NOTION_DATA_SOURCE_ID", raising=False)
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "notion", "--campaign-root", str(tmp_path)]) == 1
+    assert main(["status", "--source", "notion", "--job-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert "MC_NOTION_DATA_SOURCE_ID" in payload["errors"][0]
-    assert payload["campaigns"] == []
+    assert payload["jobs"] == []
     assert captured["notion_client"] is None
     assert captured.get("data_source_id") is None
 
 
-def test_status_campaign_source_skips_clients(
+def test_status_job_source_skips_clients(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("MC_QBIT_URL", raising=False)
@@ -793,7 +793,7 @@ def test_status_campaign_source_skips_clients(
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "campaign", "--campaign-root", str(tmp_path)]) == 0
+    assert main(["status", "--source", "job", "--job-root", str(tmp_path)]) == 0
     capsys.readouterr()
 
     assert captured["notion_client"] is None
@@ -977,7 +977,7 @@ _SYNC_ENV = {
 def _set_sync_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in _SYNC_ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("MC_CAMPAIGN_ROOT", raising=False)
+    monkeypatch.delenv("MC_JOB_ROOT", raising=False)
 
 
 def _patch_sync_api(
@@ -988,7 +988,7 @@ def _patch_sync_api(
     planned: tuple[dict[str, Any], ...] = (),
 ) -> dict[str, Any]:
     captured: dict[str, Any] = {}
-    mismatch = {"kind": "notion_complete_campaign_not_done"}
+    mismatch = {"kind": "notion_complete_job_not_done"}
 
     class FakeReport:
         def __init__(self) -> None:
@@ -998,7 +998,7 @@ def _patch_sync_api(
             return {
                 "notion_rows": [],
                 "torrents": [],
-                "campaigns": [],
+                "jobs": [],
                 "mismatches": [mismatch],
                 "warnings": [],
                 "errors": list(self.errors),
@@ -1039,19 +1039,19 @@ def test_task_sync_dry_run_shows_planned(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_sync_env(monkeypatch)
-    planned = ({"campaign_id": "c1", "from": "下載中", "to": "下載完成"},)
+    planned = ({"job_id": "c1", "from": "下載中", "to": "下載完成"},)
     captured = _patch_sync_api(monkeypatch, planned=planned)
 
-    assert main(["task", "sync", "--campaign-root", str(tmp_path), "--dry-run"]) == 0
+    assert main(["task", "sync", "--job-root", str(tmp_path), "--dry-run"]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["planned"] == list(planned)
     assert payload["applied"] == []
-    assert payload["mismatches"] == [{"kind": "notion_complete_campaign_not_done"}]
+    assert payload["mismatches"] == [{"kind": "notion_complete_job_not_done"}]
     assert captured["sync"]["dry_run"] is True
     assert captured["sync"]["report"] is captured["report"]
-    assert captured["collect"]["campaign_root"] == tmp_path
-    assert captured["collect"]["campaign_path"] is None
+    assert captured["collect"]["job_root"] == tmp_path
+    assert captured["collect"]["job_path"] is None
     assert captured["collect"]["data_source_id"] == "data-source-1"
 
 
@@ -1059,16 +1059,16 @@ def test_task_sync_apply_writes_without_dry_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_sync_env(monkeypatch)
-    planned = ({"campaign_id": "c1", "from": "下載中", "to": "下載完成"},)
+    planned = ({"job_id": "c1", "from": "下載中", "to": "下載完成"},)
     captured = _patch_sync_api(monkeypatch, planned=planned)
-    campaign = tmp_path / "campaign.json"
+    job = tmp_path / "job.json"
 
-    assert main(["task", "sync", "--campaign", str(campaign)]) == 0
+    assert main(["task", "sync", "--job", str(job)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["applied"] == list(planned)
     assert captured["sync"]["dry_run"] is False
-    assert captured["collect"]["campaign_path"] == campaign
+    assert captured["collect"]["job_path"] == job
 
 
 def test_task_sync_requires_env(
@@ -1079,7 +1079,7 @@ def test_task_sync_requires_env(
     monkeypatch.setattr(cli, "collect_status", lambda **_: pytest.fail("collect requested"))
     monkeypatch.setattr(cli, "sync_status", lambda *_, **__: pytest.fail("sync requested"))
 
-    assert main(["task", "sync", "--campaign-root", str(tmp_path)]) == 1
+    assert main(["task", "sync", "--job-root", str(tmp_path)]) == 1
 
     errors = json.loads(capsys.readouterr().out)["errors"]
     for name in _SYNC_ENV:
@@ -1095,7 +1095,7 @@ def test_task_sync_works_with_cookie_auth_and_no_api_key(
     monkeypatch.setenv("MC_QBIT_PASSWORD", "s3cret")
     captured = _patch_sync_api(monkeypatch)
 
-    assert main(["task", "sync", "--campaign-root", str(tmp_path), "--dry-run"]) == 0
+    assert main(["task", "sync", "--job-root", str(tmp_path), "--dry-run"]) == 0
     capsys.readouterr()
 
     qbit_config = captured["collect"]["qbit_client"].config
@@ -1103,7 +1103,7 @@ def test_task_sync_works_with_cookie_auth_and_no_api_key(
     assert qbit_config.api_key is None
 
 
-def test_task_sync_requires_campaign_source(
+def test_task_sync_requires_job_source(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_sync_env(monkeypatch)
@@ -1113,7 +1113,7 @@ def test_task_sync_requires_campaign_source(
     assert main(["task", "sync"]) == 1
 
     errors = json.loads(capsys.readouterr().out)["errors"]
-    assert "MC_CAMPAIGN_ROOT" in errors[0]
+    assert "MC_JOB_ROOT" in errors[0]
 
 
 def test_task_sync_partial_report_errors_exit_one(
@@ -1122,11 +1122,11 @@ def test_task_sync_partial_report_errors_exit_one(
     _set_sync_env(monkeypatch)
     captured = _patch_sync_api(monkeypatch, report_errors=("notion query failed",))
 
-    assert main(["task", "sync", "--campaign-root", str(tmp_path)]) == 1
+    assert main(["task", "sync", "--job-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == ["notion query failed"]
-    assert payload["mismatches"] == [{"kind": "notion_complete_campaign_not_done"}]
+    assert payload["mismatches"] == [{"kind": "notion_complete_job_not_done"}]
     assert "sync" not in captured
 
 
@@ -1136,7 +1136,7 @@ def test_task_sync_sync_errors_exit_one(
     _set_sync_env(monkeypatch)
     _patch_sync_api(monkeypatch, sync_errors=("Notion update failed for page p1",))
 
-    assert main(["task", "sync", "--campaign-root", str(tmp_path)]) == 1
+    assert main(["task", "sync", "--job-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == ["Notion update failed for page p1"]
@@ -1170,8 +1170,8 @@ def test_flat_aliases_are_gone(flat: list[str], capsys: pytest.CaptureFixture[st
 @pytest.mark.parametrize(
     "argv",
     [
-        ["task", "stage", "--source", "a", "--staging-root", "s", "--campaign", "c"],
-        ["task", "stage", "--source-path", "a", "--staging", "s", "--campaign", "c"],
+        ["task", "stage", "--source", "a", "--staging-root", "s", "--job", "c"],
+        ["task", "stage", "--source-path", "a", "--staging", "s", "--job", "c"],
         [
             "task",
             "bind",
@@ -1181,7 +1181,7 @@ def test_flat_aliases_are_gone(flat: list[str], capsys: pytest.CaptureFixture[st
             "h",
             "--media-root",
             "m",
-            "--campaign-root",
+            "--job-root",
             "c",
             "--staging-root",
             "s",
@@ -1199,7 +1199,7 @@ def test_flat_aliases_are_gone(flat: list[str], capsys: pytest.CaptureFixture[st
             "t",
             "--scope",
             "series",
-            "--campaign",
+            "--job",
             "c",
         ],
         [
@@ -1210,7 +1210,7 @@ def test_flat_aliases_are_gone(flat: list[str], capsys: pytest.CaptureFixture[st
             "o",
             "--mapping",
             "m",
-            "--campaign",
+            "--job",
             "c",
             "--transfer",
             "hardlink",
@@ -1294,17 +1294,15 @@ def test_qbittorrent_export_canonical(
     assert json.loads(capsys.readouterr().out)["hash"] == "abc"
 
 
-def test_status_reads_real_campaign_root(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    campaign_dir = tmp_path / "campaign-1"
-    campaign_dir.mkdir()
-    (campaign_dir / "campaign.json").write_text(
+def test_status_reads_real_job_root(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    job_dir = tmp_path / "job-1"
+    job_dir.mkdir()
+    (job_dir / "job.json").write_text(
         json.dumps(
             {
-                "campaign_id": "campaign-1",
+                "job_id": "job-1",
                 "stage": "organize",
-                "campaign_root": str(tmp_path / "campaign"),
+                "job_root": str(tmp_path / "job"),
                 "staging_root": str(tmp_path / "staging"),
                 "library_root": str(tmp_path / "library"),
                 "notion_page_id": "page-1",
@@ -1314,19 +1312,19 @@ def test_status_reads_real_campaign_root(
         encoding="utf-8",
     )
 
-    assert main(["status", "--source", "campaign", "--campaign-root", str(tmp_path)]) == 0
+    assert main(["status", "--source", "job", "--job-root", str(tmp_path)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
-    assert [item["campaign_id"] for item in payload["campaigns"]] == ["campaign-1"]
+    assert [item["job_id"] for item in payload["jobs"]] == ["job-1"]
     assert payload["errors"] == []
 
 
-def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_stage_command_updates_job(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source = tmp_path / "download"
     source.mkdir()
     (source / "episode.mkv").write_bytes(b"video")
     staging = tmp_path / "staging"
-    campaign = _campaign_file(tmp_path, staging_root=str(staging))
+    job = _job_file(tmp_path, staging_root=str(staging))
 
     assert (
         main(
@@ -1337,8 +1335,8 @@ def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFi
                 str(source),
                 "--staging-root",
                 str(staging),
-                "--campaign",
-                str(campaign),
+                "--job",
+                str(job),
             ]
         )
         == 0
@@ -1347,18 +1345,18 @@ def test_stage_command_updates_campaign(tmp_path: Path, capsys: pytest.CaptureFi
     assert (staging / "episode.mkv").read_bytes() == b"video"
     assert (source / "episode.mkv").exists()
 
-    state = json.loads(campaign.read_text(encoding="utf-8"))
+    state = json.loads(job.read_text(encoding="utf-8"))
     assert state["stage"] == "stage"
-    assert state["agent_content_path"] == str(source)
+    assert state["source_path"] == str(source)
 
 
-def test_stage_rejects_campaign_staging_mismatch(
+def test_stage_rejects_job_staging_mismatch(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     source = tmp_path / "download"
     source.mkdir()
     (source / "episode.mkv").write_bytes(b"video")
-    campaign = _campaign_file(tmp_path)
+    job = _job_file(tmp_path)
     other_staging = tmp_path / "other-staging"
 
     assert (
@@ -1370,8 +1368,8 @@ def test_stage_rejects_campaign_staging_mismatch(
                 str(source),
                 "--staging-root",
                 str(other_staging),
-                "--campaign",
-                str(campaign),
+                "--job",
+                str(job),
             ]
         )
         == 1
@@ -1379,7 +1377,7 @@ def test_stage_rejects_campaign_staging_mismatch(
 
     assert "staging_root" in json.loads(capsys.readouterr().out)["errors"][0]
     assert not other_staging.exists()
-    assert _campaign_stage(campaign) == "download"
+    assert _job_stage(job) == "download"
 
 
 def _mapping_file(tmp_path: Path) -> Path:
@@ -1435,8 +1433,8 @@ def test_organize_series_no_nfo_no_subs(
                 str(mapping),
                 "--no-nfo",
                 "--no-subs",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 0
@@ -1463,8 +1461,8 @@ def test_organize_series_defaults_enable_nfo_and_subs(
                 "o",
                 "--mapping",
                 str(mapping),
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 0
@@ -1502,8 +1500,8 @@ def test_organize_movie_no_subs_ignores_unpaired(
                 "--folder-name",
                 "Movie (2026)",
                 "--no-subs",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 0
@@ -1529,8 +1527,8 @@ def test_organize_movie_unpaired_exits_one(
                 "l",
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 1
@@ -1576,8 +1574,8 @@ def test_subtitles_movie_command(
                 str(library),
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 0
@@ -1613,8 +1611,8 @@ def test_subtitles_movie_dry_run(
                 "l",
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
                 "--dry-run",
             ]
         )
@@ -1642,8 +1640,8 @@ def test_subtitles_movie_unpaired_exits_one(
                 "l",
                 "--folder-name",
                 "F",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 1
@@ -1671,8 +1669,8 @@ def test_subtitles_movie_errors_exit_one(
                 "l",
                 "--folder-name",
                 "F",
-                "--campaign",
-                str(_campaign_file(tmp_path)),
+                "--job",
+                str(_job_file(tmp_path)),
             ]
         )
         == 1
@@ -1689,12 +1687,12 @@ def test_subtitles_movie_requires_folder_name(capsys: pytest.CaptureFixture[str]
     assert "--folder-name" in capsys.readouterr().err
 
 
-def _campaign_file(tmp_path: Path, stage: str = "download", **fields: Any) -> Path:
-    path = tmp_path / "campaign.json"
+def _job_file(tmp_path: Path, stage: str = "download", **fields: Any) -> Path:
+    path = tmp_path / "job.json"
     data: dict[str, Any] = {
-        "campaign_id": "campaign-1",
+        "job_id": "job-1",
         "stage": stage,
-        "campaign_root": str(tmp_path / "campaign"),
+        "job_root": str(tmp_path / "job"),
         "staging_root": str(tmp_path / "staging"),
         "library_root": str(tmp_path / "library"),
         "notion_page_id": "page-1",
@@ -1705,7 +1703,7 @@ def _campaign_file(tmp_path: Path, stage: str = "download", **fields: Any) -> Pa
     return path
 
 
-def _campaign_stage(path: Path) -> str:
+def _job_stage(path: Path) -> str:
     return json.loads(path.read_text(encoding="utf-8"))["stage"]
 
 
@@ -1717,7 +1715,7 @@ def _bind_argv(tmp_path: Path, *extra: str) -> list[str]:
         "page-1",
         "--qbit-hash",
         "abc123",
-        "--campaign-root",
+        "--job-root",
         str(tmp_path),
         "--staging-root",
         str(tmp_path / "staging"),
@@ -1727,13 +1725,13 @@ def _bind_argv(tmp_path: Path, *extra: str) -> list[str]:
     ]
 
 
-def test_bind_creates_default_campaign(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_bind_creates_default_job(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(_bind_argv(tmp_path)) == 0
 
     payload = json.loads(capsys.readouterr().out)
-    path = Path(payload["campaign_path"])
-    assert payload["campaign_id"] == "abc123"
-    assert path == (tmp_path / ".media-curator" / "campaigns" / "abc123" / "campaign.json")
+    path = Path(payload["job_path"])
+    assert payload["job_id"] == "abc123"
+    assert path == (tmp_path / ".media-curator" / "jobs" / "abc123" / "job.json")
     assert payload["dry_run"] is False
     assert payload["stage"] == "download"
     assert payload["notion_page_id"] == "page-1"
@@ -1741,34 +1739,30 @@ def test_bind_creates_default_campaign(tmp_path: Path, capsys: pytest.CaptureFix
     assert path.exists()
 
 
-def test_bind_preserves_existing_campaign(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="verify")
+def test_bind_preserves_existing_job(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    job_path = _job_file(tmp_path, stage="verify")
 
-    assert main(_bind_argv(tmp_path, "--campaign", str(campaign_path))) == 0
+    assert main(_bind_argv(tmp_path, "--job", str(job_path))) == 0
 
     payload = json.loads(capsys.readouterr().out)
-    assert payload["campaign_path"] == str(campaign_path)
-    assert payload["campaign_id"] == "campaign-1"
+    assert payload["job_path"] == str(job_path)
+    assert payload["job_id"] == "job-1"
     assert payload["stage"] == "verify"
-    assert _campaign_stage(campaign_path) == "verify"
+    assert _job_stage(job_path) == "verify"
 
 
 def test_bind_writes_optional_fields(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    campaign_path = tmp_path / "out" / "campaign.json"
+    job_path = tmp_path / "out" / "job.json"
 
     assert (
         main(
             _bind_argv(
                 tmp_path,
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
                 "--qbit-name",
                 "Release",
-                "--qbit-content-path",
-                "/downloads/Release",
-                "--agent-content-path",
+                "--source-path",
                 "/downloads/Agent",
                 "--tmdb-id",
                 "123",
@@ -1779,39 +1773,38 @@ def test_bind_writes_optional_fields(tmp_path: Path, capsys: pytest.CaptureFixtu
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["qbit_name"] == "Release"
-    assert payload["qbit_content_path"] == "/downloads/Release"
-    assert payload["agent_content_path"] == "/downloads/Agent"
+    assert payload["source_path"] == "/downloads/Agent"
     assert payload["tmdb_id"] == 123
-    assert _campaign_stage(campaign_path) == "download"
+    assert _job_stage(job_path) == "download"
 
 
 def test_bind_dry_run_never_writes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    campaign_path = tmp_path / "out" / "campaign.json"
+    job_path = tmp_path / "out" / "job.json"
 
-    assert main(_bind_argv(tmp_path, "--campaign", str(campaign_path), "--dry-run")) == 0
+    assert main(_bind_argv(tmp_path, "--job", str(job_path), "--dry-run")) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is True
-    assert payload["campaign_path"] == str(campaign_path)
+    assert payload["job_path"] == str(job_path)
     assert payload["stage"] == "download"
-    assert not campaign_path.exists()
+    assert not job_path.exists()
 
 
 def test_bind_invalid_root_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    campaign_path = tmp_path / "campaign.json"
-    argv = _bind_argv(tmp_path, "--campaign", str(campaign_path))
-    argv[argv.index("--campaign-root") + 1] = ""
+    job_path = tmp_path / "job.json"
+    argv = _bind_argv(tmp_path, "--job", str(job_path))
+    argv[argv.index("--job-root") + 1] = ""
 
     assert main(argv) == 1
 
-    assert "campaign_root must not be empty" in json.loads(capsys.readouterr().out)["errors"][0]
-    assert not campaign_path.exists()
+    assert "job_root must not be empty" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert not job_path.exists()
 
 
-def test_organize_series_advances_campaign(
+def test_organize_series_advances_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path)
+    job_path = _job_file(tmp_path)
     series_root = tmp_path / "library" / "Show (2026) [tmdbid-123]"
     _patch_organize(monkeypatch, _empty_organize_result(series_root))
 
@@ -1825,15 +1818,15 @@ def test_organize_series_advances_campaign(
                 "o",
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
 
-    assert json.loads(capsys.readouterr().out)["campaign"] == str(campaign_path)
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    assert json.loads(capsys.readouterr().out)["job"] == str(job_path)
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "organize"
     assert state["media_type"] == "劇集"
     assert state["candidate_root"] == str(series_root)
@@ -1842,10 +1835,10 @@ def test_organize_series_advances_campaign(
     assert state["verify_status"] is None
 
 
-def test_organize_series_failure_keeps_campaign(
+def test_organize_series_failure_keeps_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path)
+    job_path = _job_file(tmp_path)
     failed = MappedOrganizeResult(
         files_placed=[],
         subtitles=MappedSubtitleResult(placed=[], errors=[]),
@@ -1864,21 +1857,21 @@ def test_organize_series_failure_keeps_campaign(
                 "o",
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "download"
+    assert _job_stage(job_path) == "download"
 
 
-def test_organize_series_dry_run_keeps_campaign(
+def test_organize_series_dry_run_keeps_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path)
+    job_path = _job_file(tmp_path)
     _patch_organize(monkeypatch, _empty_organize_result())
 
     assert (
@@ -1891,8 +1884,8 @@ def test_organize_series_dry_run_keeps_campaign(
                 "o",
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
                 "--dry-run",
             ]
         )
@@ -1900,13 +1893,13 @@ def test_organize_series_dry_run_keeps_campaign(
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "download"
+    assert _job_stage(job_path) == "download"
 
 
-def test_organize_movie_advances_campaign(
+def test_organize_movie_advances_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path)
+    job_path = _job_file(tmp_path)
     movie_root = tmp_path / "library" / "Movie (2026)"
     monkeypatch.setattr(
         cli, "organize_movie", lambda *_a, **_kw: _movie_result(movie_root=movie_root)
@@ -1922,15 +1915,15 @@ def test_organize_movie_advances_campaign(
                 "l",
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
 
     capsys.readouterr()
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "organize"
     assert state["media_type"] == "電影"
     assert state["folder_name"] == "Movie (2026)"
@@ -1938,10 +1931,10 @@ def test_organize_movie_advances_campaign(
     assert state["verify_status"] is None
 
 
-def test_organize_movie_unpaired_keeps_campaign(
+def test_organize_movie_unpaired_keeps_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path)
+    job_path = _job_file(tmp_path)
     result = _movie_result(subtitles_unpaired=[tmp_path / "orphan.srt"])
     monkeypatch.setattr(cli, "organize_movie", lambda *_a, **_kw: result)
 
@@ -1955,21 +1948,21 @@ def test_organize_movie_unpaired_keeps_campaign(
                 "l",
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "download"
+    assert _job_stage(job_path) == "download"
 
 
-def test_verify_series_advances_campaign(
+def test_verify_series_advances_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="organize")
+    job_path = _job_file(tmp_path, stage="organize")
     monkeypatch.setattr(
         cli,
         "verify_mapped_library",
@@ -1985,23 +1978,23 @@ def test_verify_series_advances_campaign(
                 str(tmp_path),
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
 
     capsys.readouterr()
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "verify"
     assert state["verify_status"] == "passed"
 
 
-def test_verify_series_failure_keeps_campaign(
+def test_verify_series_failure_keeps_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="organize")
+    job_path = _job_file(tmp_path, stage="organize")
     monkeypatch.setattr(
         cli,
         "verify_mapped_library",
@@ -2017,22 +2010,22 @@ def test_verify_series_failure_keeps_campaign(
                 str(tmp_path),
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "organize"
+    assert _job_stage(job_path) == "organize"
 
 
-def test_verify_movie_advances_campaign(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_verify_movie_advances_job(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     movie = tmp_path / "Movie (2026)"
     movie.mkdir()
     (movie / "Movie.mkv").touch()
-    campaign_path = _campaign_file(tmp_path, stage="organize")
+    job_path = _job_file(tmp_path, stage="organize")
 
     assert (
         main(
@@ -2043,23 +2036,21 @@ def test_verify_movie_advances_campaign(tmp_path: Path, capsys: pytest.CaptureFi
                 str(tmp_path),
                 "--folder-name",
                 "Movie (2026)",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
 
-    assert json.loads(capsys.readouterr().out)["campaign"] == str(campaign_path)
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    assert json.loads(capsys.readouterr().out)["job"] == str(job_path)
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "verify"
     assert state["verify_status"] == "passed"
 
 
-def test_verify_movie_failure_keeps_campaign(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="organize")
+def test_verify_movie_failure_keeps_job(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    job_path = _job_file(tmp_path, stage="organize")
 
     assert (
         main(
@@ -2070,21 +2061,21 @@ def test_verify_movie_failure_keeps_campaign(
                 str(tmp_path),
                 "--folder-name",
                 "Absent (2026)",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "organize"
+    assert _job_stage(job_path) == "organize"
 
 
-def test_deploy_new_advances_campaign(
+def test_deploy_new_advances_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="verify", verify_status="passed")
+    job_path = _job_file(tmp_path, stage="verify", verify_status="passed")
     monkeypatch.setattr(
         cli,
         "promote_candidate",
@@ -2101,23 +2092,23 @@ def test_deploy_new_advances_campaign(
                 "c",
                 "--destination-root",
                 "d",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
 
     capsys.readouterr()
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "done"
     assert state["destination_root"] == str(tmp_path / "dest")
 
 
-def test_deploy_new_dry_run_keeps_campaign(
+def test_deploy_new_dry_run_keeps_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="verify", verify_status="passed")
+    job_path = _job_file(tmp_path, stage="verify", verify_status="passed")
     monkeypatch.setattr(
         cli,
         "promote_candidate",
@@ -2134,8 +2125,8 @@ def test_deploy_new_dry_run_keeps_campaign(
                 "c",
                 "--destination-root",
                 "d",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
                 "--dry-run",
             ]
         )
@@ -2143,14 +2134,14 @@ def test_deploy_new_dry_run_keeps_campaign(
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "verify"
-    assert "destination_root" not in json.loads(campaign_path.read_text(encoding="utf-8"))
+    assert _job_stage(job_path) == "verify"
+    assert "destination_root" not in json.loads(job_path.read_text(encoding="utf-8"))
 
 
 def test_deploy_requires_passed_verification(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="verify")
+    job_path = _job_file(tmp_path, stage="verify")
     monkeypatch.setattr(cli, "promote_candidate", lambda *_a, **_kw: pytest.fail("operation ran"))
 
     assert (
@@ -2163,21 +2154,21 @@ def test_deploy_requires_passed_verification(
                 "c",
                 "--destination-root",
                 "d",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
     assert "verify_status" in json.loads(capsys.readouterr().out)["errors"][0]
-    assert _campaign_stage(campaign_path) == "verify"
+    assert _job_stage(job_path) == "verify"
 
 
-def test_deploy_replace_advances_campaign(
+def test_deploy_replace_advances_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="verify", verify_status="passed")
+    job_path = _job_file(tmp_path, stage="verify", verify_status="passed")
     monkeypatch.setattr(
         cli,
         "replace_candidate",
@@ -2196,23 +2187,23 @@ def test_deploy_replace_advances_campaign(
                 "t",
                 "--scope",
                 "series",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
 
     capsys.readouterr()
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "done"
     assert state["target_root"] == str(tmp_path / "dest")
 
 
-def test_deploy_replace_failure_keeps_campaign(
+def test_deploy_replace_failure_keeps_job(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="verify", verify_status="passed")
+    job_path = _job_file(tmp_path, stage="verify", verify_status="passed")
     monkeypatch.setattr(
         cli,
         "replace_candidate",
@@ -2231,18 +2222,18 @@ def test_deploy_replace_failure_keeps_campaign(
                 "t",
                 "--scope",
                 "series",
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "verify"
+    assert _job_stage(job_path) == "verify"
 
 
-def test_missing_campaign_blocks_operation(
+def test_missing_job_blocks_operation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
@@ -2260,7 +2251,7 @@ def test_missing_campaign_blocks_operation(
                 "o",
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
+                "--job",
                 str(tmp_path / "absent.json"),
             ]
         )
@@ -2278,7 +2269,7 @@ def test_missing_campaign_blocks_operation(
                 "c",
                 "--destination-root",
                 "d",
-                "--campaign",
+                "--job",
                 str(tmp_path / "absent.json"),
             ]
         )
@@ -2287,11 +2278,11 @@ def test_missing_campaign_blocks_operation(
     assert json.loads(capsys.readouterr().out)["errors"]
 
 
-def test_invalid_campaign_blocks_operation(
+def test_invalid_job_blocks_operation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = tmp_path / "campaign.json"
-    campaign_path.write_text("{not json", encoding="utf-8")
+    job_path = tmp_path / "job.json"
+    job_path.write_text("{not json", encoding="utf-8")
     monkeypatch.setattr(
         cli, "verify_mapped_library", lambda *_a, **_kw: pytest.fail("operation ran")
     )
@@ -2305,29 +2296,29 @@ def test_invalid_campaign_blocks_operation(
                 str(tmp_path),
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
-    assert "Invalid campaign JSON" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert "Invalid job JSON" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
 def test_bind_conflicting_ids_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    campaign_path = _campaign_file(tmp_path)
+    job_path = _job_file(tmp_path)
 
-    assert main(_bind_argv(tmp_path, "--campaign", str(campaign_path), "--qbit-hash", "other")) == 1
+    assert main(_bind_argv(tmp_path, "--job", str(job_path), "--qbit-hash", "other")) == 1
 
     assert "qbit_hash" in json.loads(capsys.readouterr().out)["errors"][0]
-    assert _campaign_stage(campaign_path) == "download"
+    assert _job_stage(job_path) == "download"
 
 
-def test_done_campaign_not_regressed(
+def test_done_job_not_regressed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="done", verify_status="passed")
+    job_path = _job_file(tmp_path, stage="done", verify_status="passed")
     _patch_organize(monkeypatch, _empty_organize_result())
     monkeypatch.setattr(
         cli,
@@ -2345,14 +2336,14 @@ def test_done_campaign_not_regressed(
                 "o",
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
     capsys.readouterr()
-    assert _campaign_stage(campaign_path) == "done"
+    assert _job_stage(job_path) == "done"
 
     assert (
         main(
@@ -2363,22 +2354,22 @@ def test_done_campaign_not_regressed(
                 str(tmp_path),
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 0
     )
     capsys.readouterr()
-    state = json.loads(campaign_path.read_text(encoding="utf-8"))
+    state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "done"
     assert state["verify_status"] == "passed"
 
 
-def test_unknown_campaign_stage_errors(
+def test_unknown_job_stage_errors(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaign_path = _campaign_file(tmp_path, stage="bogus")
+    job_path = _job_file(tmp_path, stage="bogus")
     _patch_organize(monkeypatch, _empty_organize_result())
 
     assert (
@@ -2391,11 +2382,11 @@ def test_unknown_campaign_stage_errors(
                 "o",
                 "--mapping",
                 str(_mapping_file(tmp_path)),
-                "--campaign",
-                str(campaign_path),
+                "--job",
+                str(job_path),
             ]
         )
         == 1
     )
 
-    assert "Unknown campaign stage" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert "Unknown job stage" in json.loads(capsys.readouterr().out)["errors"][0]

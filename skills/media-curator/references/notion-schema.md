@@ -21,7 +21,7 @@ Status ownership and the stage ladder are in `references/workflow.md`.
 ## Context block
 
 ```text
-Campaign ID:
+Job ID:
 Execution host:
 Stage:
 Next action:

@@ -10,11 +10,11 @@ Path names come from `references/path-contract.md`.
 
 ## Required paths
 
-- `agent_content_path` and its recorded `qbit_content_path`.
+- `source_path` for this host, opened directly or through an SMB mount.
 - `staging_root`.
 - `candidate_root` outside the active Jellyfin library.
 - `library_root`.
-- `campaign_root`.
+- `job_root`.
 
 ## Transfer rules
 
@@ -31,7 +31,7 @@ New item:
 media-curator task deploy new \
   --candidate-root <item> \
   --destination-root <library-target> \
-  --campaign <campaign.json> [--dry-run]
+  --job <job.json> [--dry-run]
 ```
 
 Existing item, season scope:
@@ -41,7 +41,7 @@ media-curator task deploy replace \
   --candidate-root <item> \
   --target-root <existing-target> \
   --scope season --season <n> \
-  --campaign <campaign.json> [--allow-partial-replacement]
+  --job <job.json> [--allow-partial-replacement]
 ```
 
 Existing item, whole-series scope:
@@ -51,7 +51,7 @@ media-curator task deploy replace \
   --candidate-root <item> \
   --target-root <existing-target> \
   --scope series \
-  --campaign <campaign.json>
+  --job <job.json>
 ```
 
 Rules:

@@ -27,7 +27,7 @@ flowchart TD
     MC -->|一個匹配| EX[從 qBit export .torrent]
 
     EX --> AT[將 .torrent attach 到 Notion]
-    AT --> CP[CLI task bind 建立 campaign.json]
+    AT --> CP[CLI task bind 建立 job.json]
     CP --> DL[Notion：下載中]
     DL --> QC{qBit 已完成？}
 
@@ -232,11 +232,11 @@ TMM 同 Jellyfin 係 optional post-`Done` 步驟。
 
 ## 產物
 
-CLI 只寫 `campaign.json`：
+CLI 只寫 `job.json`：
 
 ```text
-<campaign_root>/.media-curator/campaigns/<campaign_id>/
-└─ campaign.json
+<job_root>/.media-curator/jobs/<job_id>/
+└─ job.json
 ```
 
 Agent 另外寫 `episode-map.json` 同 `inventory.json`。`plan.json`、
@@ -253,4 +253,4 @@ Agent 另外寫 `episode-map.json` 同 `inventory.json`。`plan.json`、
 - 拒絕 staging symlink。
 - 阻止重複 destination basename。
 - TMM 保持 manual。
-- 憑證不得進入 Notion、campaign 或 log。
+- 憑證不得進入 Notion、job 或 log。

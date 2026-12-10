@@ -2,9 +2,9 @@
 
 This is the only status↔stage↔task table. Other documents link here.
 
-| Notion status | Campaign stage | Owner | Task / evidence |
+| Notion status | Job stage | Owner | Task / evidence |
 |---|---|---|---|
-| `待決定` | — | Agent + Notion MCP | Todo row exists, no campaign yet |
+| `待決定` | — | Agent + Notion MCP | Todo row exists, no job yet |
 | `待下載` | — | Agent + Notion MCP | User adds the torrent |
 | `下載中` | `download` | Notion MCP (judgment) | `task bind` done, torrent running |
 | `下載完成` | `download` | `task sync` (evidence) | qBittorrent reports complete |
@@ -19,7 +19,7 @@ This is the only status↔stage↔task table. Other documents link here.
 
 - Stage ladder is monotonic: `download < stage < organize < verify < done`.
   Regressions are refused.
-- `task nfo` and `task subtitles` update campaign artifacts but do not advance
+- `task nfo` and `task subtitles` update job artifacts but do not advance
   the stage.
 - `task deploy` requires `verify_status == "passed"`.
 - `task sync` may write `完成` only when the stage is `done` and verification
@@ -35,6 +35,6 @@ This is the only status↔stage↔task table. Other documents link here.
 ## Jump rules
 
 - Start from any stage when requested.
-- Infer readiness from qBit, Notion, campaign, and filesystem evidence.
+- Infer readiness from qBit, Notion, job, and filesystem evidence.
 - Stop when evidence is insufficient.
 - Process multiple releases sequentially.

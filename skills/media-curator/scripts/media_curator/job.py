@@ -1,10 +1,10 @@
-"""Campaign state: the canonical JSON record a curation run carries between stages.
+"""Job state: the canonical JSON record a curation run carries between stages.
 
-The schema is fixed: every campaign carries ``REQUIRED_KEYS``, gains
+The schema is fixed: every job carries ``REQUIRED_KEYS``, gains
 ``OPTIONAL_KEYS`` as a run progresses, and has its timestamps managed here.
 Unknown keys are rejected so a typo never silently lands in state. Legacy
-``media_root``/``source`` files are migrated to ``campaign_root`` and
-``agent_content_path`` on load; nothing else is aliased.
+``media_root``/``source`` files are migrated to ``job_root`` and
+``source_path`` on load; nothing else is aliased.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 REQUIRED_KEYS = (
-    "campaign_id",
+    "job_id",
     "stage",
-    "campaign_root",
+    "job_root",
     "staging_root",
     "library_root",
     "notion_page_id",
@@ -27,8 +27,7 @@ REQUIRED_KEYS = (
 )
 OPTIONAL_KEYS = (
     "qbit_name",
-    "qbit_content_path",
-    "agent_content_path",
+    "source_path",
     "tmdb_id",
     "media_type",
     "folder_name",
@@ -45,7 +44,7 @@ OPTIONAL_KEYS = (
 STAGE_RANKS = {"download": 0, "stage": 1, "organize": 2, "verify": 3, "done": 4}
 
 _TIMESTAMP_KEYS = ("created_at", "updated_at")
-_ALIASES = (("media_root", "campaign_root"), ("source", "agent_content_path"))
+_ALIASES = (("media_root", "job_root"), ("source", "source_path"))
 
 
 def _timestamp() -> str:
@@ -66,13 +65,13 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
     _migrate(data)
     missing = [key for key in REQUIRED_KEYS if not data.get(key)]
     if missing:
-        raise ValueError(f"Campaign missing required keys: {', '.join(missing)}")
+        raise ValueError(f"Job missing required keys: {', '.join(missing)}")
     allowed = set(REQUIRED_KEYS) | set(OPTIONAL_KEYS) | set(_TIMESTAMP_KEYS)
     unknown = sorted(set(data) - allowed)
     if unknown:
-        raise ValueError(f"Campaign has unknown keys: {', '.join(unknown)}")
+        raise ValueError(f"Job has unknown keys: {', '.join(unknown)}")
     if data["stage"] not in STAGE_RANKS:
-        raise ValueError(f"Unknown campaign stage: {data['stage']!r}")
+        raise ValueError(f"Unknown job stage: {data['stage']!r}")
     now = _timestamp()
     data.setdefault("created_at", now)
     data.setdefault("updated_at", data["created_at"])
@@ -80,10 +79,10 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def load(path: Path) -> dict[str, Any]:
-    """Read campaign state from ``path``.
+    """Read job state from ``path``.
 
     Raises:
-        FileNotFoundError: If the campaign file does not exist.
+        FileNotFoundError: If the job file does not exist.
         ValueError: If keys are missing or unknown, the stage is unknown or the
             JSON is invalid.
     """
@@ -91,18 +90,18 @@ def load(path: Path) -> dict[str, Any]:
 
 
 def _read(path: Path) -> dict[str, Any]:
-    """Parse campaign JSON without validating the schema."""
+    """Parse job JSON without validating the schema."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Invalid campaign JSON in {path}: {exc}") from exc
+        raise ValueError(f"Invalid job JSON in {path}: {exc}") from exc
     if not isinstance(data, dict):
-        raise ValueError(f"Campaign file must contain a JSON object: {path}")
+        raise ValueError(f"Job file must contain a JSON object: {path}")
     return data
 
 
 def save(path: Path, data: dict[str, Any]) -> None:
-    """Write campaign state to ``path`` atomically."""
+    """Write job state to ``path`` atomically."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = _normalize(dict(data))
@@ -120,7 +119,7 @@ def save(path: Path, data: dict[str, Any]) -> None:
 
 
 def update(path: Path, **fields: Any) -> dict[str, Any]:
-    """Apply ``fields`` to the campaign at ``path`` and return the merged state.
+    """Apply ``fields`` to the job at ``path`` and return the merged state.
 
     Only ``stage`` and the optional mutable keys are accepted: roots bound at
     ``bind`` time and unknown keys are rejected so state cannot drift. A stage
@@ -132,7 +131,7 @@ def update(path: Path, **fields: Any) -> dict[str, Any]:
     """
     unknown = sorted(key for key in fields if key != "stage" and key not in OPTIONAL_KEYS)
     if unknown:
-        raise ValueError(f"Cannot update campaign keys: {', '.join(unknown)}")
+        raise ValueError(f"Cannot update job keys: {', '.join(unknown)}")
     data = load(path)
     if "stage" in fields:
         _require_forward_stage(data["stage"], fields["stage"])
@@ -145,37 +144,37 @@ def update(path: Path, **fields: Any) -> dict[str, Any]:
 def _require_forward_stage(current: str, target: str) -> None:
     """Reject an unknown stage or one earlier than ``current``."""
     if target not in STAGE_RANKS:
-        raise ValueError(f"Unknown campaign stage: {target!r}")
+        raise ValueError(f"Unknown job stage: {target!r}")
     if STAGE_RANKS[target] < STAGE_RANKS[current]:
-        raise ValueError(f"Campaign stage may not regress: {current} -> {target}")
+        raise ValueError(f"Job stage may not regress: {current} -> {target}")
 
 
 def set_stage(path: Path, stage: str) -> dict[str, Any]:
-    """Advance the campaign at ``path`` to ``stage``; never moves backwards."""
+    """Advance the job at ``path`` to ``stage``; never moves backwards."""
     data = load(path)
     if stage not in STAGE_RANKS:
-        raise ValueError(f"Unknown campaign stage: {stage!r}")
+        raise ValueError(f"Unknown job stage: {stage!r}")
     if STAGE_RANKS[stage] <= STAGE_RANKS[data["stage"]]:
         return data
     return update(path, stage=stage)
 
 
 def ensure_root(state: dict[str, Any], key: str, value: str | Path) -> str:
-    """Return ``value`` resolved, raising when the campaign is bound elsewhere.
+    """Return ``value`` resolved, raising when the job is bound elsewhere.
 
     Raises:
         ValueError: If ``value`` is empty or not absolute, or differs from the
-            root the campaign was bound to.
+            root the job was bound to.
     """
     supplied = _resolved_root(key, value)
     bound = state.get(key)
     if bound != supplied:
-        raise ValueError(f"Campaign {key} {bound!r} does not match supplied {supplied!r}")
+        raise ValueError(f"Job {key} {bound!r} does not match supplied {supplied!r}")
     return supplied
 
 
 def deterministic_id(qbit_hash: str) -> str:
-    """Stable campaign id derived from a qBittorrent info hash."""
+    """Stable job id derived from a qBittorrent info hash."""
     return qbit_hash[:12]
 
 
@@ -204,26 +203,25 @@ def merge(
     *,
     notion_page_id: str,
     qbit_hash: str,
-    campaign_root: str | Path,
+    job_root: str | Path,
     staging_root: str | Path,
     library_root: str | Path,
     qbit_name: str | None = None,
-    qbit_content_path: str | None = None,
-    agent_content_path: str | None = None,
+    source_path: str | None = None,
     tmdb_id: int | None = None,
-    campaign_id: str | None = None,
+    job_id: str | None = None,
 ) -> dict[str, Any]:
-    """Merge binding fields into the campaign at ``path`` without writing it.
+    """Merge binding fields into the job at ``path`` without writing it.
 
-    ``campaign_id`` is preserved when the campaign already has one, otherwise
-    taken from ``campaign_id`` or generated. ``stage`` starts at ``download``
+    ``job_id`` is preserved when the job already has one, otherwise
+    taken from ``job_id`` or generated. ``stage`` starts at ``download``
     and is never reset once present. Optional fields are only written when
-    given; content paths are validated as absolute path strings but need not
+    given; path values are validated as absolute path strings but need not
     exist yet.
 
     Raises:
-        ValueError: If a root is empty or not absolute, a content path is not an
-            absolute string, or the campaign is already bound to a different
+        ValueError: If a root is empty or not absolute, a path value is not an
+            absolute string, or the job is already bound to a different
             ``notion_page_id`` or ``qbit_hash``; always before any write.
     """
     target = Path(path)
@@ -231,25 +229,19 @@ def merge(
     for key, value in (("notion_page_id", notion_page_id), ("qbit_hash", qbit_hash)):
         existing = data.get(key)
         if existing and existing != value:
-            raise ValueError(
-                f"Campaign {target} is already bound to {key} {existing!r}, not {value!r}"
-            )
+            raise ValueError(f"Job {target} is already bound to {key} {existing!r}, not {value!r}")
     resolved = {
-        "campaign_root": _resolved_root("campaign_root", campaign_root),
+        "job_root": _resolved_root("job_root", job_root),
         "staging_root": _resolved_root("staging_root", staging_root),
         "library_root": _resolved_root("library_root", library_root),
     }
     optional: dict[str, Any] = {"qbit_name": qbit_name, "tmdb_id": tmdb_id}
-    for path_key, path_value in (
-        ("qbit_content_path", qbit_content_path),
-        ("agent_content_path", agent_content_path),
-    ):
-        if path_value is not None:
-            optional[path_key] = _absolute_path_string(path_key, path_value)
-    existing_id = data.get("campaign_id")
+    if source_path is not None:
+        optional["source_path"] = _absolute_path_string("source_path", source_path)
+    existing_id = data.get("job_id")
     data.update(
         {
-            "campaign_id": existing_id or campaign_id or deterministic_id(qbit_hash),
+            "job_id": existing_id or job_id or deterministic_id(qbit_hash),
             "stage": data.get("stage") or "download",
             "notion_page_id": notion_page_id,
             "qbit_hash": qbit_hash,
@@ -268,28 +260,26 @@ def bind(
     *,
     notion_page_id: str,
     qbit_hash: str,
-    campaign_root: str | Path,
+    job_root: str | Path,
     staging_root: str | Path,
     library_root: str | Path,
     qbit_name: str | None = None,
-    qbit_content_path: str | None = None,
-    agent_content_path: str | None = None,
+    source_path: str | None = None,
     tmdb_id: int | None = None,
-    campaign_id: str | None = None,
+    job_id: str | None = None,
 ) -> dict[str, Any]:
-    """Bind a campaign to its sources and roots, then save and return it."""
+    """Bind a job to its sources and roots, then save and return it."""
     data = merge(
         path,
         notion_page_id=notion_page_id,
         qbit_hash=qbit_hash,
-        campaign_root=campaign_root,
+        job_root=job_root,
         staging_root=staging_root,
         library_root=library_root,
         qbit_name=qbit_name,
-        qbit_content_path=qbit_content_path,
-        agent_content_path=agent_content_path,
+        source_path=source_path,
         tmdb_id=tmdb_id,
-        campaign_id=campaign_id,
+        job_id=job_id,
     )
     save(path, data)
     return data
