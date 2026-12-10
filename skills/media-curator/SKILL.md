@@ -27,7 +27,7 @@ Collect only missing values:
 Path names are defined once in `references/path-contract.md`. Read it before
 building any command.
 
-Use `config.example.json`, `references/flowchart.md`,
+Use `config.example.jsonc`, `references/flowchart.md`,
 `references/notion-schema.md`, `references/job.md`, and
 `references/deployment.md`.
 

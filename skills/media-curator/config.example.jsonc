@@ -1,0 +1,11 @@
+// Non-secret example configuration. Secrets stay in scripts/.env using MC_* env vars.
+{
+  "notion": {
+    "data_source_id": "428494c3-1912-81c9-bc35-000b5d0b5b22"
+  },
+  "paths": {
+    "job_root": "/srv/media",
+    "staging_root": "/srv/media/staging",
+    "library_root": "/srv/media"
+  }
+}
