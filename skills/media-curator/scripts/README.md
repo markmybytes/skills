@@ -4,6 +4,8 @@ Deterministic worker for media organization, episode NFO generation, subtitle
 renaming, verification, and Notion status synchronization. Agent skills may call
 this project, but file and API operations stay deterministic here.
 
+Path names come from `../references/path-contract.md`.
+
 ## Setup
 
 ```bash
@@ -44,6 +46,7 @@ API ingress, or a proxy API-key header instead. Proxy Basic + cookie is allowed.
 
 ```bash
 uv run media-curator status
+uv run media-curator status --source campaign --campaign-root <campaign-root>
 uv run media-curator inventory <path>
 
 uv run media-curator qbittorrent list
@@ -55,25 +58,27 @@ uv run media-curator notion list --status 待下載 --type 劇集
 
 uv run media-curator task sync --campaign <campaign.json> --dry-run
 
-uv run media-curator task bind --notion-page <page-id> --qbit-hash <hash> --media-root <media-root> --staging-root <media-staging> --library-root <library-root>
+uv run media-curator task bind --campaign-root <campaign-root> --staging-root <staging-root> --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--agent-content-path <agent-content-path>] [--qbit-content-path <qbit-content-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--campaign <campaign.json>]
 
-uv run media-curator task stage --source <qbit-path> --staging <media-staging>
+uv run media-curator task stage --source-path <agent-content-path> --staging-root <staging-root> --campaign <campaign.json> --dry-run
 
-uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --dry-run
-uv run media-curator task organize series <staging> <candidate> --mapping episode-map.json --no-nfo --no-subs --campaign <campaign.json> --dry-run
-uv run media-curator task organize movie <staging> <candidate-library> --folder-name <movie-folder> --no-subs --campaign <campaign.json> --dry-run
+uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --campaign <campaign.json> [--transfer move|copy] [--no-nfo] [--no-subs]
+uv run media-curator task organize movie <staging_root> <candidate_root> --folder-name <movie-folder> --campaign <campaign.json> --dry-run
 
-uv run media-curator task subtitles series <staging> <candidate> --mapping episode-map.json --dry-run
-uv run media-curator task subtitles movie <staging> <candidate-library> --folder-name <movie-folder> --dry-run
+uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --campaign <campaign.json>
+uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --campaign <campaign.json>
 
-uv run media-curator task nfo <staging> --mapping episode-map.json --dry-run
+uv run media-curator task nfo <candidate_root> --mapping <episode-map.json> --campaign <campaign.json> --force
 
-uv run media-curator task verify series <candidate> --mapping episode-map.json --campaign <campaign.json>
-uv run media-curator task verify movie <candidate-library> --folder-name <movie-folder> --campaign <campaign.json>
+uv run media-curator task verify series <candidate_root> --mapping <episode-map.json> --campaign <campaign.json>
+uv run media-curator task verify movie <candidate_root> --folder-name <movie-folder> --campaign <campaign.json>
 
-uv run media-curator task deploy new --candidate <candidate-item> --destination <library-target> --campaign <campaign.json>
-uv run media-curator task deploy replace --candidate <candidate> --target <existing-show> --scope season --season 1 --campaign <campaign.json>
+uv run media-curator task deploy new --candidate-root <item> --destination-root <library-target> --campaign <campaign.json> --dry-run
+uv run media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series --season <n> --campaign <campaign.json> [--allow-partial-replacement]
 ```
+
+`status --source` is a source selector (`all`, `notion`, `qbittorrent`,
+`campaign`), not a filesystem path.
 
 All workflow commands emit JSON. Errors return a non-zero exit status.
 `unpaired` subtitles are a review list and block the command.
@@ -109,7 +114,9 @@ All workflow commands emit JSON. Errors return a non-zero exit status.
 ```
 
 Season `0` is valid for specials. File paths must be safe relative paths.
-`task nfo` resolves `episode.file` under the supplied staging root.
+`task nfo` resolves `episode.file` under the supplied `candidate_root`.
+`series.year` is show/movie-level; Notion `發佈年份` is the season or movie
+release year.
 
 ## Verify
 

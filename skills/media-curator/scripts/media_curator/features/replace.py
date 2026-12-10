@@ -20,12 +20,14 @@ class ReplaceResult:
         destination: Final path of the promoted candidate.
         inherited: (source, destination) pairs copied from target into candidate.
         backup: Path the previous target was renamed to, if any.
+        missing_files: Target files the candidate lacks and inheritance will not restore.
         errors: Failures; a failed promotion is rolled back to the target when possible.
     """
 
     destination: Path
     inherited: list[tuple[Path, Path]] = field(default_factory=list)
     backup: Path | None = None
+    missing_files: list[Path] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
 
@@ -79,6 +81,19 @@ def _inherit(
             result.errors.append(f"Inherit failed: {src} -> {dst}: {e}")
 
 
+def _blocking_missing(source: Path, destination: Path) -> list[Path]:
+    """Target files absent from the candidate that inheritance will not copy."""
+    missing: list[Path] = []
+    for path in sorted(destination.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(destination)
+        if _is_inheritable(rel, show_level=False) or (source / rel).exists():
+            continue
+        missing.append(path)
+    return missing
+
+
 def replace_candidate(
     candidate_root: Path,
     target_root: Path,
@@ -86,6 +101,7 @@ def replace_candidate(
     scope: Literal["series", "season"],
     season: int | None = None,
     dry_run: bool = False,
+    allow_partial_replacement: bool = False,
 ) -> ReplaceResult:
     """Promote a candidate show/season over the existing target.
 
@@ -94,15 +110,21 @@ def replace_candidate(
     to a sibling backup and the candidate is renamed into its place. The backup
     is never deleted.
 
+    Any other target file the candidate lacks would be lost, so that case is
+    refused before any write unless ``allow_partial_replacement`` is set.
+
     Args:
         candidate_root: New show directory (or its parent for season scope).
         target_root: Existing show directory to replace.
         scope: 'series' swaps the whole show; 'season' swaps one season folder.
         season: Season number, required for 'season' scope.
         dry_run: If True, report planned work without touching the filesystem.
+        allow_partial_replacement: Replace even when the candidate drops files
+            the target has.
 
     Returns:
-        Result with inherited files, backup path, final destination and errors.
+        Result with inherited files, backup path, missing files, final
+        destination and errors.
 
     Raises:
         ValueError: If a root is not a directory, or the season input is invalid.
@@ -127,6 +149,15 @@ def replace_candidate(
         raise ValueError(f"Unknown scope: {scope}")
 
     result = ReplaceResult(destination=destination)
+    result.missing_files = _blocking_missing(source, destination)
+    if result.missing_files and not allow_partial_replacement:
+        names = ", ".join(path.name for path in result.missing_files[:5])
+        more = " ..." if len(result.missing_files) > 5 else ""
+        result.errors.append(
+            f"Candidate is missing {len(result.missing_files)} target file(s): {names}{more}; "
+            "pass allow_partial_replacement to replace anyway"
+        )
+        return result
     if scope == "season":
         # Show-level metadata lives above the season folder being swapped.
         _inherit(target_root, candidate_root, result, show_level=True, dry_run=dry_run)

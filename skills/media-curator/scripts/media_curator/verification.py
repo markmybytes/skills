@@ -6,7 +6,6 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-from media_curator.features.organize.mapped import series_directory_name
 from media_curator.mapping import EpisodeMap
 
 
@@ -18,10 +17,10 @@ class VerificationResult:
     errors: list[str]
 
 
-def verify_mapped_library(library_root: Path, episode_map: EpisodeMap) -> VerificationResult:
-    """Verify expected video paths and authoritative NFO contents."""
-    library_root = library_root.resolve()
-    series_dir = library_root / series_directory_name(episode_map.series)
+def verify_mapped_library(candidate_root: Path, episode_map: EpisodeMap) -> VerificationResult:
+    """Verify expected video paths and NFO contents in one series candidate root."""
+    candidate_root = candidate_root.resolve()
+    series_dir = candidate_root
     checked: list[str] = []
     errors: list[str] = []
 

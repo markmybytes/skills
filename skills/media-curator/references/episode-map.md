@@ -43,11 +43,13 @@
 - Provider IDs: optional positive integers.
 - `series.tmdb_id`: TMDB show id for TV or movie id for movies; never a season id.
 - `tmdb_episode_id`: episode id only; not a substitute for `series.tmdb_id`.
-- `series.year`: show-level year for TV or movie year for movies; not the Notion season release year.
+- `series.year`: show-level year for TV or movie year for movies. Notion
+  `發佈年份` is the season or movie release year; do not copy it here.
 
 ## Ambiguity report
 
-Save unresolved choices to `reports/ambiguity.json`:
+Unresolved choices are an agent-written review aid, not a CLI artifact. The
+CLI writes only `campaign.json`. Save the list beside the map when useful:
 
 ```json
 {

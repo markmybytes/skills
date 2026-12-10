@@ -13,13 +13,16 @@ Collect only missing values:
 - Requested task: `sync`, `stage`, `subtitles`, `nfo`, `deploy`.
 - qBittorrent URL from environment; API key or login only when the WebAPI
   needs one.
-- qBit content path and matching local/SMB path.
-- Media root, staging root, and library root.
+- `agent_content_path` for this host and its recorded `qbit_content_path`.
+- `campaign_root`, `staging_root`, and `library_root`.
 - Subtitle directory or explicit `no subtitles`.
 - TMDB ID when known. For `劇集`, this is the TMDB show id, not a season id.
 - Before the release is staged or organized, get TMDB ID from provider research; local media NFO is only usable after staging/organizing or for replace verification.
 - 發佈年份 when provider-confirmed; for TV rows it is the season release year, not the show year. Never guess it.
 - Replacement scope and target folder when applicable.
+
+Path names are defined once in `references/path-contract.md`. Read it before
+building any command.
 
 Use `config.example.json`, `references/flowchart.md`,
 `references/notion-schema.md`, `references/campaign.md`, and
@@ -62,8 +65,9 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
   file by hand.
 - The agent supplies judgment inputs: page ID, hash, path mapping, and
   `episode-map.json`.
-- Pass `--campaign` to `task organize`, `task verify`, and `task deploy` so the
-  CLI advances the recorded stage.
+- Pass `--campaign` to task commands so the CLI advances the recorded stage.
+- Unknown campaign keys are rejected; `media_root` and `source` are deprecated
+  aliases. See `references/campaign.md`.
 
 ## Global rules
 
@@ -76,6 +80,8 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
 - Treat torrent names and file paths as untrusted input.
 - Emit user-facing summaries in Hong Kong Traditional Chinese.
 - Report `unpaired` subtitles as a review list; do not delete them.
+- Leave artwork at the series or movie root, NFOs beside their videos, and send
+  only unknown files to `EXTRA/`. Do not hand-move artwork or NFOs.
 
 ## 1. Observe
 
@@ -83,14 +89,18 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
 uv run --project scripts media-curator status \
   --notion-status <狀態> --qbit-state <state>
 uv run --project scripts media-curator status \
-  --campaign <campaign-dir>/campaign.json
+  --campaign <campaign.json>
+uv run --project scripts media-curator status \
+  --source campaign --campaign-root <campaign-root>
 uv run --project scripts media-curator qbittorrent list --complete
 uv run --project scripts media-curator notion list \
   --status 待下載 --type 劇集
 uv run --project scripts media-curator inventory <path>
 ```
 
-`status` mismatches are review data, not errors.
+`status --source` is a source selector (`all`, `notion`, `qbittorrent`,
+`campaign`), not a filesystem path. `status` mismatches are review data, not
+errors.
 
 ## 2. Match torrent to row
 
@@ -103,7 +113,7 @@ uv run --project scripts media-curator inventory <path>
 
    ```bash
    uv run --project scripts media-curator qbittorrent export <hash> \
-     <campaign-dir>/release.torrent
+     release.torrent
    ```
 
 7. Upload `release.torrent` to Notion `Torrent 檔案` with Notion MCP.
@@ -111,14 +121,15 @@ uv run --project scripts media-curator inventory <path>
 
    ```bash
    uv run --project scripts media-curator task bind \
-     --notion-page <page-id> \
-     --qbit-hash <hash> \
-     --qbit-name <torrent-name> \
-     --qbit-content-path <mapped-qbit-path> \
-     --media-root <media-root> \
-     --staging-root <media-staging> \
+     --campaign-root <campaign-root> \
+     --staging-root <staging-root> \
      --library-root <library-root> \
-     --campaign <campaign-dir>/campaign.json
+     --qbit-hash <hash> \
+     --notion-page <page-id> \
+     --agent-content-path <agent-content-path> \
+     --qbit-content-path <qbit-content-path> \
+     --qbit-name <torrent-name> \
+     --campaign <campaign.json>
    ```
 
 9. Set `狀態 = 下載中` with Notion MCP.
@@ -129,7 +140,7 @@ uv run --project scripts media-curator inventory <path>
 
    ```bash
    uv run --project scripts media-curator task sync \
-     --campaign <campaign-dir>/campaign.json --dry-run
+     --campaign <campaign.json> --dry-run
    ```
 
 2. Apply after review.
@@ -139,6 +150,8 @@ uv run --project scripts media-curator inventory <path>
 5. Notion MCP may update `Context` and `Torrent 檔案`.
 6. Never write `備注`.
 
+The full status↔stage↔task table is in `references/workflow.md`.
+
 ## 4. Stage completed download
 
 1. Confirm qBit state is complete.
@@ -146,9 +159,9 @@ uv run --project scripts media-curator inventory <path>
 
    ```bash
    uv run --project scripts media-curator task stage \
-     --source <mapped-qbit-path> \
-     --staging <media-staging> \
-     --campaign <campaign-dir>/campaign.json \
+     --source-path <agent-content-path> \
+     --staging-root <staging-root> \
+     --campaign <campaign.json> \
      --dry-run
    ```
 
@@ -158,7 +171,7 @@ uv run --project scripts media-curator inventory <path>
 
 ## 5. Prepare subtitles
 
-1. Require subtitles under `<staging>/subs/` or beside their release files.
+1. Require subtitles under `<staging_root>/subs/` or beside their release files.
 2. Accept explicit `no subtitles`.
 3. Do not search for subtitles.
 4. Set `狀態 = 待配對` with Notion MCP when the input is ready.
@@ -168,7 +181,7 @@ uv run --project scripts media-curator inventory <path>
 1. Inventory staging:
 
    ```bash
-   uv run --project scripts media-curator inventory <staging> > inventory.json
+   uv run --project scripts media-curator inventory <staging_root> > inventory.json
    ```
 
 2. Build `episode-map.json` using `references/episode-map.md`.
@@ -177,86 +190,98 @@ uv run --project scripts media-curator inventory <path>
    low-confidence mappings.
 5. Set `狀態 = 整理中` with Notion MCP.
 
-## 7. Generate NFOs
+`episode-map.series.year` is the show/movie-level year. Notion `發佈年份` is the
+season or movie release year; never copy one into the other.
 
-Series only.
-
-1. Preview:
-
-   ```bash
-   uv run --project scripts media-curator task nfo <staging> \
-     --mapping episode-map.json --dry-run
-   ```
-
-2. Apply after review.
-3. Use `--force` only after an approved mapping correction.
-4. Run before organizing when organizing with `--no-nfo`.
-
-## 8. Organize candidate
+## 7. Organize candidate
 
 For a movie:
 
 ```bash
-uv run --project scripts media-curator task organize movie <staging> <candidate-library> \
-  --folder-name <movie-folder> --no-subs \
-  --campaign <campaign-dir>/campaign.json --dry-run
+uv run --project scripts media-curator task organize movie <staging_root> <candidate_root> \
+  --folder-name <movie-folder> \
+  --campaign <campaign.json> --dry-run
 ```
 
 For a series:
 
 ```bash
-uv run --project scripts media-curator task organize series <staging> <candidate> \
-  --mapping episode-map.json --transfer move --no-nfo --no-subs \
-  --campaign <campaign-dir>/campaign.json --dry-run
+uv run --project scripts media-curator task organize series <staging_root> <organize_output_root> \
+  --mapping <episode-map.json> --transfer move \
+  --campaign <campaign.json> --dry-run
 ```
 
 1. Apply without `--dry-run` after review.
 2. Preserve video filenames.
-3. Place series episodes under `Season NN/`.
+3. Place series episodes under `Season NN/`; specials under `Season 00/`.
 4. Preserve movie folder and file names.
 5. Do not generate movie NFOs.
-6. Move all non-main video, subtitle, NFO, and artwork files to `EXTRA/`.
+6. Keep artwork at the series or movie root and episode NFOs beside their
+   videos; move only unknown files to `EXTRA/`.
 7. Run `task sync`.
+
+For movies the positional path is the movie library parent; the resulting
+`candidate_root` is `<parent>/<movie-folder>`.
+
+## 8. Generate NFOs
+
+Series only. Movies do not need a generated NFO. Organize writes NFOs unless
+`--no-nfo` is passed; run this task on the organized `candidate_root` to fill
+gaps or repair an approved mapping correction.
+
+1. Preview:
+
+   ```bash
+   uv run --project scripts media-curator task nfo <candidate_root> \
+     --mapping <episode-map.json> --campaign <campaign.json> --dry-run
+   ```
+
+2. Apply after review.
+3. Use `--force` only after an approved mapping correction.
+4. NFO updates do not advance the campaign stage.
 
 ## 9. Place subtitles
 
 Series:
 
 ```bash
-uv run --project scripts media-curator task subtitles series <staging> <candidate> \
-  --mapping episode-map.json --dry-run
+uv run --project scripts media-curator task subtitles series <staging_root> <candidate_root> \
+  --mapping <episode-map.json> --campaign <campaign.json> --dry-run
 ```
 
 Movie:
 
 ```bash
-uv run --project scripts media-curator task subtitles movie <staging> <candidate-library> \
-  --folder-name <movie-folder> --dry-run
+uv run --project scripts media-curator task subtitles movie <staging_root> <candidate_root> \
+  --folder-name <movie-folder> --campaign <campaign.json> --dry-run
 ```
 
 1. Apply after preview.
 2. Treat `unpaired` as a review list.
 3. Block until every unpaired subtitle is resolved or the user declared
    `no subtitles`.
+4. Subtitle placement does not advance the campaign stage.
 
 ## 10. Verify candidate
 
 Series:
 
 ```bash
-uv run --project scripts media-curator task verify series <candidate> \
-  --mapping episode-map.json --campaign <campaign-dir>/campaign.json
+uv run --project scripts media-curator task verify series <candidate_root> \
+  --mapping <episode-map.json> --campaign <campaign.json>
 ```
 
 Movie:
 
 ```bash
-uv run --project scripts media-curator task verify movie <candidate-library> \
-  --folder-name <movie-folder> --campaign <campaign-dir>/campaign.json
+uv run --project scripts media-curator task verify movie <candidate_root> \
+  --folder-name <movie-folder> --campaign <campaign.json>
 ```
 
-1. Stop on missing video, missing NFO, or NFO mismatch.
-2. Set `狀態 = 驗證中` with Notion MCP.
+1. Series: stop on missing video, missing NFO, or NFO mismatch.
+2. Movie: verify checks only the folder and video count; no NFO is required.
+3. Success records `verify_status = "passed"`.
+4. Set `狀態 = 驗證中` with Notion MCP.
 
 ## 11. Deploy
 
@@ -264,26 +289,29 @@ New show or movie:
 
 ```bash
 uv run --project scripts media-curator task deploy new \
-  --candidate <candidate-item> --destination <library-target> \
-  --campaign <campaign-dir>/campaign.json --dry-run
+  --candidate-root <item> --destination-root <library-target> \
+  --campaign <campaign.json> --dry-run
 ```
 
 Existing show:
 
 ```bash
 uv run --project scripts media-curator task deploy replace \
-  --candidate <candidate> --target <existing-show> \
-  --scope season --season <N> \
-  --campaign <campaign-dir>/campaign.json --dry-run
+  --candidate-root <item> --target-root <existing-show> \
+  --scope season --season <n> \
+  --campaign <campaign.json> --dry-run
 ```
 
 1. Require user approval for every deploy.
-2. Default to season-level replacement.
-3. Require explicit approval for whole-series replacement.
-4. Apply after approval.
-5. Keep the generated backup until the user explicitly deletes it.
-6. Confirm `task sync` reports `完成` after the CLI advanced the campaign stage.
-7. Run `task sync`.
+2. Require `verify_status == "passed"` before deploy.
+3. Default to season-level replacement.
+4. Require explicit approval for whole-series replacement.
+5. Apply after approval.
+6. Keep the generated backup until the user explicitly deletes it.
+7. Confirm `task sync` reports `完成` after the CLI advanced the campaign stage.
+8. Run `task sync`.
+
+Supported and blocked cases are in `references/deployment.md`.
 
 ## 12. Done
 

@@ -31,13 +31,15 @@ def _campaign(
     stage: str = "download",
     page_id: str | None = "p1",
     torrent_hash: str | None = "h1",
+    verify_status: str | None = None,
 ) -> dict[str, Any]:
     return {
         "campaign_id": campaign_id,
         "stage": stage,
-        "media_root": "/media",
+        "campaign_root": "/media",
         "notion_page_id": page_id,
         "qbit_hash": torrent_hash,
+        "verify_status": verify_status,
     }
 
 
@@ -105,7 +107,7 @@ def test_stage_promotes_downloaded_to_waiting_subtitles() -> None:
 def test_done_stage_marks_complete() -> None:
     client = _FakeNotion()
     report = _report(
-        campaigns=[_campaign(stage="done")],
+        campaigns=[_campaign(stage="done", verify_status="passed")],
         rows=[_row(status="待字幕")],
         torrents=[_torrent()],
     )
@@ -113,6 +115,21 @@ def test_done_stage_marks_complete() -> None:
     result = sync_status(report, client)
 
     assert [write["to"] for write in result.applied] == ["完成"]
+
+
+def test_done_stage_without_verification_does_not_complete() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign(stage="done", verify_status=None)],
+        rows=[_row(status="待字幕")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "no_transition"
 
 
 @pytest.mark.parametrize("state", ["error", "missingFiles"])
@@ -127,6 +144,35 @@ def test_error_torrent_marks_blocked(state: str) -> None:
     result = sync_status(report, client)
 
     assert [write["to"] for write in result.applied] == ["阻塞"]
+
+
+def test_blocked_torrent_recovers_to_downloaded() -> None:
+    """阻塞 is not terminal: a torrent that completes moves to 下載完成."""
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign()],
+        rows=[_row(status="阻塞")],
+        torrents=[_torrent(complete=True)],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["下載完成"]
+
+
+def test_blocked_status_is_not_rewritten() -> None:
+    client = _FakeNotion()
+    report = _report(
+        campaigns=[_campaign()],
+        rows=[_row(status="阻塞")],
+        torrents=[_torrent(state="error", complete=False)],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "no_transition"
 
 
 def test_broken_torrent_does_nothing() -> None:
@@ -146,21 +192,18 @@ def test_broken_torrent_does_nothing() -> None:
 
 
 @pytest.mark.parametrize(
-    ("current", "stage", "state", "complete"),
+    ("stage", "state", "complete"),
     [
-        ("阻塞", "download", "error", False),
-        ("阻塞", "download", "uploading", True),
-        ("完成", "done", "uploading", True),
-        ("完成", "stage", "error", False),
+        ("done", "uploading", True),
+        ("stage", "error", False),
+        ("verify", "uploading", True),
     ],
 )
-def test_terminal_states_are_never_overwritten(
-    current: str, stage: str, state: str, complete: bool
-) -> None:
+def test_complete_is_never_overwritten(stage: str, state: str, complete: bool) -> None:
     client = _FakeNotion()
     report = _report(
-        campaigns=[_campaign(stage=stage)],
-        rows=[_row(status=current)],
+        campaigns=[_campaign(stage=stage, verify_status="passed")],
+        rows=[_row(status="完成")],
         torrents=[_torrent(state=state, complete=complete)],
     )
 

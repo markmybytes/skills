@@ -30,6 +30,7 @@ class MappedOrganizeResult:
     nfos: MappedNFOResult
     errors: list[str]
     extras: list[tuple[Path, Path]] = field(default_factory=list)
+    series_root: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -188,7 +189,7 @@ def organize_mapped_series(
     episode_map: EpisodeMap,
     *,
     dry_run: bool = False,
-    transfer_mode: TransferMode = "hardlink",
+    transfer_mode: TransferMode = "move",
     force_nfo: bool = False,
     generate_nfo: bool = True,
     place_subtitles: bool = True,
@@ -202,6 +203,7 @@ def organize_mapped_series(
     """
     source_root = source_root.resolve()
     library_root = library_root.resolve()
+    series_dir = library_root / series_directory_name(episode_map.series)
     planned, errors = _plan_episodes(source_root, library_root, episode_map)
     subtitles = MappedSubtitleResult(placed=[], errors=[])
     if errors:
@@ -210,6 +212,7 @@ def organize_mapped_series(
             subtitles=subtitles,
             nfos=MappedNFOResult([], [], [], []),
             errors=errors,
+            series_root=series_dir,
         )
 
     file_ops = FileOps(dry_run=dry_run, transfer_mode=transfer_mode, logger=lambda _line: None)
@@ -236,7 +239,6 @@ def organize_mapped_series(
         except (OSError, ValueError) as exc:
             errors.append(f"{item.episode.file}: {exc}")
 
-    series_dir = library_root / series_directory_name(episode_map.series)
     extras, extra_errors = _archive_extras(
         source_root,
         series_dir,
@@ -261,4 +263,5 @@ def organize_mapped_series(
         nfos=nfos,
         errors=errors,
         extras=extras,
+        series_root=series_dir,
     )

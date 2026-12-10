@@ -8,15 +8,16 @@ is never written.
 
 Transitions are evaluated in this order, first match wins:
 
-1. qBittorrent complete, Notion ``待下載``/``下載中`` -> ``下載完成``.
+1. qBittorrent complete, Notion ``待下載``/``下載中``/``阻塞`` -> ``下載完成``.
 2. campaign ``stage == "stage"``, Notion ``下載完成`` -> ``待字幕``.
-3. campaign ``stage == "done"``, Notion not ``阻塞``/``完成`` -> ``完成``.
-4. qBittorrent ``error``/``missingFiles``, Notion not ``阻塞``/``完成`` ->
-   ``阻塞``.
+3. campaign ``stage == "done"`` and ``verify_status == "passed"``, Notion not
+   ``完成`` -> ``完成``.
+4. qBittorrent ``error``/``missingFiles``, Notion not ``完成`` -> ``阻塞``.
 
-``阻塞`` and ``完成`` are terminal and are never overwritten or downgraded. A
-``broken`` torrent never triggers ``阻塞``. Mismatches reported by
-:mod:`media_curator.status` are carried through for review but never written.
+``完成`` is terminal and is never overwritten; ``阻塞`` is not, so a torrent that
+finishes later recovers to ``下載完成``. A ``broken`` torrent never triggers
+``阻塞``. Mismatches reported by :mod:`media_curator.status` are carried through
+for review but never written.
 
 Re-checks use the same in-memory snapshot, so an edit made in Notion between
 the snapshot and the PATCH is not detected. That accepted TOCTOU window is why
@@ -39,7 +40,8 @@ BLOCKED = "阻塞"
 DONE = "完成"
 
 _DOWNLOAD_PENDING = frozenset({PENDING_DOWNLOAD, DOWNLOADING})
-_TERMINAL = frozenset({BLOCKED, DONE})
+_REDOWNLOADABLE = _DOWNLOAD_PENDING | {BLOCKED}
+_TERMINAL = frozenset({DONE})
 _BLOCKING_STATES = frozenset({"error", "missingFiles"})
 
 
@@ -68,11 +70,15 @@ def _target_status(
     current = row.get("status")
     if current in _TERMINAL:
         return None
-    if torrent is not None and torrent.get("complete") and current in _DOWNLOAD_PENDING:
+    if torrent is not None and torrent.get("complete") and current in _REDOWNLOADABLE:
         return DOWNLOADED
     if campaign.get("stage") == "stage" and current == DOWNLOADED:
         return WAITING_SUBTITLES
-    if campaign.get("stage") == "done":
+    if (
+        campaign.get("stage") == "done"
+        and campaign.get("verify_status") == "passed"
+        and current != DONE
+    ):
         return DONE
     if torrent is not None and torrent.get("state") in _BLOCKING_STATES:
         return BLOCKED
@@ -122,7 +128,7 @@ def sync_status(
         if row is None or not isinstance(page_id, str):
             result.skipped.append({**checked, "reason": "unmatched_notion"})
             continue
-        if target is None:
+        if target is None or target == current:
             reason = "terminal" if current in _TERMINAL else "no_transition"
             result.skipped.append({**checked, "reason": reason})
             continue

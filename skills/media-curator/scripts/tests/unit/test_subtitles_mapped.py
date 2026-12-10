@@ -27,7 +27,7 @@ def _episode_map(file: str = "Show - 01.mkv", season: int = 2) -> object:
     }
 
 
-def test_places_paired_subtitle_and_preserves_source(tmp_path: Path) -> None:
+def test_places_paired_subtitle_and_moves_source(tmp_path: Path) -> None:
     source_video = tmp_path / "downloads" / "Show - 01.mkv"
     source_video.parent.mkdir()
     source_video.touch()
@@ -35,13 +35,13 @@ def test_places_paired_subtitle_and_preserves_source(tmp_path: Path) -> None:
     subtitle.write_text("1\n00:00:00,000 --> 00:00:01,000\nHello\n", encoding="utf-8")
     destination_video = tmp_path / "library" / "Show - 01.mkv"
 
-    result = place_episode_subtitles(source_video, destination_video, transfer_mode="hardlink")
+    result = place_episode_subtitles(source_video, destination_video, transfer_mode="move")
 
     destination = destination_video.with_name("Show - 01.cht.srt")
     assert result.errors == []
     assert result.placed == [(subtitle, destination)]
-    assert subtitle.exists()
-    assert subtitle.samefile(destination)
+    assert not subtitle.exists()
+    assert destination.is_file()
 
 
 def test_unpaired_subtitle_ignored(tmp_path: Path) -> None:

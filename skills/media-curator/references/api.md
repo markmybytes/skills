@@ -45,7 +45,11 @@ CLI:
 media-curator qbittorrent list
 media-curator qbittorrent list --complete
 media-curator qbittorrent export <hash> <path>
+media-curator status --source campaign --campaign-root <campaign-root>
 ```
+
+`status --source` is a source selector (`all`, `notion`, `qbittorrent`,
+`campaign`), not a filesystem path.
 
 Complete states:
 
@@ -69,7 +73,7 @@ MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
 ```
 
-Ownership split:
+Ownership split (full table in `references/workflow.md`):
 
 - `task sync` owns evidence transitions: `下載完成`, `待字幕`, `完成`, `阻塞`.
 - Notion MCP may set only judgment statuses: `下載中`, `待配對`, `整理中`,
@@ -86,10 +90,11 @@ Ownership split:
 |---|---|
 | qBit complete + `待下載`/`下載中` | `下載完成` |
 | Campaign staged + `下載完成` | `待字幕` |
-| Campaign done + row not `阻塞`/`完成` | `完成` |
+| Campaign `done` + verification passed + row not `阻塞`/`完成` | `完成` |
 | qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
+| `阻塞` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
 | Missing row or torrent | Report only |
-| Notion `阻塞`/`完成` | Never overwritten |
+| Notion `完成` | Never overwritten |
 
 ## tinyMediaManager
 

@@ -32,7 +32,7 @@ def place_episode_subtitles(
     destination_video: Path,
     *,
     dry_run: bool = False,
-    transfer_mode: TransferMode = "hardlink",
+    transfer_mode: TransferMode = "move",
 ) -> MappedSubtitleResult:
     """Place subtitles that pair with one source video."""
     file_ops = FileOps(

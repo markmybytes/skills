@@ -68,7 +68,7 @@ flowchart TD
     VER -->|通過| EXIST{Library 已有 folder？}
     VMOV -->|通過| EXIST
 
-    EXIST -->|新劇集或電影| PROM[將 candidate promote 入 library]
+    EXIST -->|新劇集或電影| PROM[deploy new：將 candidate promote 入 library]
     E5[入口：promote request] --> PROM
     PROM -->|Rename 失敗| BP[Notion：阻塞]
     PROM -->|成功| DONE
@@ -99,8 +99,8 @@ flowchart TD
 | `stage` | qBit torrent 已完成 | 完整 qBit state；qBit→本機 path mapping | Copy 去 media staging |
 | `organize` | 檔案已搬到 media staging | Staging root；字幕或 `no subtitles`；mapping | Inventory 後整理 |
 | `verify` | Candidate 已存在 | Candidate root；mapping 或電影 folder name | 執行本地驗證 |
-| `promote` | 新劇集／電影 candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
-| `replace` | 已有劇集 candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap |
+| `deploy new` | 新劇集／電影 candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
+| `deploy replace` | 已有劇集 candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap |
 | `done` | Candidate 已驗證並放入 library | Verify report；最終路徑 | `task sync` 應用 `完成` |
 | `post-done` | 用戶要做 metadata 或 library scan | TMM 確認或 Jellyfin config | 執行可選手動／自動步驟 |
 
@@ -125,25 +125,8 @@ flowchart TD
 
 ## 各階段契約
 
-| 階段 | Handler | 前置條件 | 動作 | 輸出 | 成功狀態 | 失敗狀態 |
-|---|---|---|---|---|---|---|
-| Match | Agent + CLI + Notion MCP | qBit auth config；Notion rows | 正規化 title／season；要求唯一匹配 | `.torrent`；page ID；qBit hash | `下載中` | `阻塞` 或問用戶 |
-| Bind | CLI | 單一匹配；qBit hash；path mapping | `task bind` 建立 campaign | `campaign.json` | 不變 | `阻塞` |
-| Download | qBittorrent | Torrent 已加入 | 下載同做種 | 完整 content path | `下載完成` | `下載中` 或 `阻塞` |
-| Stage | CLI | qBit 完整；已映射 source path | Plain copy 去 staging | Staged tree | `待字幕` | `阻塞` |
-| Subtitle input | 用戶 | Staging 存在 | 放 `<staging>/subs/` 或宣告不需要 | 字幕集合 | `待配對` | `待字幕` |
-| Mapping | Agent + 用戶 | Inventory；provider／wiki access | 建立並批准 episode map | `episode-map.json`；ambiguity report | `整理中` | `待配對` |
-| NFO | CLI | 已批准 episode map | 寫 `<video basename>.nfo` | Episode NFO | `整理中` | `阻塞` |
-| Series organize | CLI | Staging；mapping；candidate root | Move 影片；歸檔 extras | 劇集 candidate | `整理中` | `阻塞` |
-| Movie organize | CLI | 一部電影 video；folder name | Move video／artwork／字幕／extras | 電影 candidate | `整理中` | `阻塞` |
-| Series subtitles | CLI | 已整理劇集 candidate；staging 內字幕檔 | 配對、正規化、放置 | 字幕報告 | `整理中` | `阻塞` |
-| Series verify | CLI | 劇集 candidate；mapping | 檢查影片路徑同 NFO 數值 | Verify report | `驗證中` | `阻塞` |
-| Movie verify | CLI | 電影 candidate；folder name | 檢查唯一頂層影片 | Verify report | `驗證中` | `阻塞` |
-| Promote | CLI | 新 candidate；destination 不存在 | Rename candidate 入 library | 最終 library path | `完成` | `阻塞` |
-| Replace | Agent + 用戶 + CLI | 已有劇集；已批准 scope | 繼承、backup、swap、失敗時 rollback | 最終路徑；backup | `完成` | `阻塞` |
-| Done | CLI `task sync` + Agent MCP | Verify 同放置證據 | MCP 更新 Context；sync 套用 evidence 狀態 | Notion `完成` | `完成` | `阻塞` |
-| TMM | 用戶 | 可選 metadata 工作 | 手動 scrape | 用戶確認 | `完成` | 可選備註 |
-| Jellyfin | Agent 或 用戶 | 可選 scan | Refresh 同檢查 library | 播放證據 | `完成` | 可選備註 |
+Stage ladder、狀態擁有權同 task 對應表只喺 `references/workflow.md` 定義。
+呢份文件只描述流程同判斷條件，唔重複嗰張表。
 
 ## 判斷條件
 
@@ -194,20 +177,21 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 - Episode NFO basename 必須同影片 basename 相同。
 - Artwork 留喺劇集根目錄。
 - 既有 episode NFO 留喺匹配影片旁邊。
-- 其他非主檔全部放入 `EXTRA/`。
+- 只有無法辨識用途嘅檔案放入 `EXTRA/`。
 - `subs/` 不進入 extras 歸檔。
+- 不要手動搬 artwork 或 NFO。
 
 ### 電影整理
 
 - 來源必須只有一部影片。
 - 保留用戶提供嘅 folder name 同影片 filename。
 - 拒絕不安全或 Windows reserved folder name。
-- 不生成 `movie.nfo`。
+- 不生成 `movie.nfo`；電影唔需要 NFO。
 - Artwork 留喺電影根目錄。
-- 字幕由 `task subtitles movie` 放置；`task organize movie --no-subs` 唔放置。
-- 其他檔案放入 `EXTRA/`。
+- 字幕由 `task subtitles movie` 放置。
+- 只有無法辨識用途嘅檔案放入 `EXTRA/`。
 
-### Promote 同 Replace
+### Deploy new 同 Replace
 
 - 新項目：destination 必須不存在。
 - 已有項目：優先 Notion `TMDB ID`；若空白，用單一 exact media NFO 嘅 show/movie ID；normalized title + `類型` + `季度` 判斷 scope，year 只作 tie-breaker。
@@ -225,7 +209,8 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 - 按 Notion 階段選 source：
   - `待決定`／`待下載`／`下載中`／`下載完成`／`待字幕`／`待配對`：未有 library NFO，用 provider research（TMDB/TVDB/AniList）；唔好假設 media 檔案存在。
   - `整理中`／`驗證中`／`完成`／replace：可以用 local `tvshow.nfo`／`movie.nfo` 嘅 `<tmdbid>` 作 verify 或填寫。
-- `發佈年份` 呢一行嘅發佈年；TV NFO year 係 show 年。Year 唔同唔可以單獨否決 exact title match。
+- `發佈年份` 係該 Notion row 嘅 season 或 movie 發佈年；`episode-map.series.year` 係 show/movie 層 year。兩者唔可以混用。
+- TV NFO year 係 show 年。Year 唔同唔可以單獨否決 exact title match。
 - 永遠唔好用 episode NFO 嘅 `<uniqueid type="tmdb">` 做 Notion `TMDB ID`。
 - Exact title + `類型` 匹配 + 唯一 candidate -> 接受，即使 year mismatch。
 - 多個 candidate 有唔同 TMDB ID -> review；唔准靠 title 相似度亂猜。
@@ -247,19 +232,16 @@ TMM 同 Jellyfin 係 optional post-`Done` 步驟。
 
 ## 產物
 
+CLI 只寫 `campaign.json`：
+
 ```text
-<media root>/.media-curator/campaigns/<campaign-id>/
-├─ campaign.json
-├─ episode-map.json
-├─ inventory.json
-├─ plan.json
-├─ events.jsonl
-└─ reports/
-   ├─ ambiguity.json
-   ├─ subtitles.json
-   ├─ verify.json
-   └─ replacement.json
+<campaign_root>/.media-curator/campaigns/<campaign_id>/
+└─ campaign.json
 ```
+
+Agent 另外寫 `episode-map.json` 同 `inventory.json`。`plan.json`、
+`events.jsonl`、`reports/` 唔係 CLI 產物；如果 agent 留低呢類 review 檔，
+佢哋只係參考，CLI 唔會讀寫。
 
 ## 安全不變條件
 

@@ -78,7 +78,9 @@ def test_season_swap(tmp_path: Path) -> None:
         tmp_path / "target", {"Season 01/keep.mkv": "keep", "Season 02/old.mkv": "old"}
     )
 
-    result = replace_candidate(candidate, target_root, scope="season", season=2)
+    result = replace_candidate(
+        candidate, target_root, scope="season", season=2, allow_partial_replacement=True
+    )
 
     assert result.errors == []
     assert result.destination == target_root / "Season 02"
@@ -104,7 +106,9 @@ def test_season_scope_inherits_show_level_metadata(tmp_path: Path) -> None:
         },
     )
 
-    result = replace_candidate(candidate, target_root, scope="season", season=2)
+    result = replace_candidate(
+        candidate, target_root, scope="season", season=2, allow_partial_replacement=True
+    )
 
     assert result.errors == []
     assert (target_root / "tvshow.nfo").read_text(encoding="utf-8") == "<tvshow/>"
@@ -210,6 +214,56 @@ def test_promote_and_rollback_failure_reports_both(
     assert "Rollback failed" in result.errors[1]
     assert not target_root.exists()
     assert candidate.is_dir()
+
+
+def test_missing_target_files_block_replace(tmp_path: Path) -> None:
+    """A candidate that would drop target media is refused before any write."""
+    candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "new"})
+    target_root = _make_show(
+        tmp_path / "target", {"tvshow.nfo": "old", "Season 01/old-s01e01.mkv": "video"}
+    )
+
+    result = replace_candidate(candidate, target_root, scope="series")
+
+    assert result.missing_files == [target_root / "Season 01" / "old-s01e01.mkv"]
+    assert len(result.errors) == 1
+    assert "missing 1 target file" in result.errors[0]
+    assert "allow_partial_replacement" in result.errors[0]
+    assert result.inherited == []
+    assert result.backup is None
+    assert (target_root / "Season 01" / "old-s01e01.mkv").exists()
+    assert candidate.is_dir()
+
+
+def test_allow_partial_replacement_proceeds(tmp_path: Path) -> None:
+    """Explicit opt-in still swaps the target, keeping a backup."""
+    candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "new"})
+    target_root = _make_show(
+        tmp_path / "target", {"tvshow.nfo": "old", "Season 01/old-s01e01.mkv": "video"}
+    )
+
+    result = replace_candidate(
+        candidate, target_root, scope="series", allow_partial_replacement=True
+    )
+
+    assert result.errors == []
+    assert not (target_root / "Season 01" / "old-s01e01.mkv").exists()
+    assert result.backup is not None
+    assert (result.backup / "Season 01" / "old-s01e01.mkv").exists()
+
+
+def test_missing_files_block_dry_run_too(tmp_path: Path) -> None:
+    """The safety check runs before planning inheritance, even on dry run."""
+    candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "new"})
+    target_root = _make_show(
+        tmp_path / "target", {"tvshow.nfo": "old", "Season 01/old-s01e01.mkv": "video"}
+    )
+
+    result = replace_candidate(candidate, target_root, scope="series", dry_run=True)
+
+    assert result.errors != []
+    assert result.missing_files == [target_root / "Season 01" / "old-s01e01.mkv"]
+    assert result.inherited == []
 
 
 def test_promote_new_candidate(tmp_path: Path) -> None:

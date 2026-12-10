@@ -22,7 +22,7 @@ def _episode_map(season: int = 2, episode: int = 3) -> object:
     }
 
 
-def test_hardlink_places_video_and_nfo(tmp_path: Path) -> None:
+def test_move_places_video_and_nfo(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     source_root.mkdir()
@@ -33,14 +33,14 @@ def test_hardlink_places_video_and_nfo(tmp_path: Path) -> None:
         source_root,
         library_root,
         from_dict(_episode_map()),
-        transfer_mode="hardlink",
+        transfer_mode="move",
     )
 
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02" / source.name
     assert result.errors == []
     assert result.files_placed == [(source, destination)]
-    assert source.exists()
-    assert source.samefile(destination)
+    assert not source.exists()
+    assert destination.is_file()
     assert destination.with_suffix(".nfo").exists()
 
 
@@ -109,13 +109,14 @@ def test_organizer_places_paired_subtitle(tmp_path: Path) -> None:
         source_root,
         library_root,
         from_dict(_episode_map()),
-        transfer_mode="hardlink",
+        transfer_mode="move",
     )
 
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02"
     assert result.errors == []
     assert result.subtitles.placed == [(subtitle, destination / subtitle.name)]
-    assert subtitle.samefile(destination / subtitle.name)
+    assert not subtitle.exists()
+    assert (destination / subtitle.name).is_file()
 
 
 def test_extras_archived_and_artwork_stays_at_series_root(tmp_path: Path) -> None:
@@ -196,7 +197,7 @@ def test_generate_nfo_false_skips_only_nfo(tmp_path: Path) -> None:
         source_root,
         library_root,
         from_dict(_episode_map()),
-        transfer_mode="hardlink",
+        transfer_mode="move",
         generate_nfo=False,
     )
 
@@ -228,7 +229,7 @@ def test_place_subtitles_false_leaves_subtitles_for_standalone_task(tmp_path: Pa
         source_root,
         library_root,
         from_dict(_episode_map()),
-        transfer_mode="hardlink",
+        transfer_mode="move",
         place_subtitles=False,
     )
 

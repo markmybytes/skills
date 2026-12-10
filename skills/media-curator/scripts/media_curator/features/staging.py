@@ -48,7 +48,8 @@ def stage_copy(
         source: Torrent content: a file or a directory tree.
         staging_root: Destination staging directory.
         dry_run: If True, report the plan without writing anything.
-        campaign_path: Optional campaign JSON updated to stage ``stage`` on success.
+        campaign_path: Optional campaign JSON advanced to ``stage`` on success. Only
+            ``stage`` and ``agent_content_path`` are written; bound roots are kept.
 
     Returns:
         Result object with placed, skipped and error lists.
@@ -90,11 +91,7 @@ def stage_copy(
             result.errors.append(f"Failed to copy {src} -> {dst}: {exc}")
 
     if campaign_path is not None and not dry_run and not result.errors:
-        campaign.update(
-            campaign_path,
-            stage="stage",
-            staging_root=str(dst_root),
-            source=str(src_root),
-        )
+        campaign.set_stage(campaign_path, "stage")
+        campaign.update(campaign_path, agent_content_path=str(src_root))
 
     return result

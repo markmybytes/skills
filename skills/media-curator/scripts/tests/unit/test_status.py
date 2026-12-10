@@ -90,7 +90,15 @@ def _torrent(torrent_hash: str, **overrides: object) -> TorrentStatus:
 
 def _write_campaign(root: Path, name: str, **fields: Any) -> Path:
     path = root / name / "campaign.json"
-    data: dict[str, Any] = {"campaign_id": name, "stage": "download", "media_root": "/m"}
+    data: dict[str, Any] = {
+        "campaign_id": name,
+        "stage": "download",
+        "campaign_root": "/m",
+        "staging_root": "/s",
+        "library_root": "/l",
+        "notion_page_id": "page-1",
+        "qbit_hash": "h1",
+    }
     data.update(fields)
     campaign.save(path, data)
     return path

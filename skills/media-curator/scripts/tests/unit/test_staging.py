@@ -8,9 +8,20 @@ from media_curator import campaign
 from media_curator.features.staging import StageResult, stage_copy
 
 
-def _make_campaign(tmp_path: Path) -> Path:
+def _make_campaign(tmp_path: Path, *, staging_root: str = "/bound/staging") -> Path:
     path = tmp_path / "campaign.json"
-    campaign.save(path, {"campaign_id": "frieren-s01", "stage": "download", "media_root": "/m"})
+    campaign.save(
+        path,
+        {
+            "campaign_id": "frieren-s01",
+            "stage": "download",
+            "campaign_root": "/m",
+            "staging_root": staging_root,
+            "library_root": "/l",
+            "notion_page_id": "page-1",
+            "qbit_hash": "abc123",
+        },
+    )
     return path
 
 
@@ -136,7 +147,7 @@ class TestDryRun:
 
         loaded = campaign.load(campaign_path)
         assert loaded["stage"] == "download"
-        assert "staging_root" not in loaded
+        assert "agent_content_path" not in loaded
 
 
 class TestCampaignUpdate:
@@ -155,8 +166,8 @@ class TestCampaignUpdate:
         assert result.errors == []
         loaded = campaign.load(campaign_path)
         assert loaded["stage"] == "stage"
-        assert loaded["staging_root"] == str(staging)
-        assert loaded["source"] == str(src)
+        assert loaded["agent_content_path"] == str(src)
+        assert loaded["staging_root"] == "/bound/staging"
         assert loaded["updated_at"] != before
 
     def test_failed_stage_leaves_campaign_alone(self, tmp_path: Path) -> None:

@@ -36,6 +36,7 @@ class MovieOrganizeResult:
     subtitles_placed: list[tuple[Path, Path]] = field(default_factory=list)
     subtitles_unpaired: list[Path] = field(default_factory=list)
     subtitle_errors: list[str] = field(default_factory=list)
+    movie_root: Path | None = None
 
 
 def is_artwork(path: Path) -> bool:
@@ -115,7 +116,7 @@ def organize_movie(
     movie_dir = library_root / folder_name
     video = videos[0]
     destination_video = movie_dir / video.name
-    result = MovieOrganizeResult(files_placed=[], extras=[], errors=[])
+    result = MovieOrganizeResult(files_placed=[], extras=[], errors=[], movie_root=movie_dir)
     if destination_video.exists() and not video.samefile(destination_video):
         result.errors.append(f"Destination conflict: {destination_video}")
         return result

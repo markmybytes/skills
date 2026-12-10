@@ -3,7 +3,6 @@
 import argparse
 import json
 import os
-import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -27,8 +26,6 @@ from media_curator.verification import verify_mapped_library
 
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
-
-STAGE_RANKS = {"download": 0, "stage": 1, "organize": 2, "verify": 3, "done": 4}
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -78,97 +75,102 @@ def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_stage_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--source", type=Path, required=True)
-    parser.add_argument("--staging", type=Path, required=True)
-    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--source-path", type=Path, required=True)
+    parser.add_argument("--staging-root", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
 
 
 def _add_bind_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--notion-page", required=True)
     parser.add_argument("--qbit-hash", required=True)
-    parser.add_argument("--media-root", type=Path, required=True)
+    parser.add_argument("--campaign-root", type=Path, required=True)
     parser.add_argument("--staging-root", type=Path, required=True)
     parser.add_argument("--library-root", type=Path, required=True)
     parser.add_argument("--qbit-name")
     parser.add_argument("--qbit-content-path")
+    parser.add_argument("--agent-content-path")
     parser.add_argument("--tmdb-id", type=int)
     parser.add_argument("--campaign", type=Path)
     parser.add_argument("--dry-run", action="store_true")
 
 
 def _add_subtitles_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging", type=Path)
-    parser.add_argument("candidate", type=Path)
+    parser.add_argument("staging_root", type=Path)
+    parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
 
 
 def _add_organize_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("source", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("staging_root", type=Path)
+    parser.add_argument("organize_root", type=Path)
     parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force-nfo", action="store_true")
     parser.add_argument("--no-nfo", action="store_true", help="Skip NFO generation")
     parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
-    parser.add_argument("--campaign", type=Path)
     parser.add_argument(
         "--transfer",
-        choices=("move", "hardlink", "copy"),
+        choices=("move", "copy"),
         default="move",
     )
 
 
 def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("source", type=Path)
-    parser.add_argument("library", type=Path)
+    parser.add_argument("staging_root", type=Path)
+    parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--folder-name", required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
-    parser.add_argument("--campaign", type=Path)
 
 
 def _add_subtitles_movie_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging", type=Path)
-    parser.add_argument("library", type=Path)
+    parser.add_argument("staging_root", type=Path)
+    parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--folder-name", required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
 
 
 def _add_nfo_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("root", type=Path)
+    parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--mapping", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force", action="store_true")
 
 
 def _add_verify_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("library", type=Path)
+    parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--mapping", type=Path, required=True)
-    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--campaign", type=Path, required=True)
 
 
 def _add_verify_movie_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("library", type=Path)
+    parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--folder-name", required=True)
-    parser.add_argument("--campaign", type=Path)
+    parser.add_argument("--campaign", type=Path, required=True)
 
 
 def _add_promote_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--candidate", type=Path, required=True)
-    parser.add_argument("--destination", type=Path, required=True)
+    parser.add_argument("--candidate-root", type=Path, required=True)
+    parser.add_argument("--destination-root", type=Path, required=True)
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--campaign", type=Path)
 
 
 def _add_replace_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--candidate", type=Path, required=True)
-    parser.add_argument("--target", type=Path, required=True)
+    parser.add_argument("--candidate-root", type=Path, required=True)
+    parser.add_argument("--target-root", type=Path, required=True)
     parser.add_argument("--scope", choices=("series", "season"), required=True)
     parser.add_argument("--season", type=int)
+    parser.add_argument("--allow-partial-replacement", action="store_true")
+    parser.add_argument("--campaign", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--campaign", type=Path)
 
 
 def _leaf(
@@ -178,7 +180,9 @@ def _leaf(
     add_arguments: Callable[[argparse.ArgumentParser], None],
     handler: Handler,
 ) -> argparse.ArgumentParser:
-    parser: argparse.ArgumentParser = subparsers.add_parser(name, help=help_text)
+    parser: argparse.ArgumentParser = subparsers.add_parser(
+        name, help=help_text, allow_abbrev=False
+    )
     add_arguments(parser)
     parser.set_defaults(handler=handler)
     return parser
@@ -189,6 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="media-curator",
         description="Deterministic media organization worker",
+        allow_abbrev=False,
     )
     parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command")
@@ -202,16 +207,18 @@ def build_parser() -> argparse.ArgumentParser:
         _run_inventory,
     )
 
-    qbittorrent = subparsers.add_parser("qbittorrent", help="qBittorrent source commands")
+    qbittorrent = subparsers.add_parser(
+        "qbittorrent", help="qBittorrent source commands", allow_abbrev=False
+    )
     qbit_sub = qbittorrent.add_subparsers(dest="action", required=True)
     _leaf(qbit_sub, "list", "List torrents as JSON", _add_qbit_list_args, _run_qbit_list)
     _leaf(qbit_sub, "export", "Export a .torrent file", _add_qbit_export_args, _run_qbit_export)
 
-    notion = subparsers.add_parser("notion", help="Notion source commands")
+    notion = subparsers.add_parser("notion", help="Notion source commands", allow_abbrev=False)
     notion_sub = notion.add_subparsers(dest="action", required=True)
     _leaf(notion_sub, "list", "List Notion rows as JSON", _add_notion_list_args, _run_notion_list)
 
-    task = subparsers.add_parser("task", help="Curation task steps")
+    task = subparsers.add_parser("task", help="Curation task steps", allow_abbrev=False)
     task_sub = task.add_subparsers(dest="action", required=True)
     _leaf(
         task_sub, "sync", "Sync Notion status from campaigns", _add_task_sync_args, _run_task_sync
@@ -220,7 +227,9 @@ def build_parser() -> argparse.ArgumentParser:
     _leaf(task_sub, "bind", "Bind a campaign to its sources and roots", _add_bind_args, _run_bind)
     _leaf(task_sub, "nfo", "Generate NFO files from an episode map", _add_nfo_args, _run_nfo)
 
-    organize = task_sub.add_parser("organize", help="Place a release into a library")
+    organize = task_sub.add_parser(
+        "organize", help="Place a release into a library", allow_abbrev=False
+    )
     organize_sub = organize.add_subparsers(dest="kind", required=True)
     _leaf(organize_sub, "series", "Place mapped episodes", _add_organize_args, _run_organize)
     _leaf(
@@ -231,7 +240,9 @@ def build_parser() -> argparse.ArgumentParser:
         _run_organize_movie,
     )
 
-    subtitles = task_sub.add_parser("subtitles", help="Place staged subtitle sidecars")
+    subtitles = task_sub.add_parser(
+        "subtitles", help="Place staged subtitle sidecars", allow_abbrev=False
+    )
     subtitles_sub = subtitles.add_subparsers(dest="kind", required=True)
     _leaf(
         subtitles_sub,
@@ -248,7 +259,7 @@ def build_parser() -> argparse.ArgumentParser:
         _run_subtitles_movie,
     )
 
-    verify = task_sub.add_parser("verify", help="Verify library contents")
+    verify = task_sub.add_parser("verify", help="Verify library contents", allow_abbrev=False)
     verify_sub = verify.add_subparsers(dest="kind", required=True)
     _leaf(
         verify_sub, "series", "Verify mapped paths and NFO contents", _add_verify_args, _run_verify
@@ -257,7 +268,7 @@ def build_parser() -> argparse.ArgumentParser:
         verify_sub, "movie", "Verify one organized movie", _add_verify_movie_args, _run_verify_movie
     )
 
-    deploy = task_sub.add_parser("deploy", help="Publish a candidate")
+    deploy = task_sub.add_parser("deploy", help="Publish a candidate", allow_abbrev=False)
     deploy_sub = deploy.add_subparsers(dest="kind", required=True)
     _leaf(deploy_sub, "new", "Move a new candidate into a library", _add_promote_args, _run_promote)
     _leaf(
@@ -422,26 +433,21 @@ def _campaign_root(args: argparse.Namespace) -> Path | None:
     return Path(env_root)
 
 
-def _stage_rank(stage: object) -> int:
-    """Rank a campaign stage, rejecting names outside the known ladder."""
-    if not isinstance(stage, str) or stage not in STAGE_RANKS:
-        raise ValueError(f"Unknown campaign stage: {stage!r}")
-    return STAGE_RANKS[stage]
+def _require_campaign(path: Path) -> dict[str, Any]:
+    """Load and validate a required campaign before the operation runs."""
+    return campaign.load(path)
 
 
-def _require_campaign(path: Path | None) -> Path | None:
-    """Validate an optional campaign before the operation runs."""
-    if path is not None:
-        _stage_rank(campaign.load(path).get("stage"))
-    return path
+def _stage_at_least(current: str, target: str) -> str:
+    """Return the later of two stages, so a campaign update never regresses."""
+    return target if campaign.STAGE_RANKS[target] > campaign.STAGE_RANKS[current] else current
 
 
-def _advance_campaign(path: Path | None, stage: str) -> None:
-    """Record a strictly later stage on the campaign, if one was supplied."""
-    if path is None:
-        return
-    if _stage_rank(stage) > _stage_rank(campaign.load(path).get("stage")):
-        campaign.update(path, stage=stage)
+def _require_verified(state: dict[str, Any]) -> None:
+    """Refuse deployment until verification passed."""
+    if state.get("verify_status") != "passed":
+        found = state.get("verify_status")
+        raise ValueError(f"Campaign verify_status must be 'passed' before deploy, found {found!r}")
 
 
 def _emit_campaign(payload: dict[str, Any], campaign_path: Path | None) -> None:
@@ -535,77 +541,93 @@ def _run_task_sync(args: argparse.Namespace) -> int:
 
 
 def _run_subtitles(args: argparse.Namespace) -> int:
+    campaign_path: Path = args.campaign
+    _require_campaign(campaign_path)
     episode_map = load(args.mapping)
     result = place_staged_subtitles(
-        args.staging,
-        args.candidate,
+        args.staging_root,
+        args.candidate_root,
         episode_map,
         dry_run=args.dry_run,
     )
-    _emit(
-        {
-            "placed": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.placed
-            ],
-            "skipped": _path_list(result.skipped),
-            "unpaired": _path_list(result.unpaired),
-            "errors": result.errors,
-        }
-    )
-    return 1 if result.errors or result.unpaired else 0
+    payload: dict[str, Any] = {
+        "placed": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.placed
+        ],
+        "skipped": _path_list(result.skipped),
+        "unpaired": _path_list(result.unpaired),
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
+    if result.errors or result.unpaired:
+        return 1
+    if not args.dry_run:
+        campaign.update(
+            campaign_path,
+            subtitle_status="complete",
+            episode_map_path=str(args.mapping.resolve()),
+        )
+    return 0
 
 
 def _run_subtitles_movie(args: argparse.Namespace) -> int:
+    campaign_path: Path = args.campaign
+    _require_campaign(campaign_path)
     result = place_movie_subtitles(
-        args.staging,
-        args.library,
+        args.staging_root,
+        args.candidate_root,
         args.folder_name,
         dry_run=args.dry_run,
     )
-    _emit(
-        {
-            "placed": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.placed
-            ],
-            "skipped": _path_list(result.skipped),
-            "unpaired": _path_list(result.unpaired),
-            "errors": result.errors,
-        }
-    )
-    return 1 if result.errors or result.unpaired else 0
+    payload: dict[str, Any] = {
+        "placed": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.placed
+        ],
+        "skipped": _path_list(result.skipped),
+        "unpaired": _path_list(result.unpaired),
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
+    if result.errors or result.unpaired:
+        return 1
+    if not args.dry_run:
+        campaign.update(campaign_path, subtitle_status="complete")
+    return 0
 
 
 def _run_stage(args: argparse.Namespace) -> int:
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
+    campaign.ensure_root(state, "staging_root", args.staging_root)
     result = stage_copy(
-        args.source,
-        args.staging,
+        args.source_path,
+        args.staging_root,
         dry_run=args.dry_run,
-        campaign_path=args.campaign,
+        campaign_path=campaign_path,
     )
-    _emit(
-        {
-            "placed": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.placed
-            ],
-            "skipped": [
-                {"source": str(source), "destination": str(destination)}
-                for source, destination in result.skipped
-            ],
-            "errors": result.errors,
-        }
-    )
+    payload: dict[str, Any] = {
+        "placed": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.placed
+        ],
+        "skipped": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.skipped
+        ],
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
     return 1 if result.errors else 0
 
 
 def _run_bind(args: argparse.Namespace) -> int:
-    campaign_id = str(uuid.uuid4())
+    campaign_id = campaign.deterministic_id(args.qbit_hash)
     campaign_path: Path | None = args.campaign
     if campaign_path is None:
         campaign_path = (
-            Path(args.media_root).expanduser().resolve()
+            Path(args.campaign_root).expanduser().resolve()
             / ".media-curator"
             / "campaigns"
             / campaign_id
@@ -614,11 +636,12 @@ def _run_bind(args: argparse.Namespace) -> int:
     fields: dict[str, Any] = {
         "notion_page_id": args.notion_page,
         "qbit_hash": args.qbit_hash,
-        "media_root": args.media_root,
+        "campaign_root": args.campaign_root,
         "staging_root": args.staging_root,
         "library_root": args.library_root,
         "qbit_name": args.qbit_name,
         "qbit_content_path": args.qbit_content_path,
+        "agent_content_path": args.agent_content_path,
         "tmdb_id": args.tmdb_id,
         "campaign_id": campaign_id,
     }
@@ -631,8 +654,10 @@ def _run_bind(args: argparse.Namespace) -> int:
 
 
 def _run_promote(args: argparse.Namespace) -> int:
-    campaign_path = _require_campaign(args.campaign)
-    result = promote_candidate(args.candidate, args.destination, dry_run=args.dry_run)
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
+    _require_verified(state)
+    result = promote_candidate(args.candidate_root, args.destination_root, dry_run=args.dry_run)
     payload: dict[str, Any] = {
         "destination": str(result.destination),
         "errors": result.errors,
@@ -641,18 +666,25 @@ def _run_promote(args: argparse.Namespace) -> int:
     if result.errors:
         return 1
     if not args.dry_run:
-        _advance_campaign(campaign_path, "done")
+        campaign.update(
+            campaign_path,
+            destination_root=str(result.destination),
+            stage=_stage_at_least(state["stage"], "done"),
+        )
     return 0
 
 
 def _run_replace(args: argparse.Namespace) -> int:
-    campaign_path = _require_campaign(args.campaign)
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
+    _require_verified(state)
     result = replace_candidate(
-        args.candidate,
-        args.target,
+        args.candidate_root,
+        args.target_root,
         scope=args.scope,
         season=args.season,
         dry_run=args.dry_run,
+        allow_partial_replacement=args.allow_partial_replacement,
     )
     payload: dict[str, Any] = {
         "inherited": [
@@ -661,13 +693,18 @@ def _run_replace(args: argparse.Namespace) -> int:
         ],
         "backup": str(result.backup) if result.backup is not None else None,
         "destination": str(result.destination),
+        "missing_files": _path_list(result.missing_files),
         "errors": result.errors,
     }
     _emit_campaign(payload, campaign_path)
     if result.errors:
         return 1
     if not args.dry_run:
-        _advance_campaign(campaign_path, "done")
+        campaign.update(
+            campaign_path,
+            target_root=str(result.destination),
+            stage=_stage_at_least(state["stage"], "done"),
+        )
     return 0
 
 
@@ -695,30 +732,40 @@ def _run_inventory(args: argparse.Namespace) -> int:
 
 
 def _run_nfo(args: argparse.Namespace) -> int:
+    campaign_path: Path = args.campaign
+    _require_campaign(campaign_path)
     episode_map = load(args.mapping)
     result = generate_mapped_episode_nfos(
-        args.root,
+        args.candidate_root,
         episode_map,
         dry_run=args.dry_run,
         force=args.force,
     )
-    _emit(
-        {
-            "created": _path_list(result.created),
-            "updated": _path_list(result.updated),
-            "skipped": _path_list(result.skipped),
-            "errors": result.errors,
-        }
-    )
-    return 1 if result.errors else 0
+    payload: dict[str, Any] = {
+        "created": _path_list(result.created),
+        "updated": _path_list(result.updated),
+        "skipped": _path_list(result.skipped),
+        "errors": result.errors,
+    }
+    _emit_campaign(payload, campaign_path)
+    if result.errors:
+        return 1
+    if not args.dry_run:
+        campaign.update(
+            campaign_path,
+            nfo_status="complete",
+            episode_map_path=str(args.mapping.resolve()),
+        )
+    return 0
 
 
 def _run_organize(args: argparse.Namespace) -> int:
-    campaign_path = _require_campaign(args.campaign)
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
     episode_map = load(args.mapping)
     result = organize_mapped_series(
-        args.source,
-        args.output,
+        args.staging_root,
+        args.organize_root,
         episode_map,
         dry_run=args.dry_run,
         transfer_mode=args.transfer,
@@ -754,15 +801,25 @@ def _run_organize(args: argparse.Namespace) -> int:
     if result.errors or result.nfos.errors:
         return 1
     if not args.dry_run:
-        _advance_campaign(campaign_path, "organize")
+        fields: dict[str, Any] = {
+            "media_type": "劇集",
+            "episode_map_path": str(args.mapping.resolve()),
+            "organize_output_root": str(args.organize_root.resolve()),
+            "verify_status": None,
+            "stage": _stage_at_least(state["stage"], "organize"),
+        }
+        if result.series_root is not None:
+            fields["candidate_root"] = str(result.series_root)
+        campaign.update(campaign_path, **fields)
     return 0
 
 
 def _run_organize_movie(args: argparse.Namespace) -> int:
-    campaign_path = _require_campaign(args.campaign)
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
     result = organize_movie(
-        args.source,
-        args.library,
+        args.staging_root,
+        args.candidate_root,
         args.folder_name,
         dry_run=args.dry_run,
         place_subtitles=not args.no_subs,
@@ -792,29 +849,43 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
     if result.errors or subtitle_failure:
         return 1
     if not args.dry_run:
-        _advance_campaign(campaign_path, "organize")
+        fields: dict[str, Any] = {
+            "media_type": "電影",
+            "folder_name": args.folder_name,
+            "verify_status": None,
+            "stage": _stage_at_least(state["stage"], "organize"),
+        }
+        if result.movie_root is not None:
+            fields["candidate_root"] = str(result.movie_root)
+        campaign.update(campaign_path, **fields)
     return 0
 
 
 def _run_verify(args: argparse.Namespace) -> int:
-    campaign_path = _require_campaign(args.campaign)
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
     episode_map = load(args.mapping)
-    result = verify_mapped_library(args.library, episode_map)
+    result = verify_mapped_library(args.candidate_root, episode_map)
     payload: dict[str, Any] = {"checked": result.checked, "errors": result.errors}
     _emit_campaign(payload, campaign_path)
     if result.errors:
         return 1
-    _advance_campaign(campaign_path, "verify")
+    campaign.update(
+        campaign_path,
+        verify_status="passed",
+        stage=_stage_at_least(state["stage"], "verify"),
+    )
     return 0
 
 
 def _run_verify_movie(args: argparse.Namespace) -> int:
-    campaign_path = _require_campaign(args.campaign)
+    campaign_path: Path = args.campaign
+    state = _require_campaign(campaign_path)
     error = folder_name_error(args.folder_name)
     if error is not None:
         _emit_campaign({"checked": [], "errors": [error]}, campaign_path)
         return 1
-    movie_dir = args.library.resolve() / args.folder_name
+    movie_dir = args.candidate_root.resolve() / args.folder_name
     errors: list[str] = []
     checked: list[str] = []
     if not movie_dir.is_dir():
@@ -827,7 +898,11 @@ def _run_verify_movie(args: argparse.Namespace) -> int:
     _emit_campaign({"checked": checked, "errors": errors}, campaign_path)
     if errors:
         return 1
-    _advance_campaign(campaign_path, "verify")
+    campaign.update(
+        campaign_path,
+        verify_status="passed",
+        stage=_stage_at_least(state["stage"], "verify"),
+    )
     return 0
 
 
