@@ -85,19 +85,20 @@ def organize_movie(
     folder_name: str,
     *,
     dry_run: bool = False,
-    place_subtitles: bool = True,
+    place_subtitles: bool = False,
 ) -> MovieOrganizeResult:
     """Place one movie video into ``library_root/folder_name``.
 
     Exactly one video may exist in the source tree; its filename is preserved.
-    Subtitles provided in ``subs`` or beside the video are paired by filename
-    stem, then moved into the movie folder under ``<video stem>.<tokens>.<ext>``
-    with locale aliases applied and a lowercased extension. Artwork moves to
-    the movie root, other sidecar files move under ``EXTRA``.
+    Artwork moves to the movie root, other sidecar files move under ``EXTRA``.
 
-    With ``place_subtitles=False`` no subtitle is touched or reported, and every
-    subtitle under the source tree is left out of the extras sweep so the
-    standalone subtitle task still finds it.
+    ``place_subtitles`` defaults to off: subtitles belong to the standalone
+    ``task subtitles movie`` step. With it off no subtitle is touched or
+    reported, and every subtitle under the source tree is left out of the
+    extras sweep so that step still finds it. With ``True``, subtitles in
+    ``subs`` or beside the video are paired by filename stem, then moved into
+    the movie folder under ``<video stem>.<tokens>.<ext>`` with locale aliases
+    applied and a lowercased extension.
     """
     error = folder_name_error(folder_name)
     if error is not None:

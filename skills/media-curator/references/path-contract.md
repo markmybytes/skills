@@ -32,10 +32,9 @@ deploy replace     candidate_root -> target_root
 A wrong `job_root` is an error, not an empty success: the job must resolve at
 `<job_root>/.media-curator/jobs/<job_id>/job.json`.
 
-For movies, `task organize movie`, `task subtitles movie`, and
-`task verify movie` take the movie library parent as their positional path and
-build the item path with `--folder-name`. The resulting `candidate_root` is
-`<parent>/<movie folder>`.
+For movies, `task organize movie` and `task verify movie` take the movie library
+parent as their positional path and build the item path with `--folder-name`. The
+resulting `candidate_root` is `<parent>/<movie folder>`.
 
 ## Not filesystem paths
 

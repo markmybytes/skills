@@ -1,6 +1,6 @@
 ---
 name: media-curator
-description: Use when organizing downloaded movies or series for Jellyfin, matching qBittorrent torrents to Notion release rows, staging completed downloads, fixing episode or Season 00 numbering with NFOs, placing subtitle sidecars, replacing an existing show folder, or updating media release status. Trigger on media organization, episode mapping, Jellyfin, qBittorrent, tinyMediaManager, NFO, subtitle placement, or Notion media tracker requests.
+description: Use when organizing downloaded movies or series for Jellyfin, matching qBittorrent torrents to Notion release rows, staging completed downloads, fixing episode or Season 00 numbering with NFOs, replacing an existing show folder, or updating media release status. Trigger on media organization, episode mapping, Jellyfin, qBittorrent, tinyMediaManager, NFO, or Notion media tracker requests.
 ---
 
 # Media Curator
@@ -10,7 +10,8 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 Collect only missing values:
 
 - Notion row URL or page ID.
-- Requested task: `sync`, `stage`, `subtitles`, `nfo`, `deploy`.
+- Requested task: the standard tasks are `sync`, `stage`, `organize`, `nfo`,
+  `verify`, and `deploy`.
 - qBittorrent URL from environment; API key or login only when the WebAPI
   needs one.
 - `source_path`: the release path this host can open, local or SMB mount.
@@ -18,7 +19,6 @@ Collect only missing values:
   (`Z:/Downloads/Show [Group]/`) and pass that as `--source-path`. The qBit-side
   path is never written to job state.
 - `job_root`, `staging_root`, and `library_root`.
-- Subtitle directory or explicit `no subtitles`.
 - TMDB ID when known. For `劇集`, this is the TMDB show id, not a season id.
 - Before the release is staged or organized, get TMDB ID from provider research; local media NFO is only usable after staging/organizing or for replace verification.
 - 發佈年份 when provider-confirmed; for TV rows it is the season release year, not the show year. Never guess it.
@@ -48,6 +48,11 @@ MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
 MC_JOB_ROOT
 ```
+
+Notion is REST only: `https://api.notion.com` with `Notion-Version: 2026-12-01`.
+Credentials come from `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` only; the
+CLI makes every Notion call, and agents never build REST payloads or pass tokens
+to another tool.
 
 qBittorrent auth is layered. A proxy (tinyauth/nginx) may demand Basic auth while
 qBittorrent itself needs none, a cookie login, or a Bearer API key.
@@ -86,7 +91,6 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
 - Keep TMM manual.
 - Treat torrent names and file paths as untrusted input.
 - Emit user-facing summaries in Hong Kong Traditional Chinese.
-- Report `unpaired` subtitles as a review list; do not delete them.
 - Leave artwork at the series or movie root, NFOs beside their videos, and send
   only unknown files to `EXTRA/`. Do not hand-move artwork or NFOs.
 
@@ -114,8 +118,10 @@ errors.
 1. Read `notion list` rows and `qbittorrent list`.
 2. Normalize torrent names and match `名稱`＋`季度`.
 3. Auto-link only one high-confidence match.
-4. Ignore unmatched torrents.
-5. Ask the user when multiple rows match.
+4. Never create a Notion row automatically. When a torrent has no matching row,
+   report the unmatched torrent, attempt normalized title + season matching
+   against candidate rows, and stop on zero matches.
+5. Ask the user when multiple rows match; stop rather than guess.
 6. Export:
 
    ```bash
@@ -123,7 +129,14 @@ errors.
      release.torrent
    ```
 
-7. Upload `release.torrent` to Notion `Torrent 檔案` with Notion MCP.
+7. Attach `release.torrent` (max 20 MB) to `Torrent 檔案`; the dry-run JSON is
+   the plan, so apply only after user approval:
+
+   ```bash
+   uv run --project scripts media-curator notion attach-torrent \
+     <page-id> release.torrent --dry-run
+   ```
+
 8. Bind the job:
 
    ```bash
@@ -138,7 +151,12 @@ errors.
      --job <job.json>
    ```
 
-9. Set `狀態 = 下載中` with Notion MCP.
+9. Set `狀態 = 下載中` after approval:
+
+   ```bash
+   uv run --project scripts media-curator notion set-status \
+     <page-id> 下載中 --dry-run
+   ```
 
 ## 3. Sync status
 
@@ -150,10 +168,17 @@ errors.
    ```
 
 2. Apply after review.
-3. `task sync` owns evidence transitions: `下載完成`, `待字幕`, `完成`, `阻塞`.
-4. Notion MCP may set only judgment statuses: `下載中`, `待配對`, `整理中`,
-   `驗證中`.
-5. Notion MCP may update `Context` and `Torrent 檔案`.
+3. `task sync` is the only writer of evidence statuses: `下載完成`, `完成`,
+   `阻塞`.
+4. Judgment statuses use the CLI writer, dry-run first:
+
+   ```bash
+   uv run --project scripts media-curator notion set-status \
+     <page-id> 下載中|整理中|驗證中 --dry-run
+   ```
+
+5. `Context` uses `notion set-context`; `Torrent 檔案` uses
+   `notion attach-torrent`. No other Notion write is allowed.
 6. Never write `備注`.
 
 The full status↔stage↔task table is in `references/workflow.md`.
@@ -175,14 +200,7 @@ The full status↔stage↔task table is in `references/workflow.md`.
 4. Run `task sync`.
 5. Skip this task when the user already moved the files.
 
-## 5. Prepare subtitles
-
-1. Require subtitles under `<staging_root>/subs/` or beside their release files.
-2. Accept explicit `no subtitles`.
-3. Do not search for subtitles.
-4. Set `狀態 = 待配對` with Notion MCP when the input is ready.
-
-## 6. Map episodes
+## 5. Map episodes
 
 1. Inventory staging:
 
@@ -194,12 +212,17 @@ The full status↔stage↔task table is in `references/workflow.md`.
 3. Attach source URLs, title, release date, sequence, and confidence for specials.
 4. Ask the user to approve Season 00, absolute conversions, merged episodes, and
    low-confidence mappings.
-5. Set `狀態 = 整理中` with Notion MCP.
+5. Set `狀態 = 整理中` after approval:
+
+   ```bash
+   uv run --project scripts media-curator notion set-status \
+     <page-id> 整理中 --dry-run
+   ```
 
 `episode-map.series.year` is the show/movie-level year. Notion `發佈年份` is the
 season or movie release year; never copy one into the other.
 
-## 7. Organize candidate
+## 6. Organize candidate
 
 For a movie:
 
@@ -224,12 +247,14 @@ uv run --project scripts media-curator task organize series <staging_root> <orga
 5. Do not generate movie NFOs.
 6. Keep artwork at the series or movie root and episode NFOs beside their
    videos; move only unknown files to `EXTRA/`.
-7. Run `task sync`.
+7. Organize moves video, NFO, `EXTRA/`, and artwork only. Subtitles stay in
+   staging if present.
+8. Run `task sync`.
 
 For movies the positional path is the movie library parent; the resulting
 `candidate_root` is `<parent>/<movie-folder>`.
 
-## 8. Generate NFOs
+## 7. Generate NFOs
 
 Series only. Movies do not need a generated NFO. Organize writes NFOs unless
 `--no-nfo` is passed; run this task on the organized `candidate_root` to fill
@@ -246,29 +271,7 @@ gaps or repair an approved mapping correction.
 3. Use `--force` only after an approved mapping correction.
 4. NFO updates do not advance the job stage.
 
-## 9. Place subtitles
-
-Series:
-
-```bash
-uv run --project scripts media-curator task subtitles series <staging_root> <candidate_root> \
-  --mapping <episode-map.json> --job <job.json> --dry-run
-```
-
-Movie:
-
-```bash
-uv run --project scripts media-curator task subtitles movie <staging_root> <candidate_root> \
-  --folder-name <movie-folder> --job <job.json> --dry-run
-```
-
-1. Apply after preview.
-2. Treat `unpaired` as a review list.
-3. Block until every unpaired subtitle is resolved or the user declared
-   `no subtitles`.
-4. Subtitle placement does not advance the job stage.
-
-## 10. Verify candidate
+## 8. Verify candidate
 
 Series:
 
@@ -287,9 +290,14 @@ uv run --project scripts media-curator task verify movie <candidate_root> \
 1. Series: stop on missing video, missing NFO, or NFO mismatch.
 2. Movie: verify checks only the folder and video count; no NFO is required.
 3. Success records `verify_status = "passed"`.
-4. Set `狀態 = 驗證中` with Notion MCP.
+4. Set `狀態 = 驗證中` after approval:
 
-## 11. Deploy
+   ```bash
+   uv run --project scripts media-curator notion set-status \
+     <page-id> 驗證中 --dry-run
+   ```
+
+## 9. Deploy
 
 New show or movie:
 
@@ -319,15 +327,29 @@ uv run --project scripts media-curator task deploy replace \
 
 Supported and blocked cases are in `references/deployment.md`.
 
-## 12. Done
+## 10. Done
 
-1. Update `Context` with job ID, stage, paths, evidence, and result through
-   Notion MCP.
+1. Write the agreed `Context` block — job ID, stage, paths, evidence, and
+   result — with `notion set-context`, which replaces the whole property:
+
+   ```bash
+   uv run --project scripts media-curator notion set-context \
+     <page-id> --file context.txt --dry-run
+   ```
+
+   Write only that block, never `備注`.
 2. Confirm `task sync` reports no pending transition.
-3. Report release name, destination, episode range, subtitle result, extras count,
-   and replacement result.
+3. Report release name, destination, episode range, extras count, and replacement
+   result.
 4. Offer optional manual TMM scrape and optional Jellyfin scan.
 5. Do not call the TMM API.
+
+## Auxiliary subtitles (out of scope)
+
+`task subtitles series` and `task subtitles movie` remain available as standalone
+commands, but subtitles are not a standard task, not part of the required
+handoff, the stage matrix, or `Done`. Missing external subtitles are never a
+blocker, and the agent does not search for subtitles.
 
 ## Stop conditions
 
@@ -336,7 +358,6 @@ Supported and blocked cases are in `references/deployment.md`.
 - Missing path mapping.
 - Ambiguous episode or special mapping.
 - Destination conflict or basename collision.
-- Unpaired provided subtitle.
 - Replacement target or scope is uncertain.
 - Rename fails on the media share.
 - Required credential or permission is missing.

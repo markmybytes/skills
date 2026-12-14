@@ -20,7 +20,10 @@ Series folder/
 - Preserve the movie filename.
 - Do not generate `movie.nfo`.
 
-## Subtitles
+## Subtitles (auxiliary)
+
+Only produced by the standalone `task subtitles` commands; not part of the
+standard pipeline.
 
 - Input: `<staging>/subs/`.
 - Output: beside the matched video.

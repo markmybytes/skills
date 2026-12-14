@@ -28,7 +28,7 @@ _PROPERTY_MAP = {
 }
 
 _DOWNLOADING = "下載中"
-_NOTION_COMPLETE_STATES = frozenset({"下載完成", "待字幕"})
+_NOTION_COMPLETE_STATES = frozenset({"下載完成"})
 
 
 @dataclass

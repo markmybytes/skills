@@ -4,9 +4,9 @@
 
 | 參與者 | 責任 |
 |---|---|
-| 用戶 | 建立 todo row、揀 torrent、啟動 qBit、準備字幕、批准模糊 mapping 同替換、執行 TMM |
-| Agent | 匹配 torrent 同 row、研究集數身份、要求批准、`Context` 更新、可選觸發 Jellyfin scan |
-| `media-curator` CLI | 確定性 qBit export、staging、task sync 狀態、檔案放置、NFO、字幕、驗證、deploy new／replace |
+| 用戶 | 建立 todo row、揀 torrent、啟動 qBit、批准模糊 mapping 同替換、執行 TMM |
+| Agent | 匹配 torrent 同 row、研究集數身份、要求批准、用 `notion set-context` 寫 `Context`、可選觸發 Jellyfin scan |
+| `media-curator` CLI | 確定性 qBit export、staging、`task sync` 狀態、`notion list`／`notion set-status`／`notion set-context`／`notion attach-torrent`、檔案放置、NFO、驗證、deploy new／replace |
 | qBittorrent | 下載同做種狀態 |
 | Notion | 意圖、狀態、Context、`.torrent` 附件 |
 | tinyMediaManager | 可選手動 metadata／artwork enrichment |
@@ -21,14 +21,14 @@ flowchart TD
 
     E1[入口：qbittorrent list 或 process completed torrents] --> M
     M --> MC{只有一個高信心匹配？}
-    MC -->|沒有匹配| IG[忽略無關 torrent]
+    MC -->|沒有匹配| IG[報告無匹配 torrent；不建立 row]
     MC -->|多個匹配| AM[要求用戶選擇 row]
     AM --> M
     MC -->|一個匹配| EX[從 qBit export .torrent]
 
-    EX --> AT[將 .torrent attach 到 Notion]
+    EX --> AT[CLI notion attach-torrent（dry-run 後批准）]
     AT --> CP[CLI task bind 建立 job.json]
-    CP --> DL[Notion：下載中]
+    CP --> DL[CLI notion set-status：下載中]
     DL --> QC{qBit 已完成？}
 
     QC -->|未完成| WD[等待；保持 下載中]
@@ -38,9 +38,7 @@ flowchart TD
     DC --> ST[Stage：copy qBit content 去 media staging]
     E2[入口：檔案已 staging] --> ST
     ST -->|Copy 失敗| BS[Notion：阻塞]
-    ST -->|成功| SS[Notion：待字幕]
-
-    SS -->|字幕已準備或不需要字幕| INV[Inventory staging]
+    ST -->|成功| INV[Inventory staging]
     E3[入口：organize request] --> INV
     INV --> MAP[Agent 建立 episode-map.json 或電影計劃]
     MAP --> MA{需要批准？}
@@ -52,13 +50,10 @@ flowchart TD
     TY -->|劇集| NFO[生成 episode NFO]
     NFO --> ORG[整理劇集 candidate]
     ORG -->|衝突| BC[Notion：阻塞]
-    ORG --> SUB[放置 staging 字幕]
-    SUB -->|有未配對字幕| BSUB[Notion：阻塞]
-    SUB -->|成功| VER[驗證劇集 candidate]
+    ORG -->|成功| VER[驗證劇集 candidate]
 
     TY -->|電影| MOV[整理電影 candidate]
     MOV -->|衝突| BC
-    MOV -->|有未配對字幕| BSUB
     MOV -->|成功| VMOV[驗證電影 candidate]
 
     E4[入口：verify request] --> VER
@@ -97,7 +92,7 @@ flowchart TD
 | `download` | 用戶已加 qBit torrent 或要求同步 | qBit URL／auth config；Notion row candidates | 匹配 torrent 同單一 row；`task bind` |
 | `process-completed` | 用戶要求處理所有已完成 torrent | qBit list；Notion rows | 一次處理一支已完成 torrent |
 | `stage` | qBit torrent 已完成 | 完整 qBit state；qBit→本機 path mapping | Copy 去 media staging |
-| `organize` | 檔案已搬到 media staging | Staging root；字幕或 `no subtitles`；mapping | Inventory 後整理 |
+| `organize` | 檔案已搬到 media staging | Staging root；mapping | Inventory 後整理 |
 | `verify` | Candidate 已存在 | Candidate root；mapping 或電影 folder name | 執行本地驗證 |
 | `deploy new` | 新劇集／電影 candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
 | `deploy replace` | 已有劇集 candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap |
@@ -113,10 +108,8 @@ flowchart TD
 | `WAIT_MATCH` | 多個 Notion rows 匹配 | 不變 | 用戶選擇 row |
 | `WAIT_DOWNLOAD` | qBit torrent 未完成 | `下載中` | 完成後重跑 `stage` |
 | `BLOCK_DOWNLOAD` | qBit error、missing files 或未知狀態 | `阻塞` | 用戶修復 qBit |
-| `WAIT_SUBTITLES` | Staging 完成；字幕未準備 | `待字幕` | 用戶加字幕或宣告不需要 |
-| `WAIT_MAPPING` | 集數身份需要批准 | `待配對` | 用戶批准 mapping |
+| `WAIT_MAPPING` | 集數身份需要批准 | `整理中` | 用戶批准 mapping |
 | `BLOCK_CONFLICT` | Destination 或 basename 衝突 | `阻塞` | 用戶解決衝突 |
-| `BLOCK_SUBTITLE` | 已提供字幕無法配對 | `阻塞` | 用戶修正字幕輸入 |
 | `BLOCK_VERIFY` | Candidate video／NFO 驗證失敗 | `阻塞` | 重跑 organize 或修正 mapping |
 | `WAIT_REPLACE` | Replacement scope／target 未批准 | `驗證中` | 用戶批准 replacement |
 | `BLOCK_RENAME` | Promote／replace rename 失敗 | `阻塞` | 需要時 restore backup；重試 |
@@ -148,17 +141,15 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 - 正規化 torrent title 同 season。
 - 對照 Notion `名稱` 同 `季度`。
 - 只有一個高信心匹配先自動關聯。
-- 零匹配時忽略；除非用戶明確指定某個 row。
-- 多個 row 匹配時問用戶。
+- 零匹配時報告該 torrent，用 normalized title + season 對比 candidate rows，然後停；永不自動建立 row。
+- 多個 row 匹配時問用戶，然後停。
 
-### 字幕政策
+### 字幕（輔助，唔屬標準流程）
 
-- Staging 內字幕檔；`<staging>/subs/` 優先。
-- 不自動搜字幕。
-- `no subtitles` 是有效明確輸入。
-- 任何已提供但未配對字幕都會阻塞完成。
-- 已知語言碼正規化為 `zh-CN`、`zh-Hant`、`en` 或 `ja`。
-- 未知 token 保持不變。
+- 標準 pipeline 唔包含字幕；`待字幕`／`待配對` 係 legacy 狀態。
+- 只有用戶明確要求先可以用 standalone `task subtitles series`／`task subtitles movie`。
+- 唔會自動搜字幕，亦唔會阻塞 `Done`。
+- 現有字幕檔留在 staging；`task organize` 唔會搬佢哋。
 
 ### Mapping 批准
 
@@ -188,7 +179,6 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 - 拒絕不安全或 Windows reserved folder name。
 - 不生成 `movie.nfo`；電影唔需要 NFO。
 - Artwork 留喺電影根目錄。
-- 字幕由 `task subtitles movie` 放置。
 - 只有無法辨識用途嘅檔案放入 `EXTRA/`。
 
 ### Deploy new 同 Replace
@@ -207,7 +197,7 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 
 - Notion `TMDB ID` 係 show/movie 級；劇集多個季度分享同一個 show ID。
 - 按 Notion 階段選 source：
-  - `待決定`／`待下載`／`下載中`／`下載完成`／`待字幕`／`待配對`：未有 library NFO，用 provider research（TMDB/TVDB/AniList）；唔好假設 media 檔案存在。
+  - `待決定`／`待下載`／`下載中`／`下載完成`：未有 library NFO，用 provider research（TMDB/TVDB/AniList）；唔好假設 media 檔案存在。
   - `整理中`／`驗證中`／`完成`／replace：可以用 local `tvshow.nfo`／`movie.nfo` 嘅 `<tmdbid>` 作 verify 或填寫。
 - `發佈年份` 係該 Notion row 嘅 season 或 movie 發佈年；`episode-map.series.year` 係 show/movie 層 year。兩者唔可以混用。
 - TV NFO year 係 show 年。Year 唔同唔可以單獨否決 exact title match。
@@ -222,7 +212,6 @@ state in {uploading, stalledUP, forcedUP, queuedUP, pausedUP, stoppedUP}
 
 ```text
 Candidate 已整理
-+ 字幕階段完成或明確 no subtitles
 + 本地驗證通過
 + Candidate 已 promote 或 replacement 已完成
 + Notion Context 已更新

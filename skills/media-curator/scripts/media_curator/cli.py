@@ -18,7 +18,14 @@ from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.features.subtitles.movie import place_movie_subtitles
 from media_curator.mapping import MappingError, load
-from media_curator.services.notion import NotionClient, NotionConfig, NotionError
+from media_curator.services.notion import (
+    NotionClient,
+    NotionConfig,
+    NotionError,
+    check_upload_file,
+    rich_text,
+    select,
+)
 from media_curator.services.qbittorrent import QBitClient, QBitConfig, QBitError
 from media_curator.status import collect_status, normalize_notion_page
 from media_curator.sync import sync_status
@@ -26,6 +33,9 @@ from media_curator.verification import verify_mapped_library
 
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
+
+NOTION_STATUS_CHOICES = ("下載中", "整理中", "驗證中")
+TORRENT_PROPERTY = "Torrent 檔案"
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -74,6 +84,25 @@ def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--limit", type=_positive_int, default=100)
 
 
+def _add_notion_set_status_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("page_id")
+    parser.add_argument("status", choices=NOTION_STATUS_CHOICES)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_notion_set_context_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("page_id")
+    parser.add_argument("--file", dest="context_file", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_notion_attach_torrent_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("page_id")
+    parser.add_argument("torrent_file", type=Path)
+    parser.add_argument("--property", default=TORRENT_PROPERTY)
+    parser.add_argument("--dry-run", action="store_true")
+
+
 def _add_stage_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--source-path",
@@ -118,7 +147,6 @@ def _add_organize_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force-nfo", action="store_true")
     parser.add_argument("--no-nfo", action="store_true", help="Skip NFO generation")
-    parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
     parser.add_argument(
         "--transfer",
         choices=("move", "copy"),
@@ -132,7 +160,6 @@ def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--folder-name", required=True)
     parser.add_argument("--job", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--no-subs", action="store_true", help="Skip subtitle placement")
 
 
 def _add_subtitles_movie_args(parser: argparse.ArgumentParser) -> None:
@@ -224,6 +251,27 @@ def build_parser() -> argparse.ArgumentParser:
     notion = subparsers.add_parser("notion", help="Notion source commands", allow_abbrev=False)
     notion_sub = notion.add_subparsers(dest="action", required=True)
     _leaf(notion_sub, "list", "List Notion rows as JSON", _add_notion_list_args, _run_notion_list)
+    _leaf(
+        notion_sub,
+        "set-status",
+        "Set the 狀態 select property",
+        _add_notion_set_status_args,
+        _run_notion_set_status,
+    )
+    _leaf(
+        notion_sub,
+        "set-context",
+        "Replace the Context rich-text property",
+        _add_notion_set_context_args,
+        _run_notion_set_context,
+    )
+    _leaf(
+        notion_sub,
+        "attach-torrent",
+        "Upload a .torrent and attach it to a page",
+        _add_notion_attach_torrent_args,
+        _run_notion_attach_torrent,
+    )
 
     task = subparsers.add_parser("task", help="Curation task steps", allow_abbrev=False)
     task_sub = task.add_subparsers(dest="action", required=True)
@@ -425,6 +473,61 @@ def _run_notion_list(args: argparse.Namespace) -> int:
             limited = True
             break
     _emit({"rows": rows[: args.limit], "limited": limited})
+    return 0
+
+
+def _run_notion_set_status(args: argparse.Namespace) -> int:
+    properties = {"狀態": select(args.status)}
+    if args.dry_run:
+        _emit({"dry_run": True, "page_id": args.page_id, "planned": {"properties": properties}})
+        return 0
+    page = _notion_client().update_page_properties(args.page_id, properties)
+    _emit({"page_id": args.page_id, "status": args.status, "updated": page.get("id")})
+    return 0
+
+
+def _run_notion_set_context(args: argparse.Namespace) -> int:
+    path: Path = args.context_file
+    if not path.is_file():
+        raise ValueError(f"File does not exist: {path}")
+    text = path.read_text(encoding="utf-8")
+    properties = {"Context": rich_text(text)}
+    if args.dry_run:
+        _emit({"dry_run": True, "page_id": args.page_id, "planned": {"properties": properties}})
+        return 0
+    page = _notion_client().update_page_properties(args.page_id, properties)
+    _emit(
+        {
+            "page_id": args.page_id,
+            "property": "Context",
+            "characters": len(text),
+            "updated": page.get("id"),
+        }
+    )
+    return 0
+
+
+def _run_notion_attach_torrent(args: argparse.Namespace) -> int:
+    path: Path = args.torrent_file
+    size = check_upload_file(path, required_suffix=".torrent")
+    if args.dry_run:
+        _emit(
+            {
+                "dry_run": True,
+                "page_id": args.page_id,
+                "planned": {
+                    "property": args.property,
+                    "filename": path.name,
+                    "size": size,
+                    "steps": ["file_upload.create", "file_upload.send", "page.update"],
+                },
+            }
+        )
+        return 0
+    result = _notion_client().upload_file_to_property(
+        args.page_id, path, property_name=args.property
+    )
+    _emit(result)
     return 0
 
 
@@ -771,7 +874,6 @@ def _run_organize(args: argparse.Namespace) -> int:
         transfer_mode=args.transfer,
         force_nfo=args.force_nfo,
         generate_nfo=not args.no_nfo,
-        place_subtitles=not args.no_subs,
     )
     payload: dict[str, Any] = {
         "files_placed": [
@@ -822,7 +924,6 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         args.candidate_root,
         args.folder_name,
         dry_run=args.dry_run,
-        place_subtitles=not args.no_subs,
     )
     payload: dict[str, Any] = {
         "files_placed": [
@@ -845,7 +946,7 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         "errors": result.errors,
     }
     _emit_job(payload, job_path)
-    subtitle_failure = not args.no_subs and (result.subtitle_errors or result.subtitles_unpaired)
+    subtitle_failure = bool(result.subtitle_errors or result.subtitles_unpaired)
     if result.errors or subtitle_failure:
         return 1
     if not args.dry_run:

@@ -192,14 +192,15 @@ def organize_mapped_series(
     transfer_mode: TransferMode = "move",
     force_nfo: bool = False,
     generate_nfo: bool = True,
-    place_subtitles: bool = True,
+    place_subtitles: bool = False,
 ) -> MappedOrganizeResult:
-    """Place mapped episodes, subtitles, and authoritative NFO files.
+    """Place mapped episodes and authoritative NFO files.
 
-    ``generate_nfo=False`` skips only NFO placement. ``place_subtitles=False``
-    skips episode subtitle placement and leaves every subtitle under
-    ``source_root`` out of the extras sweep so the standalone subtitle task
-    still finds it.
+    ``generate_nfo=False`` skips only NFO placement. ``place_subtitles``
+    defaults to off: subtitles belong to the standalone ``task subtitles
+    series`` step, and every subtitle under ``source_root`` stays out of the
+    extras sweep so that step still finds it. Passing ``True`` places episode
+    subtitles beside their video for direct library use.
     """
     source_root = source_root.resolve()
     library_root = library_root.resolve()

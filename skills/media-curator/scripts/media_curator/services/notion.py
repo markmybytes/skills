@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener
+from uuid import uuid4
+
+MAX_FILE_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_ATTACHMENT_NAME_LENGTH = 100
+RICH_TEXT_ITEM_LIMIT = 2000
+TORRENT_CONTENT_TYPE = "application/x-bittorrent"
 
 
 class NotionError(RuntimeError):
@@ -18,7 +25,7 @@ class NotionConfig:
     """Connection settings for Notion."""
 
     token: str
-    api_version: str = "2026-03-11"
+    api_version: str = "2026-12-01"
     timeout: float = 30.0
 
 
@@ -48,6 +55,38 @@ class NotionClient:
             },
             method=method,
         )
+        return self._send(request)
+
+    def _request_multipart(
+        self,
+        path: str,
+        *,
+        filename: str,
+        content: bytes,
+        content_type: str,
+        method: str = "POST",
+    ) -> dict[str, Any]:
+        """POST one multipart/form-data file part under the ``file`` field."""
+        boundary = f"----media-curator-{uuid4().hex}"
+        head = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode()
+        request = Request(
+            f"https://api.notion.com{path}",
+            data=head + content + f"\r\n--{boundary}--\r\n".encode(),
+            headers={
+                "Authorization": f"Bearer {self.config.token}",
+                "Notion-Version": self.config.api_version,
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "Accept": "application/json",
+            },
+            method=method,
+        )
+        return self._send(request)
+
+    def _send(self, request: Request) -> dict[str, Any]:
         try:
             with self._opener.open(request, timeout=self.config.timeout) as response:
                 response_body: bytes = response.read()
@@ -82,6 +121,92 @@ class NotionClient:
             payload={"properties": properties},
         )
 
+    def create_file_upload(
+        self,
+        *,
+        filename: str,
+        content_type: str,
+        mode: str = "single_part",
+    ) -> dict[str, Any]:
+        """Start a file upload; the response carries the ``id`` to send to."""
+        return self._request(
+            "/v1/file_uploads",
+            method="POST",
+            payload={"mode": mode, "filename": filename, "content_type": content_type},
+        )
+
+    def send_file_upload(
+        self,
+        file_upload_id: str,
+        path: Path,
+        *,
+        content_type: str = TORRENT_CONTENT_TYPE,
+    ) -> dict[str, Any]:
+        """Send the bytes of ``path`` to an existing file upload."""
+        check_upload_file(path)
+        return self._request_multipart(
+            f"/v1/file_uploads/{file_upload_id}/send",
+            filename=path.name,
+            content=path.read_bytes(),
+            content_type=content_type,
+        )
+
+    def attach_file_to_page(
+        self,
+        page_id: str,
+        file_upload_id: str,
+        *,
+        filename: str,
+        property_name: str,
+    ) -> dict[str, Any]:
+        """Attach an uploaded file to a page ``files`` property."""
+        check_attachment_name(filename)
+        return self.update_page_properties(
+            page_id,
+            {
+                property_name: {
+                    "type": "files",
+                    "files": [
+                        {
+                            "type": "file_upload",
+                            "file_upload": {"id": file_upload_id},
+                            "name": filename,
+                        }
+                    ],
+                }
+            },
+        )
+
+    def upload_file_to_property(
+        self,
+        page_id: str,
+        path: Path,
+        *,
+        property_name: str,
+        content_type: str = TORRENT_CONTENT_TYPE,
+    ) -> dict[str, Any]:
+        """Create, send and attach one file; returns a JSON-safe summary."""
+        size = check_upload_file(path)
+        upload = self.create_file_upload(filename=path.name, content_type=content_type)
+        file_upload_id = upload.get("id")
+        if not isinstance(file_upload_id, str):
+            raise NotionError("Notion file upload response is missing an id")
+        sent = self.send_file_upload(file_upload_id, path, content_type=content_type)
+        self.attach_file_to_page(
+            page_id,
+            file_upload_id,
+            filename=path.name,
+            property_name=property_name,
+        )
+        return {
+            "page_id": page_id,
+            "property": property_name,
+            "filename": path.name,
+            "size": size,
+            "file_upload_id": file_upload_id,
+            "status": sent.get("status"),
+        }
+
     def query_data_source(
         self,
         data_source_id: str,
@@ -106,9 +231,46 @@ class NotionClient:
         )
 
 
+def check_attachment_name(name: str) -> None:
+    """Reject attachment names Notion will not accept."""
+    if len(name) > MAX_ATTACHMENT_NAME_LENGTH:
+        raise ValueError(f"Attachment name exceeds {MAX_ATTACHMENT_NAME_LENGTH} characters: {name}")
+
+
+def check_upload_file(
+    path: Path,
+    *,
+    required_suffix: str | None = None,
+    filename: str | None = None,
+) -> int:
+    """Validate a file upload source before any request; return its size in bytes."""
+    if not path.is_file():
+        raise ValueError(f"File does not exist: {path}")
+    if required_suffix is not None and path.suffix.lower() != required_suffix:
+        raise ValueError(f"File must end with {required_suffix}: {path}")
+    check_attachment_name(filename or path.name)
+    size = path.stat().st_size
+    if size > MAX_FILE_UPLOAD_BYTES:
+        raise ValueError(f"File exceeds {MAX_FILE_UPLOAD_BYTES} bytes: {path} ({size} bytes)")
+    return size
+
+
+def rich_text_items(value: str) -> list[dict[str, Any]]:
+    """Split ``value`` into rich-text items; Notion caps each text item at 2000 chars.
+
+    shortcut: a 100-item rich-text array caps this at 200k chars, split across
+    properties if longer context is ever needed.
+    """
+    chunks = [
+        value[index : index + RICH_TEXT_ITEM_LIMIT]
+        for index in range(0, len(value), RICH_TEXT_ITEM_LIMIT)
+    ]
+    return [{"text": {"content": chunk}} for chunk in chunks or [""]]
+
+
 def rich_text(value: str) -> dict[str, Any]:
-    """Build a Notion rich-text property value."""
-    return {"rich_text": [{"text": {"content": value}}]}
+    """Build a Notion rich-text property value, chunked to the per-item cap."""
+    return {"rich_text": rich_text_items(value)}
 
 
 def number(value: int | float) -> dict[str, Any]:

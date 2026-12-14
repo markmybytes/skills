@@ -91,7 +91,8 @@ def test_complete_torrent_marks_downloaded(current: str) -> None:
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "下載完成"}}}
 
 
-def test_stage_promotes_downloaded_to_waiting_subtitles() -> None:
+def test_stage_stage_does_not_write_waiting_subtitles() -> None:
+    """Staging is no longer an evidence transition; subtitle placement is standalone."""
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage="stage")],
@@ -101,14 +102,31 @@ def test_stage_promotes_downloaded_to_waiting_subtitles() -> None:
 
     result = sync_status(report, client)
 
-    assert [write["to"] for write in result.applied] == ["待字幕"]
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "no_transition"
+
+
+def test_legacy_waiting_subtitles_row_is_not_rewritten_at_stage() -> None:
+    """待字幕 remains a legal Notion value but takes no part in the flow."""
+    client = _FakeNotion()
+    report = _report(
+        jobs=[_job(stage="stage")],
+        rows=[_row(status="待字幕")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
 
 
 def test_done_stage_marks_complete() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage="done", verify_status="passed")],
-        rows=[_row(status="待字幕")],
+        rows=[_row(status="下載完成")],
         torrents=[_torrent()],
     )
 
@@ -121,7 +139,7 @@ def test_done_stage_without_verification_does_not_complete() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage="done", verify_status=None)],
-        rows=[_row(status="待字幕")],
+        rows=[_row(status="下載完成")],
         torrents=[_torrent()],
     )
 

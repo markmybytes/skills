@@ -163,7 +163,7 @@ def test_unpaired_subtitle_in_subs_is_reported(tmp_path: Path) -> None:
     subtitle = source_root / "subs" / "Other.srt"
     subtitle.write_text("sub", encoding="utf-8")
 
-    result = organize_movie(source_root, library_root, "Movie (2026)")
+    result = organize_movie(source_root, library_root, "Movie (2026)", place_subtitles=True)
 
     assert result.errors == []
     assert result.subtitles_unpaired == [subtitle]
@@ -186,7 +186,7 @@ def test_paired_subtitles_normalized_from_subs_and_video_parent(tmp_path: Path) 
     commentary = source_root / "Movie - Commentary.srt"
     commentary.write_text("commentary", encoding="utf-8")
 
-    result = organize_movie(source_root, library_root, "Movie (2026)")
+    result = organize_movie(source_root, library_root, "Movie (2026)", place_subtitles=True)
 
     movie_dir = library_root / "Movie (2026)"
     placed = dict(result.subtitles_placed)
@@ -215,7 +215,7 @@ def test_subtitle_conflict_is_reported_without_overwrite(tmp_path: Path) -> None
     existing.parent.mkdir(parents=True)
     existing.write_bytes(b"old")
 
-    result = organize_movie(source_root, library_root, "Movie (2026)")
+    result = organize_movie(source_root, library_root, "Movie (2026)", place_subtitles=True)
 
     assert result.subtitle_errors == [f"Subtitle destination conflict: {existing}"]
     assert result.subtitles_placed == []
@@ -261,7 +261,9 @@ def test_dry_run_reports_subtitles_without_writing(tmp_path: Path) -> None:
     subtitle = source_root / "subs" / "Movie.CHT.srt"
     subtitle.write_text("trad", encoding="utf-8")
 
-    result = organize_movie(source_root, library_root, "Movie (2026)", dry_run=True)
+    result = organize_movie(
+        source_root, library_root, "Movie (2026)", dry_run=True, place_subtitles=True
+    )
 
     assert result.subtitle_errors == []
     assert result.subtitles_placed == [
@@ -269,6 +271,27 @@ def test_dry_run_reports_subtitles_without_writing(tmp_path: Path) -> None:
     ]
     assert not library_root.exists()
     assert subtitle.exists()
+
+
+def test_default_skips_subtitle_placement(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    video = source_root / "Movie.mkv"
+    video.write_bytes(b"media")
+    subtitle = source_root / "Movie.eng.srt"
+    subtitle.write_text("eng", encoding="utf-8")
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    movie_dir = library_root / "Movie (2026)"
+    assert result.errors == []
+    assert result.files_placed == [(video, movie_dir / "Movie.mkv")]
+    assert result.subtitles_placed == []
+    assert result.subtitles_unpaired == []
+    assert result.subtitle_errors == []
+    assert subtitle.exists()
+    assert not (movie_dir / "Movie.en.srt").exists()
 
 
 def test_never_overwrites_existing_destination(tmp_path: Path) -> None:

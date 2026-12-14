@@ -110,6 +110,7 @@ def test_organizer_places_paired_subtitle(tmp_path: Path) -> None:
         library_root,
         from_dict(_episode_map()),
         transfer_mode="move",
+        place_subtitles=True,
     )
 
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02"
@@ -199,6 +200,7 @@ def test_generate_nfo_false_skips_only_nfo(tmp_path: Path) -> None:
         from_dict(_episode_map()),
         transfer_mode="move",
         generate_nfo=False,
+        place_subtitles=True,
     )
 
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02" / video.name
@@ -242,6 +244,27 @@ def test_place_subtitles_false_leaves_subtitles_for_standalone_task(tmp_path: Pa
     assert not (library_root / "Show (2026) [tmdbid-123]" / "EXTRA").exists()
     for subtitle in (sidecar, nested, unpaired):
         assert subtitle.exists()
+
+
+def test_default_skips_subtitle_placement(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    (source_root / "subs").mkdir(parents=True)
+    video = source_root / "Show - 01.mkv"
+    video.write_bytes(b"media")
+    sidecar = source_root / "Show - 01.cht.srt"
+    sidecar.write_text("sidecar", encoding="utf-8")
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(_episode_map()), transfer_mode="move"
+    )
+
+    destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02" / video.name
+    assert result.errors == []
+    assert result.files_placed == [(video, destination)]
+    assert result.subtitles.placed == []
+    assert not (destination.parent / sidecar.name).exists()
+    assert sidecar.exists()
 
 
 def test_dry_run_leaves_extras_and_artwork_in_place(tmp_path: Path) -> None:

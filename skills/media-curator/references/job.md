@@ -62,7 +62,7 @@ destination_root
 target_root
 verify_status
 nfo_status
-subtitle_status
+subtitle_status        # auxiliary only; written by `task subtitles`
 blockers
 ```
 
@@ -103,8 +103,9 @@ The ladder is monotonic; regressions are refused.
 - `task stage` records `stage`.
 - `task organize` records `organize`.
 - `task verify` records `verify` and `verify_status`.
-- `task nfo` and `task subtitles` update `nfo_status` and `subtitle_status` but do
-  not advance the stage.
+- `task nfo` updates `nfo_status` but does not advance the stage.
+- `task subtitles` updates `subtitle_status` but does not advance the stage. It is
+  an auxiliary standalone command, never a required pipeline step.
 - `task deploy` requires `verify_status == "passed"` and records `done`.
 
 `replace` is a deploy scope, not a job stage.

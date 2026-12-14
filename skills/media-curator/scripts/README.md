@@ -1,7 +1,7 @@
 # media-curator
 
-Deterministic worker for media organization, episode NFO generation, subtitle
-renaming, verification, and Notion status synchronization. Agent skills may call
+Deterministic worker for media organization, episode NFO generation,
+verification, and Notion status synchronization. Agent skills may call
 this project, but file and API operations stay deterministic here.
 
 Path names come from `../references/path-contract.md`.
@@ -42,6 +42,26 @@ Proxy Basic and qBittorrent Bearer are refused together: one `Authorization`
 header cannot carry both schemes. Use cookie login behind the proxy, a separate
 API ingress, or a proxy API-key header instead. Proxy Basic + cookie is allowed.
 
+## Notion
+
+REST only, base `https://api.notion.com`, `Notion-Version: 2026-12-01`.
+Credentials come from `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` in
+`.env`; the CLI makes every call.
+
+| Command | Effect |
+|---|---|
+| `notion list` | Read rows |
+| `notion set-status <page-id> 下載中\|整理中\|驗證中` | Judgment status only |
+| `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
+| `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
+
+Evidence statuses `下載完成`, `完成`, `阻塞` belong to `task sync` alone.
+`備注` is never written. The three write commands accept `--dry-run`; the
+dry-run JSON is the plan artifact and a mutating run follows only after user
+approval. A torrent with no matching row is reported, matched on normalized
+title + season against candidate rows, and stops on zero or multiple matches;
+the CLI never creates rows.
+
 ## Commands
 
 ```bash
@@ -55,6 +75,9 @@ uv run media-curator qbittorrent export <hash> release.torrent
 
 uv run media-curator notion list
 uv run media-curator notion list --status 待下載 --type 劇集
+uv run media-curator notion set-status <page-id> 下載中|整理中|驗證中 --dry-run
+uv run media-curator notion set-context <page-id> --file <context-file> --dry-run
+uv run media-curator notion attach-torrent <page-id> <torrent-file> --dry-run
 
 uv run media-curator task sync --job <job.json> --dry-run
 
@@ -62,11 +85,8 @@ uv run media-curator task bind --job-root <job-root> --staging-root <staging-roo
 
 uv run media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> --dry-run
 
-uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--no-nfo] [--no-subs]
+uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--no-nfo]
 uv run media-curator task organize movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json> --dry-run
-
-uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --job <job.json>
-uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json>
 
 uv run media-curator task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> --force
 
@@ -81,7 +101,19 @@ uv run media-curator task deploy replace --candidate-root <item> --target-root <
 `job`), not a filesystem path.
 
 All workflow commands emit JSON. Errors return a non-zero exit status.
-`unpaired` subtitles are a review list and block the command.
+
+## Auxiliary standalone commands
+
+Outside the standard pipeline; use only when the user explicitly asks for
+subtitle placement. Missing subtitles never block the standard workflow.
+
+```bash
+uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --job <job.json>
+uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json>
+```
+
+`unpaired` subtitles are a review list and block the `task subtitles` command
+only.
 
 ## Episode map
 

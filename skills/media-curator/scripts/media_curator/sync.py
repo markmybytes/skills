@@ -9,10 +9,13 @@ is never written.
 Transitions are evaluated in this order, first match wins:
 
 1. qBittorrent complete, Notion ``待下載``/``下載中``/``阻塞`` -> ``下載完成``.
-2. job ``stage == "stage"``, Notion ``下載完成`` -> ``待字幕``.
-3. job ``stage == "done"`` and ``verify_status == "passed"``, Notion not
+2. job ``stage == "done"`` and ``verify_status == "passed"``, Notion not
    ``完成`` -> ``完成``.
-4. qBittorrent ``error``/``missingFiles``, Notion not ``完成`` -> ``阻塞``.
+3. qBittorrent ``error``/``missingFiles``, Notion not ``完成`` -> ``阻塞``.
+
+Only ``下載完成``, ``完成`` and ``阻塞`` are written. ``待字幕`` is a legacy
+select value that may still exist on rows but is never written or required by
+a transition, because subtitle placement is a standalone task.
 
 ``完成`` is terminal and is never overwritten; ``阻塞`` is not, so a torrent that
 finishes later recovers to ``下載完成``. A ``broken`` torrent never triggers
@@ -35,7 +38,6 @@ from media_curator.status import StatusReport
 PENDING_DOWNLOAD = "待下載"
 DOWNLOADING = "下載中"
 DOWNLOADED = "下載完成"
-WAITING_SUBTITLES = "待字幕"
 BLOCKED = "阻塞"
 DONE = "完成"
 
@@ -72,8 +74,6 @@ def _target_status(
         return None
     if torrent is not None and torrent.get("complete") and current in _REDOWNLOADABLE:
         return DOWNLOADED
-    if job.get("stage") == "stage" and current == DOWNLOADED:
-        return WAITING_SUBTITLES
     if job.get("stage") == "done" and job.get("verify_status") == "passed" and current != DONE:
         return DONE
     if torrent is not None and torrent.get("state") in _BLOCKING_STATES:

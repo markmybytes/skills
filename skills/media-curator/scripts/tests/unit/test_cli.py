@@ -1415,7 +1415,7 @@ def _patch_organize(monkeypatch: pytest.MonkeyPatch, result: Any) -> dict[str, A
     return captured
 
 
-def test_organize_series_no_nfo_no_subs(
+def test_organize_series_no_nfo(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured = _patch_organize(monkeypatch, _empty_organize_result())
@@ -1432,7 +1432,6 @@ def test_organize_series_no_nfo_no_subs(
                 "--mapping",
                 str(mapping),
                 "--no-nfo",
-                "--no-subs",
                 "--job",
                 str(_job_file(tmp_path)),
             ]
@@ -1441,11 +1440,11 @@ def test_organize_series_no_nfo_no_subs(
     )
 
     assert captured["generate_nfo"] is False
-    assert captured["place_subtitles"] is False
+    assert "place_subtitles" not in captured
     assert json.loads(capsys.readouterr().out)["errors"] == []
 
 
-def test_organize_series_defaults_enable_nfo_and_subs(
+def test_organize_series_defaults_enable_nfo_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured = _patch_organize(monkeypatch, _empty_organize_result())
@@ -1469,18 +1468,41 @@ def test_organize_series_defaults_enable_nfo_and_subs(
     )
 
     assert captured["generate_nfo"] is True
-    assert captured["place_subtitles"] is True
+    assert "place_subtitles" not in captured
     capsys.readouterr()
+
+
+def test_organize_series_rejects_no_subs_flag(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(
+            [
+                "task",
+                "organize",
+                "series",
+                "s",
+                "o",
+                "--mapping",
+                str(_mapping_file(tmp_path)),
+                "--no-subs",
+                "--job",
+                str(_job_file(tmp_path)),
+            ]
+        )
+
+    assert exc_info.value.code == 2
+    assert "--no-subs" in capsys.readouterr().err
 
 
 def _movie_result(**kwargs: Any) -> MovieOrganizeResult:
     return MovieOrganizeResult(files_placed=[], extras=[], errors=[], **kwargs)
 
 
-def test_organize_movie_no_subs_ignores_unpaired(
+def test_organize_movie_omits_subtitle_placement(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    result = _movie_result(subtitles_unpaired=[tmp_path / "orphan.srt"])
+    result = _movie_result()
     captured: dict[str, Any] = {}
 
     def fake(*_args: Any, **kwargs: Any) -> MovieOrganizeResult:
@@ -1499,7 +1521,6 @@ def test_organize_movie_no_subs_ignores_unpaired(
                 "l",
                 "--folder-name",
                 "Movie (2026)",
-                "--no-subs",
                 "--job",
                 str(_job_file(tmp_path)),
             ]
@@ -1507,8 +1528,31 @@ def test_organize_movie_no_subs_ignores_unpaired(
         == 0
     )
 
-    assert captured["place_subtitles"] is False
+    assert "place_subtitles" not in captured
     assert json.loads(capsys.readouterr().out)["errors"] == []
+
+
+def test_organize_movie_rejects_no_subs_flag(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(
+            [
+                "task",
+                "organize",
+                "movie",
+                "s",
+                "l",
+                "--folder-name",
+                "Movie (2026)",
+                "--no-subs",
+                "--job",
+                str(_job_file(tmp_path)),
+            ]
+        )
+
+    assert exc_info.value.code == 2
+    assert "--no-subs" in capsys.readouterr().err
 
 
 def test_organize_movie_unpaired_exits_one(
@@ -2390,3 +2434,173 @@ def test_unknown_job_stage_errors(
     )
 
     assert "Unknown job stage" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+class _RecordingNotion:
+    """Notion client stub recording property writes."""
+
+    def __init__(self) -> None:
+        self.writes: list[tuple[str, dict[str, Any]]] = []
+
+    def update_page_properties(self, page_id: str, properties: dict[str, Any]) -> dict[str, Any]:
+        self.writes.append((page_id, properties))
+        return {"id": page_id}
+
+
+def test_notion_set_status_writes_only_status(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _RecordingNotion()
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+
+    assert main(["notion", "set-status", "page-1", "驗證中"]) == 0
+
+    assert fake.writes == [("page-1", {"狀態": {"select": {"name": "驗證中"}}})]
+    assert json.loads(capsys.readouterr().out)["status"] == "驗證中"
+
+
+def test_notion_set_status_dry_run_performs_no_mutation(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "_notion_client", lambda: pytest.fail("client requested"))
+
+    assert main(["notion", "set-status", "page-1", "整理中", "--dry-run"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["dry_run"] is True
+    assert payload["planned"] == {"properties": {"狀態": {"select": {"name": "整理中"}}}}
+
+
+@pytest.mark.parametrize("status", ["完成", "下載完成", "downloading"])
+def test_notion_set_status_rejects_other_values(
+    status: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["notion", "set-status", "page-1", status])
+
+    assert exc_info.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_notion_set_context_writes_chunked_rich_text(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context = tmp_path / "context.txt"
+    context.write_text("a" * 2500, encoding="utf-8")
+    fake = _RecordingNotion()
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+
+    assert main(["notion", "set-context", "page-1", "--file", str(context)]) == 0
+
+    properties = fake.writes[0][1]
+    items = properties["Context"]["rich_text"]
+    assert [len(item["text"]["content"]) for item in items] == [2000, 500]
+    assert json.loads(capsys.readouterr().out)["characters"] == 2500
+
+
+def test_notion_set_context_dry_run_performs_no_mutation(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context = tmp_path / "context.txt"
+    context.write_text("hello", encoding="utf-8")
+    monkeypatch.setattr(cli, "_notion_client", lambda: pytest.fail("client requested"))
+
+    assert main(["notion", "set-context", "page-1", "--file", str(context), "--dry-run"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["planned"]["properties"]["Context"]["rich_text"] == [
+        {"text": {"content": "hello"}}
+    ]
+
+
+def test_notion_set_context_missing_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        main(
+            [
+                "notion",
+                "set-context",
+                "page-1",
+                "--file",
+                str(tmp_path / "missing.txt"),
+            ]
+        )
+        == 1
+    )
+
+    assert "does not exist" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_notion_attach_torrent_dry_run_uses_default_property(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    torrent = tmp_path / "release.torrent"
+    torrent.write_bytes(b"d4:info")
+    monkeypatch.setattr(cli, "_notion_client", lambda: pytest.fail("client requested"))
+
+    assert main(["notion", "attach-torrent", "page-1", str(torrent), "--dry-run"]) == 0
+
+    planned = json.loads(capsys.readouterr().out)["planned"]
+    assert planned["property"] == "Torrent 檔案"
+    assert planned["filename"] == "release.torrent"
+    assert planned["size"] == len(b"d4:info")
+
+
+def test_notion_attach_torrent_rejects_other_extensions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = tmp_path / "release.mkv"
+    other.write_bytes(b"x")
+    monkeypatch.setattr(cli, "_notion_client", lambda: pytest.fail("client requested"))
+
+    assert main(["notion", "attach-torrent", "page-1", str(other), "--dry-run"]) == 1
+
+    assert ".torrent" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
+def test_notion_attach_torrent_uploads_and_attaches(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    torrent = tmp_path / "release.torrent"
+    torrent.write_bytes(b"x")
+    calls: dict[str, Any] = {}
+
+    class FakeClient:
+        def upload_file_to_property(
+            self, page_id: str, path: Path, *, property_name: str
+        ) -> dict[str, Any]:
+            calls.update({"page_id": page_id, "path": str(path), "property": property_name})
+            return {"page_id": page_id, "file_upload_id": "upload-1"}
+
+    monkeypatch.setattr(cli, "_notion_client", lambda: FakeClient())
+
+    assert main(["notion", "attach-torrent", "page-1", str(torrent), "--property", "附件"]) == 0
+
+    assert calls == {"page_id": "page-1", "path": str(torrent), "property": "附件"}
+    assert json.loads(capsys.readouterr().out)["file_upload_id"] == "upload-1"
+
+
+def test_notion_attach_torrent_requires_token_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    torrent = tmp_path / "release.torrent"
+    torrent.write_bytes(b"x")
+    monkeypatch.delenv("MC_NOTION_TOKEN", raising=False)
+    monkeypatch.delenv("MC_NOTION_DATA_SOURCE_ID", raising=False)
+
+    assert main(["notion", "attach-torrent", "page-1", str(torrent)]) == 1
+
+    errors = json.loads(capsys.readouterr().out)["errors"]
+    assert "MC_NOTION_TOKEN" in errors[0]
+    assert "MC_NOTION_DATA_SOURCE_ID" not in errors[0]
+
+
+def test_notion_help_lists_actions(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["notion", "--help"])
+
+    assert exc_info.value.code == 0
+    out = capsys.readouterr().out
+    for name in ("list", "set-status", "set-context", "attach-torrent"):
+        assert name in out

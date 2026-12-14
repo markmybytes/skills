@@ -1,8 +1,6 @@
-// Non-secret example configuration. Secrets stay in scripts/.env using MC_* env vars.
+// Non-secret example configuration. Secrets, including MC_NOTION_TOKEN and
+// MC_NOTION_DATA_SOURCE_ID, stay in scripts/.env.
 {
-  "notion": {
-    "data_source_id": "428494c3-1912-81c9-bc35-000b5d0b5b22"
-  },
   "paths": {
     "job_root": "/srv/media",
     "staging_root": "/srv/media/staging",

@@ -317,7 +317,6 @@ def test_same_name_never_matches(tmp_path: Path) -> None:
     [
         ("download", "下載中", True, "qbit_complete_notion_downloading"),
         ("download", "下載完成", False, "notion_complete_qbit_incomplete"),
-        ("download", "待字幕", False, "notion_complete_qbit_incomplete"),
         ("download", "完成", True, "notion_complete_job_not_done"),
         ("done", "整理中", True, "job_done_notion_incomplete"),
     ],

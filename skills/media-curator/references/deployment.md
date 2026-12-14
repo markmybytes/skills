@@ -16,6 +16,21 @@ Path names come from `references/path-contract.md`.
 - `library_root`.
 - `job_root`.
 
+## Notion setup
+
+- REST base `https://api.notion.com`; every request sends
+  `Notion-Version: 2026-12-01`.
+- Create a Notion internal integration and put its token in `MC_NOTION_TOKEN`
+  in `scripts/.env`.
+- Set `MC_NOTION_DATA_SOURCE_ID` in the same file. Nothing Notion-related goes
+  in `config.example.jsonc`.
+- Share database `428494c3-1912-81c9-bc35-000b5d0b5b22` with the integration.
+  Without the share, reads and writes fail.
+- Required capability covers page reads, status and `Context` updates, and file
+  upload, which serve `notion list`, `notion set-status`, `notion set-context`,
+  and `notion attach-torrent`.
+- Tokens stay in `.env`; never place them in prompts, job state, or `Context`.
+
 ## Transfer rules
 
 - qBittorrent to staging: `copy`. The qBittorrent source is never deleted.
