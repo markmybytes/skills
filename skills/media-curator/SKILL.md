@@ -325,7 +325,9 @@ uv run --project scripts media-curator task deploy replace \
 7. Confirm `task sync` reports `完成` after the CLI advanced the job stage.
 8. Run `task sync`.
 
-Supported and blocked cases are in `references/deployment.md`.
+Supported and blocked cases are in `references/deployment.md`; the full
+torrent-content × existing-media judgment matrix is in
+`references/scenario-matrix.md`.
 
 ## 10. Done
 

@@ -90,3 +90,7 @@ Rules:
 | Active / on-air RSS | Blocked | Wait for the collection to finish |
 | One torrent with multiple TV seasons | Ambiguous / manual | Allowed only when the release maps cleanly to one Notion row |
 | One torrent with multiple movies | Blocked | Split the release first |
+
+The full torrent-content × existing-media judgment matrix (entry step, agent
+checks, approval, commands, Notion behavior, failure path, done condition) is
+in `references/scenario-matrix.md`.
