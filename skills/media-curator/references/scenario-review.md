@@ -56,6 +56,33 @@ State: 2026-12-19 · **已暫停：等用戶提供真實 example torrent 先繼�
 - A4 on-air RSS（M12）
 - M16 collection import 提案（T6/T7）
 
+## 實證發現（2026-12-20，14 個真實 torrent fixture）
+
+通用結構指令已寫入 `references/torrent-structure.md`（編號 scheme 分類、
+特集擺位 taxonomy、junk 判準、TMDB 模型陷阱、BDMV 處理）。
+實證支持：agent 可以由 torrent 樹＋網上查證完成 metadata 識別；
+TMM 手動調號可由 mapping＋NFO 任務取代。發現庫存錯誤：
+藥師少女 Season 0 NFO 集體 off-by-24；結緣神兩套重複資料夾；
+AoT [88-94] 放咗 EXTRA 而非 Season 0。
+
+### 逐 torrent 待用戶拍板（結構研究範圍内）
+
+| # | 項目 | 問題 |
+|---|---|---|
+| Q1 | 药屋 猫猫 [23]/[24] | 映射 S0E49/E50（第47/48話），定係其實係 USJ 特備（E47/48）？要驗 runtime |
+| Q2 | AoT [88-90]/[91-94] | 映射 TMDB S0E36/37（官方模型），定係照庫内先例留 EXTRA？（結構層面：映射歸映射，擺位係後續 B 軸事） |
+| Q3 | AoT Chimichara 逐日檔 | TMDB Chibi Theater 係 2–4 日一集，粒度唔同：併做一集定留 extras？ |
+| Q4 | TenSura [48.5]/[65.5] | 推斷 S0E14/E15，要驗 nfo/内容確認 |
+| Q5 | TenSura S0 缺口 | E02/E03/E16 唔在 torrent，接受缺口定係另搽源？ |
+| Q6 | Guren no Kizuna | 結構上係獨立 movie（876792），確認唔當做 S0 特集 |
+| Q11 | Churutto 歸屬 | 獨立 series（tv/117786 S1）定係母 show S0E8–19？TMDB 兩邊都有 listing，只可揀一邊 |
+| Q12 | YuYuYu `[00]` 版本 | runtime 驗證：~24分→S0E7（2017 總集編）、~47分→S0E20（2021版） |
+| Q13 | Washio 三部曲 vs S2E1–6 | 同一故事兩個 cut：入 movie、入 TV、定兩邊都入（會重複計數）？ |
+| Q14 | IV 系列映像 | junk 定用户想收藏？（YuYuYu IV01-05、Washio IV 12.3GB） |
+
+（B 軸相關 — 新海誠拆定掉、钢铁侠3 replace、天氣之子 remux、Violet skip —
+**唔喺現階段範圍**，結構研究完成先處理）
+
 ## 4. 背景事實（非決定，影響多個情境）
 
 - CLI 冇 checksum、冇 diff 指令；`deployment.md` 明寫 no copy checksum。
