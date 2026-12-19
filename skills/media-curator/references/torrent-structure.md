@@ -1,6 +1,7 @@
 # Torrent 結構通用處理指令
 
-由 14 個真實 curated torrent（2026-12 收集）實證得出。配套：矩陣
+由 15 個真實 curated torrent（2026-12 收集；14 個原有＋1 個 YuYuYu
+franchise 包）實證得出。配套：矩陣
 `scenario-matrix.md`（判定）、review 記錄 `scenario-review.md`（決策）。
 本文件定義 **agent 點樣由 torrent 檔案樹識別 metadata**（集數／季／特集），
 唔定義 deploy 判定。
@@ -99,7 +100,10 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 4. **JP標題 ↔ TMDB EN標題對照**：閑話「ヒナタ・サカグチ」＝ S0E07
    'Digression: Hinata Sakaguchi'。雙邊對照先算驗證，單邊唔算。
 5. **Runtime 佐證**：ffprobe（本地檔）／wiki runtime 欄 — 分辨回顧篇
-   （~24 min）同真特別篇；亦係拆「同名唔同内容」嘅工具（星之聲 TV/DVD）。
+   （~24 min）同真特別篇；亦係拆「同名唔同内容」嘅工具。**fallback
+   次序：TMDB episode 頁 runtime → JP-Wikipedia runtime → ffprobe
+   （本地檔在場時）**。0-byte 合成 fixture 世界冇 runtime — 依賴 runtime
+   嘅 eval 案一律標「預期歧義」，ambiguous 判定為正確答案。
 6. **粒度衝突 → 唔自動匹配**：源檔逐日一檔但 TMDB 2–4 日併一集
    （AoT Chimichara vs Chibi Theater）→ flag 俾用戶揀，唔准自動併。
 
@@ -141,6 +145,8 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 | 钢铁侠3 | movie/68721 | 單片 4K HDR＋外掛 ass；檔名無年份，hash 名 torrent | 高 |
 | 天氣之子 BDMV | movie/568160 | raw disc 5 碟 → remux 先 | 高 |
 | YuYuYu franchise 全包 | tv/71493＋3 movie＋tv/117786 | 章節 folder→season 子範圍（一季跨兩 folder）；`[00]`→S0E7；Churutto→117786 S1；三部曲＝S2E1–6 另一 cut；139 檔中 55 叙事＋84 junk | 高 |
+| Kyoukai no Kanata（Anaskali） | tv 待查 | S1 E1–12；`00 OVA`＋Idol Saiban #1–5 → S0（EXX 待查） | 中（用户 note 佐證，未深查） |
+| Tasogare Otome（ANK-Raws） | tv 待查 | S1 E1–13（**E13＝隱形特集 S0E1，用户 note 佐證**）；CM/PV/Info/Creditless＝junk；Audio commentary flac＝junk sidecar | 中（用户 note 佐證，未深查） |
 
 詳細逐檔映射表＋引證（TMDB/Wikipedia URL）存 session 研究記錄；低信心
 項（药屋 23/24、TenSura 48.5/65.5、Chimichara 粒度）列 `scenario-review.md`

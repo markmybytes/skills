@@ -53,7 +53,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 
 | M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
 |---|---|---|---|
-| M05 | A2 一季完整 pack | show 存在，該季 folder 冇 | Replace — 純新增（決定 #2） |
+| M05 | A2 一季完整 pack | show 存在，該季 folder 冇 | Replace — 純新增（決定 #2；**CLI 待辦**：現時執行會喺 backup rename fail） |
 | M14 | A5 只有特別篇 | show 存在，`Season 00` 冇 | Replace — 純新增（決定 #2，同 M05） |
 
 ### 組 4 — 對等替換（candidate 覆蓋齊 target，零損失）
@@ -81,15 +81,17 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 | M18 | A8 電影＋劇集混合 | Blocked — 先拆 |
 | M19 | A9 只有 extras／字幕，冇主影片 | Blocked — 唔係媒體 release |
 
-### 組 7 — 需拆 row（一 torrent 多 show）
+### 組 7 — 需用戶拆解／個案判定（Manual）
 
 | M | Torrent 內容 (A) | 判定 |
 |---|---|---|
-| M17 | A7 多劇集 collection | Manual — 每個 show 一個 Notion row；用戶拆開或逐劇審批 |
+| M17 | A7 多劇集 collection | Manual — 用戶手動為每個 show 開 row（agent 永不自動開）；拆開或逐劇審批 |
+| M20 | A11 單一集／部分季（任何 B） | Manual — A10 家族：問用戶意圖，意圖記入 `Context`（決定 #4/#5） |
 
 ## Agent 檢查（每次都做，deploy 規劃之前）
 
-1. `inventory <staging_root>` → 將內容分類入 A1–A9。
+1. `inventory <staging_root>` → 將內容分類入 A1–A11（A10＝partial 揀選下載、
+   A11＝單一集；T1–T7 係 A 軸嘅用戶語言別名）。
 2. 讀 `library_root`（或 `--target-root` 候選）→ 分類 B 軸。
 3. 一個 release 對應一個 Notion row；零個或者多個 match → 停
    （永遠唔會自動開 row）。
@@ -193,7 +195,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 
 - M12 on-air：等季完結。
 - M16 多電影／M18 混合：用戶先拆 release。
-- M17 多劇集：每個 show 一個 Notion row；用戶拆開或者逐劇審批。
+- M17 多劇集：用戶手動為每個 show 開 row（agent 永不自動開）；拆開或者逐劇審批。
 - M19 冇主影片：唔係媒體 release。
 - 共通：喺 stage／organize 之前停；只報告；唔郁 Notion 狀態
   （`阻塞` 只由 qBit 證據經 `task sync` 寫入）。

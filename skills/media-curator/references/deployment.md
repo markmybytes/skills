@@ -85,7 +85,7 @@ Rules:
 |---|---|---|
 | Single new media, target does not exist | Supported | `task deploy new` |
 | Existing media, different release group | Supported after explicit replace approval | `task deploy replace` |
-| Existing media, minor update or additional files | Supported only as a whole-scope replacement | CLI blocks by default unless the candidate is a superset or `--allow-partial-replacement` is passed |
+| Existing media, minor update or additional files | **待同步（scenario-review 決定 #3/#4）** — 本行將隨 CLI 批次改寫為 Manual＋`--delete` 語義 | Supported only as a whole-scope replacement | CLI blocks by default unless the candidate is a superset or `--allow-partial-replacement` is passed |
 | Finished multi-episode collection | Supported | One staging root with per-file mapping |
 | Active / on-air RSS | Blocked | Wait for the collection to finish |
 | One torrent with multiple TV seasons | Ambiguous / manual | Allowed only when the release maps cleanly to one Notion row |
