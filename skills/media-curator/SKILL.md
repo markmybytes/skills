@@ -24,12 +24,14 @@ Collect only missing values:
 - 發佈年份 when provider-confirmed; for TV rows it is the season release year, not the show year. Never guess it.
 - Replacement scope and target folder when applicable.
 
-Path names are defined once in `references/path-contract.md`. Read it before
-building any command.
+Path names are defined once in `references/formats.md` (§Path vocabulary).
+Read it before building any command. The full reference map — read order,
+file roles, frozen contract vs living log — is `references/README.md`.
 
-Use `config.example.jsonc`, `references/flowchart.md`,
-`references/notion-schema.md`, `references/job.md`, and
-`references/deployment.md`.
+Use `config.example.jsonc`, `references/formats.md` (paths, job file,
+episode map, media layout), `references/workflow.md` (status table,
+flowchart, entries/exits, services, deploy semantics), and
+`references/analysis.md` (structure identification + judgment matrix).
 
 ## Environment
 
@@ -79,7 +81,7 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
   `episode-map.json`.
 - Pass `--job` to task commands so the CLI advances the recorded stage.
 - Unknown job keys are rejected; deprecated aliases are read for older job
-  files only. See `references/job.md`.
+  files only. See `references/formats.md` (§Job file).
 
 ## Global rules
 
@@ -208,7 +210,7 @@ The full status↔stage↔task table is in `references/workflow.md`.
    uv run --project scripts media-curator inventory <staging_root> > inventory.json
    ```
 
-2. Build `episode-map.json` using `references/episode-map.md`.
+2. Build `episode-map.json` using `references/formats.md` (§Episode map).
 3. Attach source URLs, title, release date, sequence, and confidence for specials.
 4. Ask the user to approve Season 00, absolute conversions, merged episodes, and
    low-confidence mappings.
@@ -325,9 +327,9 @@ uv run --project scripts media-curator task deploy replace \
 7. Confirm `task sync` reports `完成` after the CLI advanced the job stage.
 8. Run `task sync`.
 
-Supported and blocked cases are in `references/deployment.md`; the full
-torrent-content × existing-media judgment matrix is in
-`references/scenario-matrix.md`.
+Deploy mechanics and semantics are in `references/workflow.md` (§Deploy);
+the full torrent-content × existing-media judgment matrix is in
+`references/analysis.md` (Part 2).
 
 ## 10. Done
 

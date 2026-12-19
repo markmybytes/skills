@@ -1,6 +1,11 @@
-# Workflow checklist
+# Workflow contract
 
-This is the only status↔stage↔task table. Other documents link here.
+The single owner for pipeline behavior: status↔stage↔task table, flow,
+service contracts, and deploy mechanics. Data shapes (paths, job file,
+episode map, layout) are in `formats.md`; judgement knowledge is in
+`analysis.md`; the doc map is `README.md`.
+
+## Status↔stage↔task
 
 | Notion status | Job stage | Owner | Task / evidence |
 |---|---|---|---|
@@ -33,7 +38,8 @@ not part of the canonical flow and no task writes them.
 - Judgment transitions `下載中`, `整理中`, `驗證中` are written only by
   `notion set-status`. `Context` is written only by `notion set-context`, and
   `Torrent 檔案` only by `notion attach-torrent`. All three support `--dry-run`
-  and mutate only after user approval.
+  and mutate only after user approval. `set-context` replaces the whole
+  property: every write must carry the accumulated block, never a delta.
 - `task subtitles series` and `task subtitles movie` are standalone auxiliary
   commands. They do not advance the stage and are never required for `Done`.
 - No path writes `備注`. No path creates a Notion row.
@@ -47,3 +53,368 @@ not part of the canonical flow and no task writes them.
 - Infer readiness from qBit, Notion, job, and filesystem evidence.
 - Stop when evidence is insufficient.
 - Process multiple releases sequentially.
+
+## Participants
+
+| 參與者 | 責任 |
+|---|---|
+| 用戶 | 建立 todo row、揀 torrent、啟動 qBit、批准模糊 mapping 同替換、執行 TMM |
+| Agent | 匹配 torrent 同 row、研究集數身份、要求批准、用 `notion set-context` 寫 `Context`、可選觸發 Jellyfin scan |
+| `media-curator` CLI | 確定性 qBit export、staging、`task sync` 狀態、`notion list`／`set-status`／`set-context`／`attach-torrent`、檔案放置、NFO、驗證、deploy new／replace |
+| qBittorrent | 下載同做種狀態 |
+| Notion | 意圖、狀態、Context、`.torrent` 附件 |
+| tinyMediaManager | 可選手動 metadata／artwork enrichment |
+| Jellyfin | 可選 library scan 同播放驗證 |
+
+## Flowchart
+
+```mermaid
+flowchart TD
+    E0[入口：已有 Notion todo rows] --> W0[等待用戶加 qBit torrent]
+    W0 -->|已加 torrent| M[匹配 qBit torrent 同 Notion row]
+
+    E1[入口：qbittorrent list 或 process completed torrents] --> M
+    M --> MC{只有一個高信心匹配？}
+    MC -->|沒有匹配| IG[報告無匹配 torrent；不建立 row]
+    MC -->|多個匹配| AM[要求用戶選擇 row]
+    AM --> M
+    MC -->|一個匹配| EX[從 qBit export .torrent]
+
+    EX --> AT[CLI notion attach-torrent（dry-run 後批准）]
+    AT --> CP[CLI task bind 建立 job.json]
+    CP --> DL[CLI notion set-status：下載中]
+    DL --> QC{qBit 已完成？}
+
+    QC -->|未完成| WD[等待；保持 下載中]
+    QC -->|錯誤或缺少檔案| BD[Notion：阻塞]
+    QC -->|已完成| DC[Notion：下載完成]
+
+    DC --> ST[Stage：copy qBit content 去 media staging]
+    E2[入口：檔案已 staging] --> ST
+    ST -->|Copy 失敗| BS[Notion：阻塞]
+    ST -->|成功| INV[Inventory staging]
+    E3[入口：organize request] --> INV
+    INV --> MAP[Agent 建立 episode-map.json 或電影計劃]
+    MAP --> MA{需要批准？}
+
+    MA -->|需要| AP[用戶批准 mapping]
+    AP --> MAP
+    MA -->|不需要| TY{媒體類型？}
+
+    TY -->|劇集| NFO[生成 episode NFO]
+    NFO --> ORG[整理劇集 candidate]
+    ORG -->|衝突| BC[Notion：阻塞]
+    ORG -->|成功| VER[驗證劇集 candidate]
+
+    TY -->|電影| MOV[整理電影 candidate]
+    MOV -->|衝突| BC
+    MOV -->|成功| VMOV[驗證電影 candidate]
+
+    E4[入口：verify request] --> VER
+    E4 --> VMOV
+    VER -->|失敗| BV[Notion：阻塞]
+    VMOV -->|失敗| BV
+    VER -->|通過| EXIST{Library 已有 folder？}
+    VMOV -->|通過| EXIST
+
+    EXIST -->|新劇集或電影| PROM[deploy new：將 candidate promote 入 library]
+    E5[入口：promote request] --> PROM
+    PROM -->|Rename 失敗| BP[Notion：阻塞]
+    PROM -->|成功| DONE
+
+    EXIST -->|已有劇集| REP[準備 replacement；判定見 analysis.md 矩陣]
+    E6[入口：replace request] --> REP
+    REP -->|範圍或目標不清楚| AR[要求用戶批准 replacement]
+    AR --> REP
+    REP -->|Rename 失敗| BR[Notion：阻塞；可行時 rollback]
+    REP -->|成功| DONE
+
+    E7[入口：candidate 已驗證或 done request] --> DONE
+    DONE --> POST{Done 後可選工作？}
+    POST -->|沒有| END[出口：完成]
+    POST -->|TMM| TMM[用戶手動執行 TMM]
+    TMM --> JF[可選 Jellyfin scan]
+    POST -->|只做 Jellyfin| JF
+    JF --> END
+```
+
+Entries:
+
+| 入口 | 觸發方式 | 必要證據 | 第一個動作 |
+|---|---|---|---|
+| `target` | 用戶建立或查看 todo row | Notion row 存在 | 等 torrent；不操作 qBit |
+| `download` | 用戶已加 qBit torrent 或要求同步 | qBit URL／auth config；Notion row candidates | 匹配 torrent 同單一 row；`task bind` |
+| `process-completed` | 用戶要求處理所有已完成 torrent | qBit list；Notion rows | 一次處理一支已完成 torrent |
+| `stage` | qBit torrent 已完成 | 完整 qBit state；qBit→本機 path mapping | Copy 去 media staging |
+| `organize` | 檔案已搬到 media staging | Staging root；mapping | Inventory 後整理 |
+| `verify` | Candidate 已存在 | Candidate root；mapping 或電影 folder name | 執行本地驗證 |
+| `deploy new` | 新劇集／電影 candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
+| `deploy replace` | 已有劇集 candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap（語義見 §Deploy） |
+| `done` | Candidate 已驗證並放入 library | Verify report；最終路徑 | `task sync` 應用 `完成` |
+| `post-done` | 用戶要做 metadata 或 library scan | TMM 確認或 Jellyfin config | 執行可選手動／自動步驟 |
+
+Exits:
+
+| 出口 | 意思 | Notion 狀態 | 恢復動作 |
+|---|---|---|---|
+| `WAIT_TORRENT` | Todo 存在但未揀 torrent | `待決定` 或 `待下載` | 用戶加 torrent 入 qBit |
+| `IGNORE_UNRELATED` | qBit torrent 沒有匹配 tracked row | 不變 | 不需要 |
+| `WAIT_MATCH` | 多個 Notion rows 匹配 | 不變 | 用戶選擇 row |
+| `WAIT_DOWNLOAD` | qBit torrent 未完成 | `下載中` | 完成後重跑 `stage` |
+| `BLOCK_DOWNLOAD` | qBit error、missing files 或未知狀態 | `阻塞` | 用戶修復 qBit |
+| `WAIT_MAPPING` | 集數身份需要批准 | `整理中` | 用戶批准 mapping |
+| `BLOCK_CONFLICT` | Destination 或 basename 衝突 | `阻塞` | 用戶解決衝突 |
+| `BLOCK_VERIFY` | Candidate video／NFO 驗證失敗 | `阻塞` | 重跑 organize 或修正 mapping |
+| `WAIT_REPLACE` | Replacement scope／target 未批准 | `驗證中` | 用戶批准 replacement |
+| `BLOCK_RENAME` | Promote／replace rename 失敗 | `阻塞` | 需要時 restore backup；重試 |
+| `DONE` | 檔案整理完成 | `完成` | 可選 TMM／Jellyfin |
+| `POST_DONE` | TMM／Jellyfin 已完成 | `完成` | 不需要 |
+
+判斷條件（qBit 完成條件、匹配規則、整理規則、TMDB 規則、Done 條件）
+喺 `SKILL.md` 各節 — 呢度唔重複。
+
+## Services
+
+### qBittorrent
+
+Auth is layered: an optional proxy in front of qBittorrent (tinyauth/nginx) may
+require HTTP Basic auth, while qBittorrent itself needs none, a cookie login, or
+a Bearer API key.
+
+Environment:
+
+```text
+MC_QBIT_URL
+MC_QBIT_AUTH          # auto | none | cookie | bearer; default auto
+MC_QBIT_API_KEY       # bearer mode
+MC_QBIT_USER          # cookie mode
+MC_QBIT_PASSWORD      # cookie mode
+MC_QBIT_PROXY_USER    # optional proxy Basic auth
+MC_QBIT_PROXY_PASSWORD
+```
+
+Modes:
+
+- `auto`: bearer when `MC_QBIT_API_KEY` is set, else cookie when both
+  `MC_QBIT_USER` and `MC_QBIT_PASSWORD` are set, else none.
+- `none`: no qBittorrent auth; refuses stray credentials.
+- `cookie`: POSTs `username`/`password` to `/api/v2/auth/login` as
+  `application/x-www-form-urlencoded` and reuses the returned `SID` cookie.
+  Works on qBittorrent < v5.2.
+- `bearer`: sends `Authorization: Bearer <MC_QBIT_API_KEY>`; requires
+  qBittorrent v5.2.0+/WebAPI v2.14.1+.
+
+Proxy Basic auth needs both `MC_QBIT_PROXY_USER` and `MC_QBIT_PROXY_PASSWORD`.
+Proxy Basic + cookie login is supported. Proxy Basic + Bearer is refused: a
+single `Authorization` header cannot carry both schemes, so use cookie login
+behind the proxy, a separate API ingress, or a proxy API-key header.
+
+Every request sends `Referer` and `Origin`.
+
+CLI:
+
+```bash
+media-curator qbittorrent list
+media-curator qbittorrent list --complete
+media-curator qbittorrent export <hash> <path>
+media-curator status --source job --job-root <job-root>
+```
+
+`status --source` is a source selector (`all`, `notion`, `qbittorrent`,
+`job`), not a filesystem path.
+
+Complete states:
+
+```text
+uploading
+stalledUP
+forcedUP
+queuedUP
+pausedUP
+stoppedUP
+```
+
+Require `progress == 1` and `completion_on > 0`.
+
+### Notion
+
+REST only. Base URL `https://api.notion.com`; every request sends
+`Notion-Version: 2026-12-01`. Credentials come from `MC_NOTION_TOKEN` and
+`MC_NOTION_DATA_SOURCE_ID` in `scripts/.env` only.
+
+Database: `428494c3-1912-81c9-bc35-000b5d0b5b22`
+Data source: `collection://428494c3-1912-81c9-bc35-000b5d0b5b22`
+
+Schema:
+
+| Property | Type | Values |
+|---|---|---|
+| `名稱` | Title | User-provided target name |
+| `類型` | Select | `電影`, `劇集` |
+| `季度` | Number | Series season; blank for movies |
+| `發佈年份` | Number | Release year of this Notion row: season release year for TV rows, movie release year for movies; blank when unknown. Not the show-level year in the episode map `series.year`. |
+| `狀態` | Select | Canonical: `待決定`, `待下載`, `下載中`, `下載完成`, `整理中`, `驗證中`, `完成`, `阻塞` |
+| `Context` | Rich text | Agent state block |
+| `Torrent 檔案` | Files | Exported `.torrent` |
+| `TMDB ID` | Number | TMDB show id for `劇集` or movie id for `電影`; not a season or episode id; blank when ambiguous |
+| `備注` | Rich text | User-owned notes |
+
+Property ownership: `名稱`, `類型`, `季度`, `發佈年份`, `TMDB ID`, `備注` are
+user-owned. `狀態` is written by `task sync` (evidence) and `notion set-status`
+(judgment) per the table above. `Context` is written by `notion set-context`
+only, whole-block. `Torrent 檔案` by `notion attach-torrent` only. The live
+database may still expose the legacy select options `待字幕` and `待配對`; no
+task writes them — leave them in place.
+
+Commands and endpoints:
+
+| Command | Endpoint | Writes |
+|---|---|---|
+| `notion list` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
+| `notion set-status <page-id> 下載中\|整理中\|驗證中` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
+| `notion set-context <page-id> --file <context-file>` | `PATCH /v1/pages/{page-id}`, `Context` rich text | whole `Context` block |
+| `notion attach-torrent <page-id> <torrent-file>` | file upload, then `PATCH /v1/pages/{page-id}`, `Torrent 檔案` | one `.torrent`, max 20 MB |
+| `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select | evidence status |
+
+`task sync` safe transitions:
+
+| Evidence | Action |
+|---|---|
+| qBit complete + `待下載`/`下載中` | `下載完成` |
+| Job `done` + verification passed + row not `阻塞`/`完成` | `完成` |
+| qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
+| `阻塞` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
+| Missing row or torrent | Report only; never create a row, stop on zero or multiple normalized title + season candidates |
+| Notion `完成` | Never overwritten |
+
+Context block — `notion set-context` replaces the entire `Context` property
+with this block and nothing else. Every write carries the accumulated block —
+never a delta, otherwise a later write erases the earlier record:
+
+```text
+Job ID:
+Execution host:
+Stage:
+Next action:
+qBit hash:
+Paths:
+Evidence:
+Blockers:
+Last result:
+```
+
+Do not overwrite `備注`. The agent never creates a row.
+
+### tinyMediaManager
+
+- Manual only.
+- Do not call its API.
+- Optional after `完成`.
+
+### Jellyfin
+
+- Optional after `完成`.
+- May be triggered by the agent or the user.
+- Do not block `完成` on Jellyfin results.
+
+## Deploy
+
+Supported execution:
+
+- Local filesystem.
+- SMB or network mount exposed as a normal filesystem path.
+- Windows, macOS, or Linux agent hosts.
+
+Required paths: `source_path`, `staging_root`, `candidate_root` (outside the
+active Jellyfin library), `library_root`, `job_root` — see `formats.md`.
+
+Notion setup: REST per §Services; share database
+`428494c3-1912-81c9-bc35-000b5d0b5b22` with the integration or reads and
+writes fail. Nothing Notion-related goes in `config.example.jsonc`. Tokens stay
+in `.env`; never in prompts, job state, or `Context`.
+
+Transfer rules:
+
+- qBittorrent to staging: `copy`. The qBittorrent source is never deleted.
+- Organize within the media filesystem: `move` by default; `copy` is optional.
+- No copy checksum or size verification.
+- Stop when rename fails.
+
+### Deploy new
+
+```bash
+media-curator task deploy new \
+  --candidate-root <item> \
+  --destination-root <library-target> \
+  --job <job.json> [--dry-run]
+```
+
+- `destination_root` must not exist.
+
+### Deploy replace
+
+```bash
+media-curator task deploy replace \
+  --candidate-root <item> \
+  --target-root <existing-target> \
+  --scope season --season <n> \
+  --job <job.json> [--delete]
+```
+
+Season scope (default):
+
+- Destination season folder **exists** → backup + swap: the target season
+  folder is renamed to `.backup-YYYYMMDD-HHMMSS`, the candidate season folder
+  is renamed into its place.
+- Destination season folder **missing** → **pure add** 〔CLI 待辦〕: no
+  backup (nothing to back up), the candidate season folder is promoted directly
+  into `target_root/Season {n:02d}` (always zero-padded). Dry-run reports
+  `backup = null` plus 「新增，冇 backup」.
+- Inheritance (season scope): missing episode NFOs and artwork at the same
+  relative path inside the swapped season are copied from the target into the
+  candidate before the swap. Show-level inheritance (`tvshow.nfo` and root
+  artwork from the target show root) is **not** performed 〔CLI 待辦〕 — the
+  target show root is never touched by a season swap.
+- A failed promotion is rolled back to the target when possible.
+
+Series scope (explicit approval required; whole-show swap):
+
+- Candidate replaces the entire show folder; backup + swap as above.
+- All missing-file checks apply across the whole show tree.
+
+`--delete` 〔CLI 待辦；current flag name `--allow-partial-replacement`〕:
+
+- `--delete` deletes nothing. It permits the replacement when the candidate
+  lacks files the target has: those target-unique files are moved into the
+  backup, never deleted. Backups are never deleted automatically.
+- Without it, a candidate that lacks target files is refused before any write.
+- Lossy replacement is a Manual judgement (analysis.md matrix group 5): the
+  agent presents the diff evidence, asks the user, and records the intent in
+  `Context`.
+
+Rules:
+
+- Every deploy requires user approval; the dry-run JSON is the plan artifact.
+- Season replacement is the default; whole-series replacement needs explicit
+  approval.
+- Require `verify_status == "passed"` before deploy.
+- Prefer the Notion `TMDB ID` for target identity; if blank, use the single
+  exact local NFO id; normalized title + `類型` + `季度` decide scope, year is
+  a tie-breaker only.
+- Keep the generated backup until the user explicitly deletes it.
+
+### Case matrix
+
+Full torrent-content × existing-media judgement lives in `analysis.md`
+(M01–M20). Summary:
+
+| Case | Verdict |
+|---|---|
+| Single new media, target does not exist | `task deploy new` |
+| Existing media, different release group | `task deploy replace` after explicit approval |
+| Existing media, minor update or additional files | Manual (matrix group 5) — present diff, ask intent, record in `Context` |
+| Season folder missing on target | Pure add via `deploy replace --scope season` (decision #2) |
+| Finished multi-episode collection | One staging root with per-file mapping |
+| Active / on-air RSS | Blocked — wait for the collection to finish |
+| One torrent with multiple TV seasons | Season-by-season replace, or series scope with explicit approval |
+| One torrent with multiple movies | Blocked — split the release first |

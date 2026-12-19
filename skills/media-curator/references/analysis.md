@@ -1,0 +1,371 @@
+# 情境分析：結構識別 × 判定矩陣
+
+Agent 判斷知識嘅唯一來源，兩部分一條鏈：**Part 1** 由 torrent 檔案樹識別
+metadata（集數／季／特集），**Part 2** 按識別結果查判定矩陣決定點樣行。
+數據形狀（路徑／job／episode-map／命名）見 `formats.md`；流程行為（狀態／
+服務／deploy 語義）見 `workflow.md`；決策歷史同開放問題見 `status.md`。
+
+引用慣例：矩陣每一行有 **M 編號**（M01–M20）。A 軸標準化 A1–A11
+（A10＝partial 揀選下載、A11＝單一集）；T1–T7 係 A 軸嘅用戶語言別名。
+
+---
+
+# Part 1 — Torrent 結構識別指令
+
+由 15 個真實 curated torrent（2026-12 收集；14 個原有＋1 個 YuYuYu
+franchise 包）實證得出。本部分定義 **agent 點樣由 torrent 檔案樹識別
+metadata**，唔定義 deploy 判定。
+
+## 1.0 鐵律
+
+1. **Release group tag 唔係身份**：所有 `[...]` 括號組（`[VCB-Studio]`、
+   `[DMG&EMD&VCB-Studio]`、`[7³ACG]`）先剝掉先做識別。同一 torrent 唔同
+   folder 可以由唔同 group 聯名（AoT 五個 folder 五種組合）。
+2. **Folder 名嘅 season 唔等於 TMDB season**：`The Final Season` = TMDB S4；
+   S4 folder 入面嘅 `[88-90]`/`[91-94]` 反而係 S0 特集。一切以 TMDB 對表。
+3. **檔名編號先係事實，TMDB 係裁決**：編號 scheme 唔一致係常態，唔係異常。
+4. **集數對表驗證**：folder 影片數 vs TMDB season 集數（25/12/22/28 = AoT
+   S1–S4）對得上先算高信心；對唔上就要解釋（絕對編號／缺集／特集混入）。
+
+## 1.1 編號 scheme 分類（實證全集）
+
+| Scheme | 例子 | 處理 |
+|---|---|---|
+| 顯式 `SxxExx` | Kamisama `S01E01` | 直接映射，高信心 |
+| Root 純數字 `NN`／`- NN` | Hoshikuzu `[01]`、Saijo ` 01`、Shigatsu `- 01` | 無 season token：由 torrent 標題＋集數 vs TMDB S1 推斷季 |
+| **絕對連續編號跨 folder** | AoT `[01]–[94]`、TenSura `[01]–[72]` | 唔好逐 folder 重置；建 absolute→(season,episode) 全局對表（AoT 1–25→S1、26–37→S2、38–59→S3、60–87→S4） |
+| **分數編號 `NN.5`／`NN.9`** | TenSura `[24.9]`、`[36.5]` | 場間回顧／閑話特集 → TMDB S0，唔入主季 |
+| 子資料夾重新由 01 開始 | 猫猫的呢喃 `[01]–[24]` | 要 offset：S2 minis ＝官方第25–48話 → S0E25–46＋E49–50（**跳過** USJ 特備 E47–48） |
+| **章節 folder（franchise pack）** | YuYuYu `Washio Sumi`/`Yuusha`/`Dai Mankai` | 章節名↔TMDB season 名對表＋每 folder 集數驗證（6/6/12）→ 章節内純數字映射到 season 子範圍（Washio=S2E1–6、Yuusha=S2E7–12；一個 season 可跨兩個 folder） |
+| OVA／OAD 具名檔 | Shigatsu `OVA - Moments`、Kyoukai `00 OVA`、AoT `OAD01(3.5)` | 對 TMDB S0 標題表；`(3.5)`／`(0.5A)` 係插入位置提示 |
+| Release 自設 `[SPxx]` tag | Moozzi2 `[SP00]`、`[SP01]` | **類型桶**（menu/NCOP/NCED），唔係 TMDB 特集號，必須無視 |
+
+## 1.2 特集擺位 taxonomy（全部實證）
+
+1. **專屬頂層 folder**：`OADs/`（AoT）、`OAD Series/`＋`Coleus no Yume/`
+   （TenSura）、`SPs/`（VCB 通用）→ 映射 TMDB S0。
+2. **季 folder 內分數檔**：`[24.5]` 一族 → S0（見上表）。
+3. **Root 混入**：Kyoukai `00 OVA`、ep13（TMDB S0E1）；Shigatsu OVA。
+4. **中文命名 mini-series folder**：`猫猫的呢喃` — folder 名唔係 show 名，
+   入面檔案用羅馬字（`Maomao no Hitorigoto S2`）。
+5. **電影單獨頂層 folder**：`Guren no Kizuna` → **獨立 TMDB movie 876792**，
+   永遠唔係 S0。
+6. **SPs 内藏整套獨立短篇系列**：Churutto `[01]–[12]` 喺 `Dai Mankai/SPs` —
+   TMDB 獨立 series（tv/117786），母 show S0 亦有重複 listing（E8–19）。
+   揀一邊，唔准兩邊都入；**junk prefilter 唔准一刀切 SPs**。
+7. **`[00]` 回顧檔**：`Yuusha no Shou [00]` ＝ S1 總集編「ひだまり」→ S0E7
+   （2021 年 47 分版 → S0E20，runtime 分）。集數 0 檔入特集排查，唔可以跳過。
+8. **Movie pack 内嘅電影可以係 TV 集數嘅劇場剪輯**：YuYuYu 三部曲＝
+   S2 E1–6 同一故事嘅另一 cut — 查内容重疊，避免同 TV 集數重複計數。
+
+**Junk 判準（唔入集數表）**：NCOP／NCED／PV／CM／Menu／`Non Telop`／
+Commentary／Making。裁決依據＝**TMDB S0 有冇收錄**：Hoshikuzu、Saijo、
+Welsh & Shedar 嘅 TMDB S0 都係 404 → 呢啲 torrent 所有非主季影片一律 junk。
+**陷阱**：TMDB 有時用唔同粒度收錄（AoT Chibi Theater 2–4 日併一集 vs
+Chimichara 逐日一檔）→ 冇 1:1 映射，flag 俾用戶，唔好自動併。
+
+## 1.3 TMDB 模型陷阱
+
+- **絕對編號做單一 Season**：药屋 S2 唔係 TMDB Season 2（404）——標準模型
+  係 S1 共 72 集，S2 廣播集＝S1E25–48。分季只存在於 episode group。
+- **特集插隊**：S0 編號唔連續（USJ 特備插喺 E47–48；AoT Final Chapters =
+  S0E36/37 喺 S4 之後）。
+- **同 show 兩個 entry**：Hoshikuzu 2024 真人版（tv/252411）唔好撞正版
+  （tv/217404）。
+- **跨源收錄位置唔同**：TMDB 將 Washio TV 放 S2、三部曲放獨立 movie；
+  TVDB 就將部曲放 Specials；Churutto 有雙 listing（獨立 series＋母 show
+  S0）。**按標題＋日期對，唔按 season index 對；同一內容只入一處。**
+- **junk token 詞表（實證）**：`Announcement`／`Game CM`／`Blu-ray CM`／
+  `PV`／`NCOP`／`NCED`／`IV`／`MV`／`Web Preview`／`Transformation Sence`／
+  `On Air Ver.`＝類型桶；大細唔係内容訊號（12.3GB 嘅 IV 都係 bonus）。
+- 查證次序：TMDB season 頁 → Wikipedia 集數表 → 庫內 `tvshow.nfo` tmdbid
+  （唯一可信嘅庫內欄位）。
+
+## 1.4 非標準內容結構（Blocked/Manual 家族）
+
+| 結構 | 例子 | 處理 |
+|---|---|---|
+| **BDMV raw disc image** | 天氣之子 5 碟 729 檔 | 冇單一影片檔；Blocked — 要 MakeMKV remux 揀 main playlist（`.mpls`），之後先行正常 movie 流程 |
+| **多版本同片** | Violet Evergarden 劇場版 1080p＋2160p DoVi＋2160p SDR | 用戶揀版本；DoVi 為主時 SDR 係 fallback |
+| **導演 collection** | 新海誠 6 檔 5 片 | M16 — 拆；TMDB 冇 collection id 可綁 |
+| **單集 torrent** | Welsh & Shedar `- 11` | 部分季：映射 S1E11，缺 1–10/12 → M20／A10 家族 |
+| **碟內附字幕** | 药屋 `.scjp.ass`／`.tcjp.ass`、钢铁侠3 外掛 `.ass` | 字幕凍結政策：organize 唔搬，留 staging |
+
+## 1.5 特集 → S0EXX 匹配指令集
+
+目的：將非主季影片（fractional／具名 OVA／OAD folder／mini-series）映射到
+TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
+
+**信號階梯（優先次序）**：
+
+1. **檔名顯式標題**（最強）：`OVA - Moments`、`00 OVA` → 直接對 TMDB S0
+   標題（Moments = Shigatsu S0E01）。
+2. **插入位置 token**：`X.5`／`X.9`／`(3.5)`／`(0.5A)`／`(16.5B)` →
+   推斷廣播窗口（夾喺邊兩話之間）。例：TenSura `[24.9]` 喺 S1 終話 24 同
+   S2 首話 25 之間 → 場間特別篇。
+3. **廣播窗口對表**：由 TMDB season 頁／Wikipedia 放送表攞相鄰主集
+   放送日 → 揾 S0 入面唯一放送日落喺窗口嘅 entry。日文 Wikipedia
+   放送表嘅特集行（JP標題＋放送日）係樞軸：令檔名 token 同 TMDB
+   S0 entry 接得上。
+4. **JP標題 ↔ TMDB EN標題對照**：閑話「ヒナタ・サカグチ」＝ S0E07
+   'Digression: Hinata Sakaguchi'。雙邊對照先算驗證，單邊唔算。
+5. **Runtime 佐證**：分辨回顧篇（~24 min）同真特別篇；亦係拆「同名唔同
+   内容」嘅工具。**fallback 次序：TMDB episode 頁 runtime →
+   JP-Wikipedia runtime → ffprobe（本地檔在場時）**。0-byte 合成 fixture
+   世界冇 runtime — 依賴 runtime 嘅 eval 案一律標「預期歧義」，ambiguous
+   判定為正確答案。
+6. **粒度衝突 → 唔自動匹配**：源檔逐日一檔但 TMDB 2–4 日併一集
+   （AoT Chimichara vs Chibi Theater）→ flag 俾用戶揀，唔准自動併。
+
+**信心評級規則**：
+
+| 證據 | 信心 |
+|---|---|
+| 階梯 1 或「3＋4 雙邊對上」 | 高 |
+| 淨係 3（窗口唯一）或 4（標題近譯） | 中 |
+| 淨係 2（位置推斷）或窗口多過一個候選 | 低 → 唔寫入 mapping，列用戶問題 |
+
+**不准做**：位置推斷單獨作準；自動併粒度唔一致嘅特集；信庫内 NFO 集數。
+
+## 1.6 Agent 流程（取代 TMM 手動調號）
+
+1. Decode torrent（`features/torrent`）→ 檔案樹。
+2. 剝 group tags → 識別編號 scheme（§1.1 分類）。
+3. 網上查證 TMDB（season 頁＋Wikipedia 集數表）→ 對表＋集數驗證。
+4. 特集逐檔分類（§1.2 taxonomy＋junk 判準）。
+5. 產出 episode-map（`tmdb_episode_id` 由 TMDB API／頁面補齊）＋信心評級。
+6. 低信心／歧義項列清問用戶（`status.md` Q 表有現成清單）。
+7. `task organize`＋`task nfo` 落盤 — TMM 手動調號呢步由 mapping＋NFO
+   任務完全取代；TMM 保留做可選人手 scrape。
+
+## 1.7 15 torrent 實證結果表
+
+| Torrent | TMDB | 映射摘要 | 信心 |
+|---|---|---|---|
+| Kamisama Kiss S01 | tv/62741 | S1E1–13 | 高 |
+| Hoshikuzu Telepath | tv/217404 | S1E1–12；SPs junk | 高 |
+| Saijo no Osewa | tv/312849 | S1E1–12；Extra junk | 高 |
+| 药屋 S2 | tv/220542 | 主線＝S1E25–48；minis＝S0E25–46＋E49–50 | 高／中 |
+| Welsh & Shedar - 11 | tv/335788 | S1E11（部分季） | 高 |
+| Shigatsu TV+OVA | tv/61663 | S1E1–22＋S0E1 Moments | 高 |
+| AoT 全包 | tv/1429 | abs 1–94 → S1–S4；OAD→S0E7,13–19；88–94→S0E36–37 | 高 |
+| TenSura 全包 | tv/82684 | abs 1–72 → S1–S3；分數/OAD/Coleus→S0；Guren→movie/876792 | 高／中 |
+| Violet Evergarden 劇場版 | movie/533514 | 多版本（DoVi 主）；SPs junk | 高 |
+| 新海誠 collection | 5×movie（見 §1.4） | 導演 collection；星之聲 TV/DVD 兩版本 | 高 |
+| 钢铁侠3 | movie/68721 | 單片 4K HDR＋外掛 ass；檔名無年份，hash 名 torrent | 高 |
+| 天氣之子 BDMV | movie/568160 | raw disc 5 碟 → remux 先 | 高 |
+| YuYuYu franchise 全包 | tv/71493＋3 movie＋tv/117786 | 章節 folder→season 子範圍（一季跨兩 folder）；`[00]`→S0E7；Churutto→117786 S1；三部曲＝S2E1–6 另一 cut；139 檔中 55 叙事＋84 junk | 高 |
+| Kyoukai no Kanata（Anaskali） | tv 待查 | S1 E1–12；`00 OVA`＋Idol Saiban #1–5 → S0（EXX 待查） | 中（用户 note 佐證，未深查） |
+| Tasogare Otome（ANK-Raws） | tv 待查 | S1 E1–13（**E13＝隱形特集 S0E1，用户 note 佐證**）；CM/PV/Info/Creditless＝junk；Audio commentary flac＝junk sidecar | 中（用户 note 佐證，未深查） |
+
+詳細逐檔映射表＋引證（TMDB/Wikipedia URL）存 session 研究記錄；低信心
+項列 `status.md` Q 表待用戶逐項拍板。
+
+**範圍聲明：本部分只研究 torrent 結構。現有媒體庫（B 軸）對表係下一階段**，
+另行處理。
+
+---
+
+# Part 2 — 判定矩陣（torrent 內容 × 現有媒體）
+
+判斷矩陣，用嚟決定一個 release 點樣行。路徑詞彙以 `formats.md` 為準；
+狀態同 stage 規則以 `workflow.md` 為準；deploy 語義以 `workflow.md` §Deploy
+為準；決策記錄喺 `status.md`。
+
+## 2.1 軸線
+
+- **A 軸 — torrent 內容**（organize 之前用 `inventory` 檢查 staging 得出）。
+  標準化 A1–A11：A1 單一電影、A2 一季完整 pack、A3 多季已完結、
+  A4 on-air／未完結季、A5 只有特別篇、A6 多電影、A7 多劇集 collection、
+  A8 電影＋劇集混合、A9 淨 extras／字幕、A10 partial 揀選下載、
+  A11 單一集。（T1–T7 係用戶語言別名。）
+- **B 軸 — 同一 show/movie 喺 `library_root` 下有冇現有媒體**
+  （deploy 規劃之前由 agent 檢查檔案系統得出）。
+
+## 2.2 判定
+
+- **Standard**：完整流程 `bind → stage → organize → nfo → verify → deploy new`。
+- **Replace**：同一條流程，但用 `deploy replace`，必須用戶明確審批。
+- **Manual**：流程照行，但個分岔需要用戶決定；冇一條直路 CLI 路徑 — 停低問。
+- **Blocked**：喺 stage 或 organize 之前停低；只報告，除咗 `task sync`
+  嘅證據寫入之外，唔郁 Notion 狀態。
+
+檔案層面嘅阻擋永遠唔會寫 Notion `阻塞`；`阻塞` 只會由 qBittorrent 證據經
+`task sync` 寫入。檔案層面嘅問題只向用戶報告，row 保留現時嘅判斷狀態。
+
+## 2.3 矩陣（按情境本質分組）
+
+M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體）係行內資料。
+
+### 組 1 — 全新收錄（library 冇同名嘢，零衝突）
+
+| M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
+|---|---|---|---|
+| M01 | A1 單一電影 | 冇 | Standard |
+| M04 | A2 一季完整 pack | show 冇 | Standard |
+| M09 | A3 多季已完結 | 冇 | Standard（多季 mapping 先審批） |
+| M13 | A5 只有特別篇 | show 冇 | Standard |
+
+### 組 2 — 重複（相同 release 已存在，零動作）
+
+| M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
+|---|---|---|---|
+| M03 | A1 單一電影 | 相同 release 已存在 | Skip — 報告重複 |
+| M08 | A2 一季完整 pack | 相同一季已存在 | Skip — 報告重複 |
+
+### 組 3 — 補缺（現有 show 缺嗰季／特別篇 folder，純新增）
+
+| M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
+|---|---|---|---|
+| M05 | A2 一季完整 pack | show 存在，該季 folder 冇 | Replace — 純新增（決定 #2；**CLI 待辦**：現時執行會喺 backup rename fail） |
+| M14 | A5 只有特別篇 | show 存在，`Season 00` 冇 | Replace — 純新增（決定 #2，同 M05） |
+
+### 組 4 — 對等替換（candidate 覆蓋齊 target，零損失）
+
+| M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
+|---|---|---|---|
+| M02 | A1 單一電影 | 同名 movie folder，唔同 release | Replace（明確審批） |
+| M06 | A2 一季完整 pack | 同一季存在，完全重疊 | Replace（明確審批） |
+| M10 | A3 多季已完結 | show 存在，torrent 覆蓋晒全部季 | Replace `scope series` 或逐季 loop（明確審批） |
+| M15 | A5 只有特別篇 | show 存在，`Season 00` 存在 | Replace `--scope season --season 0`（明確審批） |
+
+### 組 5 — 有損失替換（candidate 覆蓋唔齊 → Manual）
+
+| M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
+|---|---|---|---|
+| M07 | A2 一季完整 pack | 同一季存在，candidate 缺 target 檔案 | Manual — 呈現 diff 證據＋問意圖；意圖記入 `Context`（決定 #4） |
+| M11 | A3 多季已完結 | show 存在，target 有 torrent 冇嘅季 | Manual — 呈現證據＋問意圖；意圖記入 `Context`（決定 #4） |
+
+### 組 6 — 內容結構封鎖（torrent 本身唔可收錄）
+
+| M | Torrent 內容 (A) | 判定 |
+|---|---|---|
+| M12 | A4 on-air／未完結季 | Blocked — 等季完結 |
+| M16 | A6 多電影 | Blocked — 用戶先拆 release |
+| M18 | A8 電影＋劇集混合 | Blocked — 先拆 |
+| M19 | A9 只有 extras／字幕，冇主影片 | Blocked — 唔係媒體 release |
+
+### 組 7 — 需用戶拆解／個案判定（Manual）
+
+| M | Torrent 內容 (A) | 判定 |
+|---|---|---|
+| M17 | A7 多劇集 collection | Manual — 用戶手動為每個 show 開 row（agent 永不自動開）；拆開或逐劇審批 |
+| M20 | A11 單一集／部分季（任何 B） | Manual — A10 家族：問用戶意圖，意圖記入 `Context`（決定 #4/#5） |
+
+## 2.4 Agent 檢查（每次都做，deploy 規劃之前）
+
+1. `inventory <staging_root>` → 將內容分類入 A1–A11。
+2. 讀 `library_root`（或 `--target-root` 候選）→ 分類 B 軸。
+3. 一個 release 對應一個 Notion row；零個或者多個 match → 停
+   （永遠唔會自動開 row）。
+4. 任何 deploy 之前要 `verify_status == "passed"`（CLI 會強制）。
+
+## 2.5 Replace 審批
+
+- 每次 deploy 都要用戶審批（dry-run JSON 就係 plan artifact）。
+- 預設季級 scope；全劇 scope 要明確審批。
+- `--delete`（舊名 `--allow-partial-replacement`，決定 #3 改名）要用戶
+  明確接受 target 獨有嘅檔案會被掟入 backup。
+- Backup 永遠唔會自動刪除。
+
+## 2.6 詳解
+
+### M01 · M04 · M09 · M13 — 全新收錄（`deploy new`）
+
+- Entry：標準流程；movie 用 `organize movie`，series 用已審批 mapping 嘅
+  `organize series`。
+- 檢查：`destination_root` 必須唔存在；多季／特別篇嘅 mapping 先經用戶審批。
+- 審批：deploy dry-run plan。
+- 指令：`task verify series|movie`、`task deploy new`。
+- Notion：標準狀態；stage 到 `done` 之後由 `task sync` 寫 `完成`。
+- 失敗：destination 已存在 → 錯誤，stage 唔會前進；agent 重新檢查 B 軸。
+- Done：deploy exit 0 → `task sync` → `完成`。
+
+### M02 — 同名電影、唔同 release（`deploy replace`）
+
+- Entry：標準流程；deploy 分岔。`target_root` = 現有 movie folder。
+- 語義：scope `series` 做全 folder 互換（backup → promote）。
+- 檢查：dry-run `missing_files` 必須係空（target 檔案全部喺 candidate，
+  或者係可繼承 `.nfo`／artwork）；唔空 → 落 M07 規則。
+- 審批：flow 同 M06/M07 家族 — dry-run plan → 一次過用戶決定；
+  `missing_files` 空 → 一個 YES 完事。
+- 指令：`task verify movie`、`task deploy replace --scope series`。
+- 失敗／Done：同 M06。
+
+### M03 · M08 — 重複／已部署
+
+- 檢查（三層全吻合先算重複）：release tag／group ＋ 主影片相對路徑集合
+  ＋ 逐檔 byte size（inventory 兩邊各一次）。
+  - 檔名／tag 唔同 → 唔係重複 → M02/M06。
+  - 集合唔同 → 唔同 release → M02/M06/M07。
+  - 集合同＋多 extras → 超集 → M02/M06 審批。
+  - 集合同＋size 全同 → 重複。
+- 行動：唔 deploy、唔郁 Notion；報告重複，row 保持原狀（通常 `完成`）。
+- 歧義 → 停，附兩邊 inventory 對照問用戶。Notion `完成`／TMDB ID 係
+  context 唔係證據。
+
+### M05 · M14 — 為現有 show 加新一季／特別篇 folder（決定 #2）
+
+- 語義（CLI 已決定要修）：`deploy replace --scope season --season <n>` 喺
+  destination 季 folder **唔存在**時 → 唔做 backup（冇嘢好 backup），
+  直接 promote candidate 季 folder 入 `target_root/Season {n:02d}`
+  （零填充）。Folder 存在 → backup + swap。同一改動覆蓋 `Season 00`（M14）。
+- Show-level 繼承唔做（決定 #6）：season swap 唔掂 target show root。
+- 審批：dry-run 明示「呢季係新增，冇 backup」。
+- 指令：`task verify series`、`task deploy replace --scope season --season <n>`。
+- Done：deploy exit 0 → `task sync` → `完成`。
+- （實作狀態：待辦，見 `status.md` 決定 #2。）
+
+### M06 — 同一季、唔同 release group（`deploy replace --scope season`）
+
+- Entry：標準流程；deploy 分岔。
+- 檢查：dry-run `missing_files` 必須係空（target 嘅集數／extras 全部
+  喺 candidate 入面，或者係可繼承嘅 `.nfo`／artwork）；target 嘅
+  `Season NN` folder 必須存在。
+- 審批：replace 一次過審批；要講明 backup 後綴同損失（`missing_files`
+  係空嘅話就冇損失）。
+- 指令：`task deploy replace --scope season --season <n>`。
+- Notion：標準狀態；檔案層面嘅阻擋唔會寫 `阻塞`。
+- 失敗：`missing_files` 唔係空 → 落 M07。
+- Done：deploy exit 0 → `task sync` → `完成`；報告 backup 路徑。
+
+### M07 — candidate 缺 target 檔案（Manual，決定 #4）
+
+- 冇通用規則。Agent 呈現 diff 證據（replaced／lost／gained 計數＋
+  collateral 逐項）→ 問用戶意圖 → 意圖經 `set-context` 記入 `Context`。
+- CLI `--delete`（決定 #3 改名）仍然存在做逃生門，但唔做流程化 gate：
+  用唔用由用戶意圖答覆決定。
+- Folder swap 維持現狀：跨 group 換 release 慣用成個 folder 換。
+- Notion：用戶決定之前唔郁。Done／失敗：同 M06。
+
+### M10 · M11 — 已完結多季 collection
+
+- Entry：標準流程；一個 staging root，跨季逐檔 mapping。
+- 檢查：mapping 乾淨（每個檔案都有無歧義 season／episode）；
+  特別篇入 `Season 00`；organize 之前用戶審批多季 mapping。
+- **M10** torrent 覆蓋晒 target 全部季：兩條 CLI 路徑 —
+  - `deploy replace --scope series`：一次審批、全劇互換；
+    `missing_files` 要係空（否則用戶要接受部分損失）。
+  - 逐季 `deploy replace --scope season --season <n>`：N 次審批、
+    每季獨立 `missing_files` 檢查，show 級中繼資料唔郁。
+    逐季 loop 係較安全嘅預設：爆炸半徑細，其他季零風險。
+- **M11** target 有 torrent 冇嘅季：Manual（決定 #4）— 呈現證據
+  （例如全劇 swap 會將多出嘅季掟入 backup）→ 問用戶意圖：
+  只逐季處理有覆蓋嘅季，定停。意圖記入 `Context`。
+- 冇現有 show → M09。Done：同 M06。
+
+### M12 · M16–M19 — Blocked
+
+- M12 on-air：等季完結。
+- M16 多電影／M18 混合：用戶先拆 release。
+- M17 多劇集：用戶手動為每個 show 開 row（agent 永不自動開）；拆開或者逐劇審批。
+- M19 冇主影片：唔係媒體 release。
+- 共通：喺 stage／organize 之前停；只報告；唔郁 Notion 狀態
+  （`阻塞` 只由 qBit 證據經 `task sync` 寫入）。
+
+## 2.7 Done 條件（所有有執行嘅情境）
+
+Deploy exit 0 → job stage `done` → `task sync` 寫 `完成`
+（終端狀態，永不降級）。報告 release 名、destination、集數範圍、
+extras 數目、replace 結果同 backup 路徑。TMM scrape 同 Jellyfin scan
+係 Done 之後嘅可選步驟，永不回退 `完成`。

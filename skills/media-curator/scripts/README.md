@@ -4,7 +4,8 @@ Deterministic worker for media organization, episode NFO generation,
 verification, and Notion status synchronization. Agent skills may call
 this project, but file and API operations stay deterministic here.
 
-Path names come from `../references/path-contract.md`.
+Path names come from `../references/formats.md` (§Path vocabulary). The
+reference map is `../references/README.md`.
 
 ## Setup
 

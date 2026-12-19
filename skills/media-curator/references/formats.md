@@ -1,0 +1,279 @@
+# Formats contract
+
+The single owner for every data shape the CLI and agents exchange: path
+vocabulary, job file, episode map, and media layout. Behavioral rules (statuses,
+services, deploy) live in `workflow.md`; the doc map is `README.md`.
+
+## Path vocabulary
+
+| Term | Meaning |
+|---|---|
+| `job_root` | The media root that holds `.media-curator/jobs/<job_id>/job.json`. The job file is `<job_root>/.media-curator/jobs/<job_id>/job.json`. |
+| `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. |
+| `library_root` | Destination library parent. |
+| `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
+| `organize_output_root` | Parent where series organize output is written. The series directory is created under it. |
+| `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie library parent>/<movie folder>` for movies. Deploy consumes this path. |
+| `destination_root` | New library path for `task deploy new`; it must not exist yet. |
+| `target_root` | Existing library path for `task deploy replace`. |
+
+Composition:
+
+```text
+job_root           <media root>
+job.json           <job_root>/.media-curator/jobs/<job_id>/job.json
+
+staging_root       Z:/media/staging
+source_path        Z:/Downloads/<release>         # opened by the CLI on this host
+
+series candidate   <organize_output_root>/<series dir>
+movie candidate    <movie library parent>/<movie folder>
+deploy new         candidate_root -> destination_root
+deploy replace     candidate_root -> target_root
+```
+
+A wrong `job_root` is an error, not an empty success: the job must resolve at
+`<job_root>/.media-curator/jobs/<job_id>/job.json`.
+
+For movies, `task organize movie` and `task verify movie` take the movie library
+parent as their positional path and build the item path with `--folder-name`. The
+resulting `candidate_root` is `<parent>/<movie folder>`.
+
+### Not filesystem paths
+
+- `status --source` selects which sources to query: `all`, `notion`,
+  `qbittorrent`, or `job`. It is a source selector, not a path.
+- `--scope` selects replacement scope: `season` or `series`.
+- `--transfer` selects the organize transfer: `move` (default) or `copy`.
+- `--season` is a season number, not a path.
+
+qBittorrent reports its own view of a release as `qbit_content_path` in the
+WebAPI response. That value is live qBit evidence: it is not a job field, not a
+config path, and it is never persisted. Map it to `source_path` before any file
+operation:
+
+```text
+qbit view:      /downloads/Show [Group]/
+CLI/SMB view:   Z:/Downloads/Show [Group]/
+--source-path   Z:/Downloads/Show [Group]/
+```
+
+The two views may be the same string when both hosts share one path, but neither
+implies the other. Only `source_path` reaches file operations.
+
+## Job file
+
+The CLI is the sole writer of `job.json`. `task bind` creates or rebinds it, task
+commands read it, and successful task commands advance the recorded stage. Agents
+never hand-edit the file.
+
+The job file is a local execution join record, not a Notion status tracker.
+`狀態` in Notion stays the source of truth for status; the job file only records
+what the CLI has executed on this host.
+
+Location:
+
+```text
+<job_root>/.media-curator/jobs/<job_id>/
+├─ job.json             # CLI-written
+├─ episode-map.json     # agent-written
+└─ inventory.json       # agent-written inventory output
+```
+
+The CLI writes only `job.json`. It does not create `plan.json`, `events.jsonl`,
+or `reports/`. Any extra review notes are agent-written and are never read by
+the CLI.
+
+Required keys:
+
+```json
+{
+  "job_id": "uuid",
+  "stage": "download",
+  "job_root": "/path/media",
+  "staging_root": "/path/staging",
+  "library_root": "/path/library",
+  "notion_page_id": "uuid",
+  "qbit_hash": "hash"
+}
+```
+
+Optional keys:
+
+```text
+qbit_name
+source_path
+tmdb_id
+media_type
+folder_name
+episode_map_path
+organize_output_root
+candidate_root
+destination_root
+target_root
+verify_status
+nfo_status
+subtitle_status        # auxiliary only; written by `task subtitles`
+blockers
+```
+
+Unknown keys are rejected. Deprecated aliases are read for older job files
+only; current CLI versions never write them.
+
+`source_path` is the release path the CLI can open on this host, directly or
+through an SMB mount. It is recorded by `task bind --source-path` and consumed
+by `task stage --source-path`. The path qBittorrent reports on its own host is
+live qBit evidence only; it is never persisted in job state.
+
+Bind:
+
+```bash
+media-curator task bind \
+  --job-root <job-root> \
+  --staging-root <staging-root> \
+  --library-root <library-root> \
+  --qbit-hash <hash> \
+  --notion-page <page-id> \
+  [--source-path <source-path>] \
+  [--qbit-name <torrent-name>] \
+  [--tmdb-id <id>] \
+  [--job <job.json>]
+```
+
+Rebinding to a different `notion_page_id` or `qbit_hash` is refused. Fixing a bad
+bind means deleting or renaming the job file, a visible action.
+
+Stages:
+
+```text
+download < stage < organize < verify < done
+```
+
+The ladder is monotonic; regressions are refused.
+
+- `task stage` records `stage`.
+- `task organize` records `organize`.
+- `task verify` records `verify` and `verify_status`.
+- `task nfo` updates `nfo_status` but does not advance the stage.
+- `task subtitles` updates `subtitle_status` but does not advance the stage. It is
+  an auxiliary standalone command, never a required pipeline step.
+- `task deploy` requires `verify_status == "passed"` and records `done`.
+
+`replace` is a deploy scope, not a job stage.
+
+## Episode map
+
+```json
+{
+  "series": {
+    "title": "Show",
+    "year": 2026,
+    "tmdb_id": 123,
+    "tvdb_id": 456,
+    "anilist_id": 789
+  },
+  "episodes": [
+    {
+      "file": "Show - 01.mkv",
+      "season": 1,
+      "episode": 1,
+      "title": "Episode One",
+      "tmdb_episode_id": 321
+    },
+    {
+      "file": "Show - SP01.mkv",
+      "season": 0,
+      "episode": 2,
+      "title": "Special Two",
+      "tmdb_episode_id": 654
+    }
+  ]
+}
+```
+
+Validation:
+
+- `series.title`: required non-empty string.
+- `episodes`: non-empty array.
+- `file`: safe relative path from the root passed to `inventory`, `nfo`,
+  `organize`, and `verify`.
+- Reject absolute paths, `..`, backslashes, and NUL bytes.
+- `season`, `episode`: non-negative integers.
+- `season: 0`: specials.
+- `title`: required non-empty string.
+- File paths: unique.
+- `(season, episode)`: unique.
+- Provider IDs: optional positive integers.
+- `series.tmdb_id`: TMDB show id for TV or movie id for movies; never a season id.
+- `tmdb_episode_id`: episode id only; not a substitute for `series.tmdb_id`.
+- `series.year`: show-level year for TV or movie year for movies. Notion
+  `發佈年份` is the season or movie release year; do not copy it here.
+
+Ambiguity report — unresolved choices are an agent-written review aid, not a CLI
+artifact. Save the list beside the map when useful and stop until the user
+approves every item:
+
+```json
+{
+  "items": [
+    {
+      "file": "Show - SP01.mkv",
+      "candidates": [
+        {"season": 0, "episode": 1, "title": "Special One"},
+        {"season": 0, "episode": 2, "title": "Special Two"}
+      ],
+      "sources": ["https://example.com/wiki"],
+      "confidence": 0.4,
+      "reason": "Conflicting sequence"
+    }
+  ]
+}
+```
+
+## Media layout
+
+Series:
+
+```text
+Series folder/
+└─ Season NN/
+   ├─ <original video filename>
+   └─ <original video basename>.nfo
+```
+
+- Preserve video filenames.
+- Use zero-padded `Season NN`.
+- Use `Season 00` for specials.
+- Episode NFO basename must match the video basename.
+
+Movies:
+
+- Preserve the user's movie folder name.
+- Preserve the movie filename.
+- Do not generate `movie.nfo`.
+
+Subtitles (auxiliary):
+
+Only produced by the standalone `task subtitles` commands; not part of the
+standard pipeline.
+
+- Input: `<staging>/subs/`.
+- Output: beside the matched video.
+- Preserve language and flags.
+- Normalize known language tags; report unknown tags.
+
+Extras:
+
+- Keep artwork in the movie or series folder.
+- Move all other non-main files to `EXTRA/`.
+- Do not claim Jellyfin indexes `EXTRA/`.
+
+NFO minimum:
+
+```xml
+<episodedetails>
+  <title>Episode Title</title>
+  <season>0</season>
+  <episode>2</episode>
+</episodedetails>
+```
