@@ -264,7 +264,10 @@ beside their video; media with no subs at all is flagged, never blocked.
   detect with ffprobe/mediainfo before flagging a file as sub-less; when no
   probe is available, infer from filename tags (`SRTx2`, `ASSx2`,
   `内嵌`, `内封`, `Sub(...)`, `CHS&CHT`). `外挂`/`外掛` means external
-  sidecars, not embedded. 〔CLI 待辦〕
+  sidecars, not embedded. With no external sub file and no probe, flag BOTH
+  states: `inferred` (tag says embedded, medium confidence, unverified) and
+  `uninferable` (no tag evidence) — the flag is a three-state label
+  (verified / inferred / uninferable), not a boolean. 〔CLI 待辦〕
 - Flag sub-less media in the report and `Context`; do not search for external
   subtitles.
 - Preserve language and flags; normalize known language tags; report unknown
