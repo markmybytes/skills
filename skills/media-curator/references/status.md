@@ -29,6 +29,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
 | 12 | 同故事兩版本照收＋no-guess 政策（2026-12-21 用戶拍板） | YuYuYu Washio 章：TV S2E1–6 同三部劇場版（428293/450150/461761）**兩邊都收**（各有自己 TMDB id，catalog 無衝突）。**No-guess 政策：任何身份／版本／cut 歧義一律問用戶，永不估** |
 | 13 | 異常一律通知（2026-12-21 用戶拍板，Q5 確認） | 任何異常 — 缺集／重複／粒度唔齊／衝突／partial — 一律**通知用戶＋記入 `Context`**，永不自動補救、永不自動搵源。缺口係 mapping 驗證步（torrent inventory ↔ TMDB 模型）必然浮現嘅副產品，唔係額外功能 |
+| 14 | 對表範圍限定（2026-12-21 用戶拍板） | 缺口檢查只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。缺口＝pack 內宣稱不足（宣稱「全集24」得 22 檔）或 pack 內跳號。防 false alarm（例：S1-only pack 唔會誤報缺 S2/S3） |
 | 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
 
 ## 1.2 提案（待用戶決定）
@@ -40,7 +41,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | P3 | partial 偵測 | `qbittorrent files <hash>`（唯讀）：逐檔 `path/size/priority`，`0`=未揀。判定表：`progress<1`→未載完；`progress==1`+`completion_on>0`+有 priority 0→揀選下載；全 priority>0→完整。今日 CLI 冇 call `/torrents/files` | 未決 |
 | P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
 | P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
-| P6 | episode-map 支援一檔多集 | 部分集（`E48-49` 合併檔）而家一格一集；提議加 `episode_end`（或 `episodes` 陣列）令一檔映射到集號範圍（Jellyfin naming 一級支援 `E48-E49`）。Q3 嘅 chibi 案證實唔需要（VCB 逐 BD release 打包同 TMDB 1:1）；P6 只服務真「合併檔」情況 | 未決 |
+| P6 | episode-map 支援一檔多集 | 部分集（`E48-49` 合併檔）而家一格一集。**可行性已由 Jellyfin 源碼實證**（PR #5166/#12268）：NFO `<episodenumberend>`（或多 `<episodedetails>` block）令 Jellyfin 顯示跨集 entry，**檔名零改動**（起始集號由保留嘅檔名解出）。提議：episode-map 加 `episode_end`，NFO 生成落 `<episodenumberend>` | 未決（可行性已證） |
 
 ## 1.3 開放情境（未討論）
 
