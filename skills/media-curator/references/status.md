@@ -142,9 +142,8 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋決定 #2
    pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋**決定 #8 organize 搬
    torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（ffprobe）
-   作 missing-sub flag 判斷**＋**H1–H8 hardening 全套**＋決定 #9 schema
-   keys（history/last_host/last_op_ts 入 OPTIONAL_KEYS＋formats.md）
-   ＋tests
+   作 missing-sub flag 判斷**＋**H1–H8 hardening 全套（含 H6/H7 schema
+   keys 入 OPTIONAL_KEYS＋formats.md）**＋tests
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. Q1–Q10 逐項拍板（Q1/Q4/Q8 要驗 runtime／nfo）
 4. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
