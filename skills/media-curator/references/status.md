@@ -24,6 +24,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 5 | Partial torrent 嘅發現要記錄 | Agent 偵測到 torrent 係 partial 嘅嗰一刻（任何時點：matching／bind 前／stage 前）就要經 `set-context` 記入 `Context`：partial 事實（例如 selected/total 檔案數、偵測時點），唔只記用戶意圖答覆。發現→記錄→問意圖→意圖再記錄，全程入 `Context`。**注意 `set-context` 係全塊替換：每次寫都要帶累積塊（發現事實＋意圖），唔可以寫 delta，否則第二寫沖走第一寫** |
 | 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
+| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕，唔 flag；探測靠 ffprobe/mediainfo（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
 
 ## 1.2 提案（待用戶決定）
 
@@ -98,8 +99,9 @@ AoT [88-94] 放咗 EXTRA 而非 Season 0。
 - CLI 冇 checksum、冇 diff 指令。
 - `_blocking_missing` 對 target 季 folder **每個**檔案要求 candidate 覆蓋
   （除 `.nfo`/artwork 可繼承）→ 換 group 換季必觸發 `--allow-partial-replacement`。
-- Organize 唔搬字幕（凍結政策）→ candidate 季 folder 永遠冇 target 字幕
-  → M07 `missing_files` 必含字幕。
+- Organize 而家唔搬字幕（決定 #8 改變呢個行為，待 CLI 批次落實）→
+  **過渡期** candidate 季 folder 冇 target 字幕 → M07 `missing_files` 必含
+  字幕；CLI 批次落地後呢個事實失效（字幕随 organize 搬）。
 - qBit `progress` 按**已揀**檔案計；`progress == 1` 唔代表齊；
   priority 0（`/torrents/files`）先係真相。
 - A10 用戶陳述：partial 通常係明知有更新版／檔案新增而故意揀部分；
@@ -114,7 +116,9 @@ AoT [88-94] 放咗 EXTRA 而非 Season 0。
 ## 1.6 待辦批次
 
 1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋決定 #2
-   pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋全套 tests
+   pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋**決定 #8 organize 搬
+   torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（ffprobe）
+   作 missing-sub flag 判斷**＋全套 tests
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. Q1–Q10 逐項拍板（Q1/Q4/Q8 要驗 runtime／nfo）
 4. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）

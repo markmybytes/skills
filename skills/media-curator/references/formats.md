@@ -252,15 +252,20 @@ Movies:
 - Preserve the movie filename.
 - Do not generate `movie.nfo`.
 
-Subtitles (auxiliary):
+Subtitles — two sources, one rule: subs that exist at organize time end up
+beside their video; media with no subs at all is flagged, never blocked.
 
-Only produced by the standalone `task subtitles` commands; not part of the
-standard pipeline.
-
-- Input: `<staging>/subs/`.
-- Output: beside the matched video.
-- Preserve language and flags.
-- Normalize known language tags; report unknown tags.
+- **Torrent-native subs**: `task organize` moves them beside the matched video
+  with the video basename and a normalized locale tag. 〔CLI 待辦〕
+- **User-supplied subs**: the standalone `task subtitles series|movie`
+  commands pair files from `<staging>/subs/` — auxiliary, never a required
+  pipeline step, and missing subs never block `Done`.
+- **Embedded soft subs**: muxed subtitle tracks count as "has subtitles" —
+  detect with ffprobe/mediainfo before flagging a file as sub-less. 〔CLI 待辦〕
+- Flag sub-less media in the report and `Context`; do not search for external
+  subtitles.
+- Preserve language and flags; normalize known language tags; report unknown
+  tags.
 
 Extras:
 

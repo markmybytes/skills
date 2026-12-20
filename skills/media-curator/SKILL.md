@@ -249,8 +249,12 @@ uv run --project scripts media-curator task organize series <staging_root> <orga
 5. Do not generate movie NFOs.
 6. Keep artwork at the series or movie root and episode NFOs beside their
    videos; move only unknown files to `EXTRA/`.
-7. Organize moves video, NFO, `EXTRA/`, and artwork only. Subtitles stay in
-   staging if present.
+7. Organize moves video, NFO, subtitles shipped in the torrent, `EXTRA/`,
+   and artwork. Torrent-native subtitle files are placed beside their matched
+   videos with the video basename and locale tag. Media with no subtitles at
+   all — neither external nor embedded soft subs — is flagged in the report
+   and recorded in `Context` (never a `Done` blocker). 〔CLI 待辦：organize
+   字幕搬運同 embedded-sub 探測〕
 8. Run `task sync`.
 
 For movies the positional path is the movie library parent; the resulting

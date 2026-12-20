@@ -89,7 +89,7 @@ Chimichara 逐日一檔）→ 冇 1:1 映射，flag 俾用戶，唔好自動併�
 | **多版本同片** | Violet Evergarden 劇場版 1080p＋2160p DoVi＋2160p SDR | 用戶揀版本；DoVi 為主時 SDR 係 fallback |
 | **導演 collection** | 新海誠 6 檔 5 片 | M16 — 拆；TMDB 冇 collection id 可綁 |
 | **單集 torrent** | Welsh & Shedar `- 11` | 部分季：映射 S1E11，缺 1–10/12 → M20／A10 家族 |
-| **碟內附字幕** | 药屋 `.scjp.ass`／`.tcjp.ass`、钢铁侠3 外掛 `.ass` | 字幕凍結政策：organize 唔搬，留 staging |
+| **碟內附字幕** | 药屋 `.scjp.ass`／`.tcjp.ass`、钢铁侠3 外掛 `.ass` | 字幕随 organize 搬到對應影片旁（決定 #8）；embedded soft subs 計入「有字幕」判斷 |
 
 ## 1.5 特集 → S0EXX 匹配指令集
 
