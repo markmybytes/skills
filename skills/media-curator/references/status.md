@@ -43,6 +43,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
 | P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
 | P6 | episode-map 支援一檔多集 | ~~未決~~ **已採納（決定 #15）**：`episode_end`＋NFO `<episodenumberend>`，檔名零改動 | 已解決 |
+| P7 | 合併檔偵測鏈（P6 嘅配套） | agent 幾乎無法從内容判斷一檔含幾集（用戶實戰提醒）。偵測鏈：① 檔名 range token（`24-25`／`24・25`／`24＆25`，最強）→ ② **size 比例**（vs 同季中位數 ~1.8–2.2×；0-byte fixture 世界都有 size 可用）→ ③ runtime（ffprobe／wiki「24・25 合併話」註記）→ ④ TMDB/Wiki 終話合體慣例佐證。含糊 → no-guess 政策問用戶。偵測只影響 `episode_end` 填唔填；判錯後果＝Jellyfin 顯示少一集 entry，唔會損壞 | 未決 |
 
 ## 1.3 開放情境（未討論）
 
