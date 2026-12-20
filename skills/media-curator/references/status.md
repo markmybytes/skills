@@ -25,6 +25,8 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
 | 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`。**注意 `外挂`／`外掛`＝外置 sidecar**，唔係内嵌 — 見到應該有對應 .ass/.srt 檔。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred），唔係 boolean（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
+| 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
+| 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
 
 ## 1.2 提案（待用戶決定）
 
@@ -33,7 +35,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | P1 | CLI `diff` 指令 | `media-curator diff <a> <b>`，top-level、唯讀、唔綁 job。輸出 JSON：逐檔 path/size/role 對照＋verdict：`duplicate`／`different_release`／`superset`。tag 比較留 agent | 方向由用戶提出；細節未確認 |
 | P2 | replace 審批分級 | 零損失→一次審批；全劇 scope→明確審批；身份歧義→停；`deploy new`→一次審批；自動 replace 冇審批→永遠唔做。~~有損失逐項列清＋明示接受~~ **有損失分支已被決定 #4 取代**（Manual＋問意圖） | 部分已吸收 |
 | P3 | partial 偵測 | `qbittorrent files <hash>`（唯讀）：逐檔 `path/size/priority`，`0`=未揀。判定表：`progress<1`→未載完；`progress==1`+`completion_on>0`+有 priority 0→揀選下載；全 priority>0→完整。今日 CLI 冇 call `/torrents/files` | 未決 |
-| P4 | partial 時 Notion row 點更新 | A10a（未載完）唔寫嘢，row 留 `下載中`（現契約）。A11（row 已 `完成`）唔寫嘢（現契約）。A10b 兩個選項：**A** sync 照寫 `下載完成`，partial 詳情入 `Context`；**B** sync 見 partial 唔寫 `下載完成`，row 留 `下載中`（qBit 角度失真＋sync 多一個 query） | 用戶留待後談 |
+| P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
 | P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
 
 ## 1.3 開放情境（未討論）
@@ -47,8 +49,8 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | T3 | 多季 | M09–M11 | 已覆蓋（A3 N-row 問題開放中） |
 | T4 | 多季／單季＋電影混合 | **缺口** — 現 M18 混合 Blocked；但 anime bundle（劇＋劇場版）係常見 case，結構同 M16 collection import 同族 | 未討論 |
 | T5 | 單一電影 | M01–M03 | 已覆蓋 |
-| T6 | 多電影（續集，sequel） | M16 家族 | Collection import 提案中 |
-| T7 | 多電影（無關，collection） | M16 | Collection import 提案中 |
+| T6 | 多電影（續集，sequel） | M16 家族 | Row 建立流程拍板（決定 #10） |
+| T7 | 多電影（無關，collection） | M16 | Row 建立流程拍板（決定 #10） |
 
 ### Anime 特別篇擺位（用戶實戰補充）
 
@@ -65,9 +67,9 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 
 ### 其餘開放
 
-- A3 多季 × Notion N-row 結構問題（一 torrent 多 row trade-off，未決）
 - A4 on-air RSS（M12）
-- M16 collection import 提案（T6/T7）
+- T4 季＋電影混合包 — 同 Q1–Q10 一齊深入行（用戶要求一齊行，未開始）
+- Q1–Q10 逐項拍板 — 同上；Q1/Q4/Q8 等 B 軸對表排除，Q7/Q9/Q10 係口味題
 
 ## 1.4 實證發現（2026-12-20，15 個真實 torrent）
 

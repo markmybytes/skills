@@ -61,7 +61,8 @@ Evidence statuses `下載完成`, `完成`, `阻塞` belong to `task sync` alone
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. A torrent with no matching row is reported, matched on normalized
 title + season against candidate rows, and stops on zero or multiple matches;
-the CLI never creates rows.
+the CLI never creates rows silently (decision #10: approved row-creation flow,
+CLI support pending).
 
 ## Commands
 

@@ -241,23 +241,23 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 | M | Torrent 內容 (A) | 判定 |
 |---|---|---|
 | M12 | A4 on-air／未完結季 | Blocked — 等季完結 |
-| M16 | A6 多電影 | Blocked — 用戶先拆 release |
-| M18 | A8 電影＋劇集混合 | Blocked — 先拆 |
+| M16 | A6 多電影 | Row 建立流程（決定 #10）：agent 呈現逐項事實＋建議開 row，批准後逐部戲行正常 M01 流程〔CLI 待辦：`notion row-create`＋job disambiguator〕 |
+| M18 | A8 電影＋劇集混合 | Blocked — 先拆（T4 同 Q 題一齊深入行） |
 | M19 | A9 只有 extras／字幕，冇主影片 | Blocked — 唔係媒體 release |
 
 ### 組 7 — 需用戶拆解／個案判定（Manual）
 
 | M | Torrent 內容 (A) | 判定 |
 |---|---|---|
-| M17 | A7 多劇集 collection | Manual — 用戶手動為每個 show 開 row（agent 永不自動開）；拆開或逐劇審批 |
+| M17 | A7 多劇集 collection | Row 建立流程（決定 #10）：呈現逐 show 事實＋建議開 row，批准後建立；拆開或逐劇審批〔CLI 待辦〕 |
 | M20 | A11 單一集／部分季（任何 B） | Manual — A10 家族：問用戶意圖，意圖記入 `Context`（決定 #4/#5） |
 
 ## 2.4 Agent 檢查（每次都做，deploy 規劃之前）
 
 1. `inventory <staging_root>` → 將內容分類入 A1–A11。
 2. 讀 `library_root`（或 `--target-root` 候選）→ 分類 B 軸。
-3. 一個 release 對應一個 Notion row；零個或者多個 match → 停
-   （永遠唔會自動開 row）。
+3. 一個 release 對應一個 Notion row；多個 match → 停問用戶；零 match →
+   呈現事實＋建議開 row（決定 #10），批准後建立〔CLI 待辦〕。
 4. 任何 deploy 之前要 `verify_status == "passed"`（CLI 會強制）。
 
 ## 2.5 Replace 審批
@@ -357,8 +357,8 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 ### M12 · M16–M19 — Blocked
 
 - M12 on-air：等季完結。
-- M16 多電影／M18 混合：用戶先拆 release。
-- M17 多劇集：用戶手動為每個 show 開 row（agent 永不自動開）；拆開或者逐劇審批。
+- M16 多電影／M17 多劇集：row 建立流程（決定 #10）— 呈現事實＋建議＋批准；
+  M18 混合：用戶先拆 release。
 - M19 冇主影片：唔係媒體 release。
 - 共通：喺 stage／organize 之前停；只報告；唔郁 Notion 狀態
   （`阻塞` 只由 qBit 證據經 `task sync` 寫入）。

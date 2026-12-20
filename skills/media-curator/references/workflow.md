@@ -42,10 +42,13 @@ not part of the canonical flow and no task writes them.
   property: every write must carry the accumulated block, never a delta.
 - `task subtitles series` and `task subtitles movie` are standalone auxiliary
   commands. They do not advance the stage and are never required for `Done`.
-- No path writes `備注`. No path creates a Notion row.
-- A torrent with no matching row is reported and never auto-created: attempt
-  normalized title + season matching against candidate rows, then stop on zero
-  or multiple matches.
+- No path writes `備注`. No path creates a Notion row silently: row creation
+  requires explicit user approval after the agent presents the release facts
+  and a proposal 〔CLI 待辦：row-create flow, decision #10〕.
+- A torrent with no matching row: attempt normalized title + season matching
+  against candidate rows; on zero matches present the release facts and
+  propose row creation for user approval, then stop until decided; on
+  multiple matches ask the user and stop.
 
 ## Jump rules
 
@@ -75,7 +78,7 @@ flowchart TD
 
     E1[入口：qbittorrent list 或 process completed torrents] --> M
     M --> MC{只有一個高信心匹配？}
-    MC -->|沒有匹配| IG[報告無匹配 torrent；不建立 row]
+    MC -->|沒有匹配| IG[報告事實＋建議開 row；批准後建立]
     MC -->|多個匹配| AM[要求用戶選擇 row]
     AM --> M
     MC -->|一個匹配| EX[從 qBit export .torrent]
@@ -284,7 +287,7 @@ Commands and endpoints:
 | Job `done` + verification passed + row not `阻塞`/`完成` | `完成` |
 | qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
 | `阻塞` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
-| Missing row or torrent | Report only; never create a row, stop on zero or multiple normalized title + season candidates |
+| Missing row or torrent | Zero matches: report facts + row-creation proposal, stop until user decides (decision #10); multiple matches: ask, stop; never create a row silently |
 | Notion `完成` | Never overwritten |
 
 Context block — `notion set-context` replaces the entire `Context` property
@@ -303,7 +306,9 @@ Blockers:
 Last result:
 ```
 
-Do not overwrite `備注`. The agent never creates a row.
+Do not overwrite `備注`. The agent does not create a row silently: zero-match
+torrents are reported with a row-creation proposal and proceed only after
+explicit user approval 〔CLI 待辦，decision #10〕.
 
 ### tinyMediaManager
 
