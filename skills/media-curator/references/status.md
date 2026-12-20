@@ -24,7 +24,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 5 | Partial torrent 嘅發現要記錄 | Agent 偵測到 torrent 係 partial 嘅嗰一刻（任何時點：matching／bind 前／stage 前）就要經 `set-context` 記入 `Context`：partial 事實（例如 selected/total 檔案數、偵測時點），唔只記用戶意圖答覆。發現→記錄→問意圖→意圖再記錄，全程入 `Context`。**注意 `set-context` 係全塊替換：每次寫都要帶累積塊（發現事實＋意圖），唔可以寫 delta，否則第二寫沖走第一寫** |
 | 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
-| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕，唔 flag；探測靠 ffprobe/mediainfo（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
+| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕，唔 flag。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`。**注意 `外挂`／`外掛`＝外置 sidecar**，唔係内嵌 — 見到應該有對應 .ass/.srt 檔。推斷結論標「中信心」，ffprobe 結論標「高信心」（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
 
 ## 1.2 提案（待用戶決定）
 
@@ -360,3 +360,5 @@ Hoshi Furu Sakaba (2020) [BDMV]/
 - 上標 group 慣例僅 FX-02 一例
 - runtime 依賴判定（`[00]` 版本、TV/DVD cut、USJ 類插入）喺 0-byte 世界
   一律「預期歧義」，eval 要容許 ambiguous 判定為正確答案
+- **embedded-sub 命名 tag**（`SRTx2`／`内嵌`／`Sub(...)` 一族，如
+  LoliHouse `[AAC SRTx2]`）未入 fixture — 下一批補一個檔案級例子

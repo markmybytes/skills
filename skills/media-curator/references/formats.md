@@ -261,7 +261,10 @@ beside their video; media with no subs at all is flagged, never blocked.
   commands pair files from `<staging>/subs/` — auxiliary, never a required
   pipeline step, and missing subs never block `Done`.
 - **Embedded soft subs**: muxed subtitle tracks count as "has subtitles" —
-  detect with ffprobe/mediainfo before flagging a file as sub-less. 〔CLI 待辦〕
+  detect with ffprobe/mediainfo before flagging a file as sub-less; when no
+  probe is available, infer from filename tags (`SRTx2`, `ASSx2`,
+  `内嵌`, `内封`, `Sub(...)`, `CHS&CHT`). `外挂`/`外掛` means external
+  sidecars, not embedded. 〔CLI 待辦〕
 - Flag sub-less media in the report and `Context`; do not search for external
   subtitles.
 - Preserve language and flags; normalize known language tags; report unknown
