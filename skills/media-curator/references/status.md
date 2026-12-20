@@ -27,9 +27,10 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`。**注意 `外挂`／`外掛`＝外置 sidecar**，唔係内嵌 — 見到應該有對應 .ass/.srt 檔。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred），唔係 boolean（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
 | 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
 | 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
+| 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。屬待辦代碼改動＋測試 |
 | 12 | 同故事兩版本照收＋no-guess 政策（2026-12-21 用戶拍板） | YuYuYu Washio 章：TV S2E1–6 同三部劇場版（428293/450150/461761）**兩邊都收**（各有自己 TMDB id，catalog 無衝突）。**No-guess 政策：任何身份／版本／cut 歧義一律問用戶，永不估** |
-| 13 | 異常一律通知（2026-12-21 用戶拍板，Q5 確認） | 任何異常 — 缺集／重複／粒度唔齊／衝突／partial — 一律**通知用戶＋記入 `Context`**，永不自動補救、永不自動搵源。缺口係 mapping 驗證步（torrent inventory ↔ TMDB 模型）必然浮現嘅副產品，唔係額外功能 |
-| 14 | 對表範圍限定（2026-12-21 用戶拍板） | 缺口檢查只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。缺口＝pack 內宣稱不足（宣稱「全集24」得 22 檔）或 pack 內跳號。防 false alarm（例：S1-only pack 唔會誤報缺 S2/S3） |
+| 13 | 異常一律通知（2026-12-21 修訂：範圍收窄） | **異常＝流程層面失敗先算**：映射唔到嘅檔案／衝突／partial 揀選 → 通知＋記入 `Context`，永不自動補救。**模型有但 pack 冇嘅集數（尤其 S0／特集）＝release group 取捨，agent 無從判斷意圖 → 永不當異常、永不報缺**（用戶澄清：唔包含特集唔代表唔正確）。可見性由 mapping 審批時嘅中性覆蓋摘要承擔：pack 含乜 vs 模型集號有乜，只列事實唔落判語 |
+| 14 | 對表範圍限定（2026-12-21 用戶拍板） | 對表只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。配合決定 #13 修訂：範圍內嘅模型缺席同樣唔報缺，只喺 mapping 審批出中性覆蓋摘要。防 false alarm |
 | 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
 
 ## 1.2 提案（待用戶決定）
@@ -41,7 +42,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | P3 | partial 偵測 | `qbittorrent files <hash>`（唯讀）：逐檔 `path/size/priority`，`0`=未揀。判定表：`progress<1`→未載完；`progress==1`+`completion_on>0`+有 priority 0→揀選下載；全 priority>0→完整。今日 CLI 冇 call `/torrents/files` | 未決 |
 | P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
 | P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
-| P6 | episode-map 支援一檔多集 | 部分集（`E48-49` 合併檔）而家一格一集。**可行性已由 Jellyfin 源碼實證**（PR #5166/#12268）：NFO `<episodenumberend>`（或多 `<episodedetails>` block）令 Jellyfin 顯示跨集 entry，**檔名零改動**（起始集號由保留嘅檔名解出）。提議：episode-map 加 `episode_end`，NFO 生成落 `<episodenumberend>` | 未決（可行性已證） |
+| P6 | episode-map 支援一檔多集 | ~~未決~~ **已採納（決定 #15）**：`episode_end`＋NFO `<episodenumberend>`，檔名零改動 | 已解決 |
 
 ## 1.3 開放情境（未討論）
 
