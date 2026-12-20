@@ -1,13 +1,20 @@
-# 項目狀態：決策記錄 × 開放問題 × fixture 規格
+# 項目狀態：決策記錄 × fixture 規格
 
-進行中記錄（living log）唯一權威：決定 D1–D7、提案 P1–P5、開放 Q1–Q10、
-待辦批次、合成 fixture 規格。契約（`formats.md`／`workflow.md`）同判斷
-知識（`analysis.md`）只反映已落實嘅決定；狀態變更一律寫入本文件。
+進行中記錄（living log）唯一權威。契約（`formats.md`／`workflow.md`）同
+判斷知識（`analysis.md`）反映已落實嘅決定；狀態變更一律寫入本文件。
 
-State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表同 CLI
-批次未開工。
-規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
-其餘一律提案／開放。
+## 快速拾取（新 session 由呢度開始）
+
+- **現行規則住邊**：判斷知識＝`analysis.md`（結構識別＋矩陣 M01–M20）；
+  流程行為＝`workflow.md`（狀態表／服務契約／deploy 語義）；數據形狀＝
+  `formats.md`。呢份文件係決策 ledger＋待辦，唔重複規則内容。
+- **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
+  差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。
+- **下一步**：§1.7 待辦批次 #1（CLI 批次）— 設計輸入已齊，未開工。
+- State: 2026-12-21 · 決定 D1–D15 完成、Q1–Q10 全解、提案 P1–P7 全採納；
+  B 軸對表、CLI 批次、fixture 實體化未開工。
+- 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
+  其餘一律提案／開放。
 
 ---
 
@@ -24,37 +31,37 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 5 | Partial torrent 嘅發現要記錄 | Agent 偵測到 torrent 係 partial 嘅嗰一刻（任何時點：matching／bind 前／stage 前）就要經 `set-context` 記入 `Context`：partial 事實（例如 selected/total 檔案數、偵測時點），唔只記用戶意圖答覆。發現→記錄→問意圖→意圖再記錄，全程入 `Context`。**注意 `set-context` 係全塊替換：每次寫都要帶累積塊（發現事實＋意圖），唔可以寫 delta，否則第二寫沖走第一寫** |
 | 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
-| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`。**注意 `外挂`／`外掛`＝外置 sidecar**，唔係内嵌 — 見到應該有對應 .ass/.srt 檔。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred），唔係 boolean（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
+| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`；**`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred），唔係 boolean（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
 | 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
 | 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
-| 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。屬待辦代碼改動＋測試 |
+| 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
 | 12 | 同故事兩版本照收＋no-guess 政策（2026-12-21 用戶拍板） | YuYuYu Washio 章：TV S2E1–6 同三部劇場版（428293/450150/461761）**兩邊都收**（各有自己 TMDB id，catalog 無衝突）。**No-guess 政策：任何身份／版本／cut 歧義一律問用戶，永不估** |
 | 13 | 異常一律通知（2026-12-21 修訂：範圍收窄） | **異常＝流程層面失敗先算**：映射唔到嘅檔案／衝突／partial 揀選 → 通知＋記入 `Context`，永不自動補救。**模型有但 pack 冇嘅集數（尤其 S0／特集）＝release group 取捨，agent 無從判斷意圖 → 永不當異常、永不報缺**（用戶澄清：唔包含特集唔代表唔正確）。可見性由 mapping 審批時嘅中性覆蓋摘要承擔：pack 含乜 vs 模型集號有乜，只列事實唔落判語 |
 | 14 | 對表範圍限定（2026-12-21 用戶拍板） | 對表只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。配合決定 #13 修訂：範圍內嘅模型缺席同樣唔報缺，只喺 mapping 審批出中性覆蓋摘要。防 false alarm |
-| 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
+| 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。合併檔偵測鏈見提案 P7。屬待辦代碼改動＋測試 |
 
-## 1.2 提案（待用戶決定）
+## 1.2 提案（全部已採納／解決；記錄保留）
 
-| # | 主題 | 提案內容 | 狀態 |
+| # | 主題 | 内容 | 狀態 |
 |---|---|---|---|
-| P1 | CLI `diff` 指令 | **已採納（2026-12-21）**：`diff <a> <b>` top-level 唯讀。輸出 file-level（path/size/role/status＋verdict duplicate/different_release/superset/subset）——**唔用 hash diff**：證據模型就係路徑集＋size＋role（決定 #1）；SMB 讀内容計 hash 係災難；M07 呈現要逐檔 granularity。tag 模糊比較留 agent | 已採納 |
-| P2 | replace 審批分級 | 零損失→一次審批；全劇 scope→明確審批；身份歧義→停；`deploy new`→一次審批；自動 replace 冇審批→永遠唔做。~~有損失逐項列清＋明示接受~~ **有損失分支已被決定 #4 取代**（Manual＋問意圖） | 部分已吸收 |
-| P3 | partial 偵測 | **已採納（2026-12-21）**：`qbittorrent files <hash>` 唯讀，逐檔 path/size/priority＋selected/total；判定表照提案（progress<1→未載完；progress==1+completion_on>0+有 priority 0→揀選下載；全>0→完整） | 已採納 |
-| P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
-| P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
-| P6 | episode-map 支援一檔多集 | ~~未決~~ **已採納（決定 #15）**：`episode_end`＋NFO `<episodenumberend>`，檔名零改動 | 已解決 |
-| P7 | 合併檔偵測鏈（P6 嘅配套） | **已採納（2026-12-21）**：① 檔名 range token → ② size 比例（vs 同季中位數 ~2×；0-byte fixture 世界都 work）→ ③ runtime → ④ TMDB 終話合體慣例；含糊 → no-guess 政策問用戶；判錯後果＝Jellyfin 少顯示一集 entry，可控 | 已採納 |
+| P1 | CLI `diff` 指令 | `diff <a> <b>` top-level 唯讀，唔綁 job。輸出 file-level：逐檔 path/size/role/status＋verdict `duplicate`／`different_release`／`superset`／`subset`＋summary 計數。**唔用 hash diff**：證據模型就係路徑集＋size＋role（決定 #1）；SMB 讀内容計 hash 係災難；M07 呈現要逐檔 granularity。tag 模糊比較留 agent。服務 M03 重複判定＋M07 diff 證據 | 已採納 |
+| P2 | replace 審批分級 | 零損失→一次審批；全劇 scope→明確審批；身份歧義→停；`deploy new`→一次審批；自動 replace 冇審批→永遠唔做。有損失分支已被決定 #4 取代（Manual＋問意圖） | 已吸收 |
+| P3 | partial 偵測 | `qbittorrent files <hash>` 唯讀（今日 CLI 冇 call `/torrents/files`）：逐檔 path/size/priority＋selected/total。判定表：`progress<1`→未載完；`progress==1`+`completion_on>0`+有 priority 0→揀選下載；全>0→完整。服務決定 #5/#9 | 已採納 |
+| P4 | partial 時 Notion row 點更新 | 決定 #9 採 Option A：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
+| P5 | A2 × 同季存在 呈現方式 | 已被決定 #4 取代（Manual＋問意圖＋Context 記錄） | 已解決 |
+| P6 | episode-map 支援一檔多集 | 決定 #15：`episode_end`＋NFO `<episodenumberend>`，檔名零改動 | 已採納 |
+| P7 | 合併檔偵測鏈（P6 配套） | ① 檔名 range token（`24-25`／`24・25`／`24＆25`，最強）→ ② size 比例（vs 同季中位數 ~2×；0-byte fixture 世界都 work）→ ③ runtime（ffprobe／wiki 合併話註記）→ ④ TMDB 終話合體慣例。含糊 → no-guess 政策問用戶。判錯後果＝Jellyfin 少顯示一集 entry，可控 | 已採納 |
 
-## 1.3 開放情境（未討論）
+## 1.3 開放情境
 
-### A 軸 taxonomy v2（用戶實戰版，2026-12-18；T1–T7＝A 軸別名）
+### A 軸 taxonomy v2（用戶實戰版；T1–T7＝A 軸別名）
 
 | # | Torrent 內容 | 對應矩陣 | 狀態 |
 |---|---|---|---|
 | T1 | 單一集（1 episode） | M20（A11） | 已覆蓋 |
 | T2 | 完整一季 | M04–M08 | 已覆蓋 |
-| T3 | 多季 | M09–M11 | 已覆蓋（A3 N-row 問題開放中） |
-| T4 | 多季／單季＋電影混合 | **缺口** — 現 M18 混合 Blocked；但 anime bundle（劇＋劇場版）係常見 case，結構同 M16 collection import 同族 | 未討論 |
+| T3 | 多季 | M09–M11 | 已覆蓋（row 建立流程已拍板，決定 #10） |
+| T4 | 多季／單季＋電影混合 | **缺口** — 現 M18 混合 Blocked；但 anime bundle（劇＋劇場版）係常見 case，結構同 M16 collection import 同族 | 未討論（等真實例子一齊行） |
 | T5 | 單一電影 | M01–M03 | 已覆蓋 |
 | T6 | 多電影（續集，sequel） | M16 家族 | Row 建立流程拍板（決定 #10） |
 | T7 | 多電影（無關，collection） | M16 | Row 建立流程拍板（決定 #10） |
@@ -70,62 +77,51 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
    mapping＋用戶審批解決；agent 唔得單靠檔名判斷。
 
 結論：特別篇擺位唔需要新 CLI 能力，需要嘅係 agent 偵測三種形態＋
-用戶審批 mapping（`analysis.md` §1.2 已收 8 形態）。
+用戶審批 mapping（`analysis.md` §1.2 已收 8 形態＋三分類程序）。
 
 ### 其餘開放
 
-- A4 on-air RSS（M12）
-- T4 季＋電影混合包 — 同 Q1–Q10 一齊深入行（用戶要求一齊行，未開始）
-- Q1–Q10 逐項拍板 — 同上；Q1/Q4/Q8 等 B 軸對表排除，Q7/Q9/Q10 係口味題
+- A4 on-air RSS（M12）— 等季完結，暫時冇嘢要做
+- T4 季＋電影混合包 — 同未來真實例子一齊深入行
 
-## 1.4 實證發現（2026-12-20，15 個真實 torrent）
+## 1.4 逐 torrent 拍板記錄（Q1–Q10 全部已解，2026-12-21）
 
-結構識別指令已寫入 `analysis.md` Part 1（含 2026-12-21 增補嘅特集内容
-身份三分類通用程序）。實證支持：agent 可以由 torrent 樹＋網上查證完成
-metadata 識別；TMM 手動調號可由 mapping＋NFO 任務取代。發現：
-藥師少女庫內 Season 0 編號與 catalog 一致（E1–24＝2023 批、E25–46＋
-E49–50＝2025 批、USJ 佔 E47/48；先前「off-by-24」記錄係 VCB 檔名編號
-對 catalog 號嘅混淆，已撤回）；結緣神兩套重複資料夾；AoT [88-94] 放咗
-EXTRA 而非 Season 0。
-
-### 逐 torrent 待用戶拍板（結構研究範圍内）
-
-| # | 項目 | 問題 |
+| # | 項目 | 結論 |
 |---|---|---|
-| Q1 | 药屋 猫猫 [23]/[24] | **已解**：→ S0E49/E50（TVDB＋庫 NFO 吻合：第47話“友達”2025-06-30／第48話“仮面”07-07）；USJ 特別編（5 分 YouTube ONA）佔 E47/48，BD pack 冇含 |
-| Q2 | AoT [88-90]/[91-94] | **已解（規則獲批，2026-12-21）**：S0 special 兼電影長度 → 三方對表；有獨立 movie id 做 movie entry，淨係 S0 有就認 S0 episode 無論 runtime（AoT Final Chapters 無獨立 movie id → S0E36/37） |
-| Q3 | AoT Chimichara 逐日檔 | **已解（假設收回）**：檔案係逐 BD release 打包（S1 批 9 檔＝TMDB S0 chibi 9 集，S3 批 7 檔＋TFS 批 2 檔同系列後續），同 TMDB 集數 1:1；映射機械式（release 次序＋放送日＋runtime，跳過 OAD 集）。冇多檔歸一集問題 |
-| Q4 | TenSura [48.5]/[65.5] | **已解**：→ S0E14「閒話：迪亞布羅日記」／S0E15「閒話：魯米納斯回憶錄」（庫 NFO 證實，model answer 係 TMDB/放送表推導） |
-| Q5 | TenSura S0 缺口 E02/E03/E16 | **已解（決定 #13）**：E2/E3＝OAD Series 01/02，torrent 冇 → 通知＋入 `Context`，永不自動補救 |
-| Q6 | Guren no Kizuna | **已解**：獨立 movie（876792），唔當 S0 特集 |
-| Q7 | Churutto 歸屬 | **已解（決定 #11）**：standalone series（tv/117786 S1）優先；SPs 内容做三分類，唔盲目入 Season 00 |
-| Q8 | YuYuYu `[00]` 版本 | **已解**：→ S0E7「ひだまり」24 分回顧（2017-11-18，Washio TV 同 Yuusha TV 之間）；「47 分版→S0E20」假設撤回 — 47/48 分係 Washio 劇場版 2/3，S0 全部 20 集都係 2017 年 |
-| Q9 | Washio 三部曲 vs S2E1–6 | **已解（決定 #12）**：兩邊都收；no-guess 政策 |
-| Q10 | IV 系列映像 | **已解**：照 junk → EXTRA（用戶確認） |
+| Q1 | 药屋 猫猫 [23]/[24] | → S0E49/E50（TVDB＋庫 NFO 吻合：第47話“友達”2025-06-30／第48話“仮面”07-07）；USJ 特別編（5 分 YouTube ONA）佔 E47/48，BD pack 冇含 |
+| Q2 | AoT [88-90]/[91-94] | 規則獲批：S0 special 兼電影長度 → 三方對表；有獨立 movie id 做 movie entry，淨係 S0 有就認 S0 episode 無論 runtime（AoT Final Chapters 無獨立 movie id → S0E36/37） |
+| Q3 | AoT Chimichara 逐日檔 | 假設收回：檔案係逐 BD release 打包（S1 批 9 檔＝TMDB S0 chibi 9 集，S3 批 7 檔＋TFS 批 2 檔同系列後續），同 TMDB 集數 1:1；映射機械式（release 次序＋放送日＋runtime，跳過 OAD 集） |
+| Q4 | TenSura [48.5]/[65.5] | → S0E14「閒話：迪亞布羅日記」／S0E15「閒話：魯米納斯回憶錄」（庫 NFO 證實；model answer 由 TMDB/放送表推導，庫 NFO 只做核對） |
+| Q5 | TenSura S0 缺口 E02/E03/E16 | E2/E3＝OAD Series 01/02，torrent 冇 → 按決定 #13：唔報缺，mapping 審批出中性覆蓋摘要 |
+| Q6 | Guren no Kizuna | 獨立 movie（876792），唔當 S0 特集 |
+| Q7 | Churutto 歸屬 | 決定 #11：standalone series（tv/117786 S1）優先；SPs 内容做三分類，唔盲目入 Season 00 |
+| Q8 | YuYuYu `[00]` 版本 | → S0E7「ひだまり」24 分回顧（2017-11-18）；「47 分版→S0E20」假設撤回 — 47/48 分係 Washio 劇場版 2/3，S0 全部 20 集都係 2017 年 |
+| Q9 | Washio 三部曲 vs S2E1–6 | 決定 #12：兩邊都收；no-guess 政策 |
+| Q10 | IV 系列映像 | 照 junk → EXTRA |
 
 （B 軸相關 — 新海誠拆定掉、钢铁侠3 replace、天氣之子 remux、Violet skip —
-**唔喺現階段範圍**，結構研究完成先處理）
+**唔喺現階段範圍**，B 軸對表開工先處理）
 
-## 1.5 背景事實（非決定，影響多個情境）
+## 1.5 背景事實（非決定）
 
-- CLI 冇 checksum、冇 diff 指令。
+- CLI 今日冇 checksum、冇 `diff`／`qbittorrent files`（P1/P3 已採納待實作）。
 - `_blocking_missing` 對 target 季 folder **每個**檔案要求 candidate 覆蓋
-  （除 `.nfo`/artwork 可繼承）→ 換 group 換季必觸發 `--allow-partial-replacement`。
-- Organize 而家唔搬字幕（決定 #8 改變呢個行為，待 CLI 批次落實）→
-  **過渡期** candidate 季 folder 冇 target 字幕 → M07 `missing_files` 必含
-  字幕；CLI 批次落地後呢個事實失效（字幕随 organize 搬）。
+  （除 `.nfo`/artwork 可繼承）— M07 場景嘅證據基礎；判決已改 Manual
+  （決定 #4），flag 逃生門改名 `--delete`（決定 #3，待批次）。
+- Organize 今日唔搬字幕（決定 #8 落實後失效）→ **過渡期** candidate 季
+  folder 冇 target 字幕 → M07 `missing_files` 必含字幕。
 - qBit `progress` 按**已揀**檔案計；`progress == 1` 唔代表齊；
-  priority 0（`/torrents/files`）先係真相。
+  priority 0（`/torrents/files`）先係真相（P3 將提供數據）。
 - A10 用戶陳述：partial 通常係明知有更新版／檔案新增而故意揀部分；
-  通用規則難寫俾所有人 → 偏向 Manual、個案拍板（決定 #4/#5 已落實）。
-- A11 gate 次序：matching（季感知，unmatched 報告唔開 row）→
+  通用規則難寫俾所有人 → Manual、個案拍板（決定 #4/#5 已落實）。
+- Gate 次序：matching（季感知，unmatched 報告＋建議開 row，決定 #10）→
   A10 gate → B 軸（檔案系統為準，row 只係 context）→ 審批。
 - `完成` terminal 永不降級；sync 見 row `完成` 唔寫；
   row 係 context，B 軸睇 `library_root` 實況。
 - 底線（永遠適用）：唔靜靜雞部分 replace；deploy 要 verify passed＋審批；
   損失列清；agent 永遠唔剷 torrent／backup。
 
-## 1.7 Hardening 提案 H1–H8（oracle 修訂版，2026-12-20；**用戶 lgtm 全採，升決定**）
+## 1.6 Hardening H1–H8（oracle 修訂版；用戶 lgtm 全採）
 
 背景：用戶要求以 idempotent／recoverable／atomic／traceable 四個角度
 硬化流程（多 PC 不同時操作、SMB mount、跨 OS）。Oracle 對住 code 逐項
@@ -149,7 +145,7 @@ size verification」已經漂移（fileops copy mode 實際有 size 驗證）—
 改寫；`--delete` 命名喺全部 H 文本對齊決定 #3；Windows sharing
 violation 錯誤訊息要提示「close players／scanners 再重試」。
 
-## 1.8 待辦批次
+## 1.7 待辦批次
 
 1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋P6
    `episode_end`/`<episodenumberend>`＋P7 合併檔偵測鏈＋決定 #2
@@ -157,12 +153,13 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
    torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（ffprobe）
    作 missing-sub flag 判斷**＋**H1–H8 hardening 全套（含 H6/H7 schema
    keys 入 OPTIONAL_KEYS＋formats.md）**＋決定 #10 `notion row-create`
-   ＋job disambiguator＋tests
+   ＋job disambiguator＋tests。建議分三條 lane：
+   (a) hardening＋schema、(b) deploy/organize 語義、(c) 新指令
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
-3. Q1–Q10 逐項拍板（Q1/Q4/Q8 要驗 runtime／nfo）
-4. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
-5. M16 collection import 提案決定
-6. Commit／push 等用戶明示
+3. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
+4. T4 深入行（等真實例子）
+
+---
 
 ---
 
@@ -272,7 +269,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 
 覆蓋：絕對編號跨 6 folder；`[25.9]`／`[38.5]` fractional；OAD 插入
 token（擾動後嘅值：4.5／1.5A／18.5B／？？？）；`[89-91]` 合成總集篇；
-chibi 粒度衝突；逐 folder 聯名變化；獨立電影 folder。
+chibi pack（檔案↔TMDB 集對表判別）；逐 folder 聯名變化；獨立電影 folder。
 
 ## 2.5 FX-04 — franchise 章節包
 

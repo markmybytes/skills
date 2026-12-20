@@ -4,8 +4,10 @@
 
 ## 接手讀取次序
 
-1. **`status.md`** — 現狀唯一權威：決定 D1–D7、提案 P1–P5、開放
-   Q1–Q10、待辦批次、fixture 規格。做任何嘢之前先讀佢。
+1. **`status.md`** — 現狀唯一權威：開頭有「快速拾取」段（規則住邊、
+   實作狀態標記、下一步）；決定 D1–D15、提案 P1–P7（全採納）、
+   Q1–Q10 拍板記錄、hardening H1–H8、待辦批次、fixture 規格。做任何嘢
+   之前先讀佢。
 2. `analysis.md` — 結構識別指令（Part 1）＋判定矩陣 M01–M20（Part 2）。
 3. `workflow.md` — 流程行為：狀態表、流程圖、服務契約、deploy 語義。
 4. `formats.md` — 數據形狀：路徑詞彙、job file、episode map、media layout。
