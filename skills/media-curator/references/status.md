@@ -113,12 +113,38 @@ AoT [88-94] 放咗 EXTRA 而非 Season 0。
 - 底線（永遠適用）：唔靜靜雞部分 replace；deploy 要 verify passed＋審批；
   損失列清；agent 永遠唔剷 torrent／backup。
 
-## 1.6 待辦批次
+## 1.7 Hardening 提案 H1–H8（oracle 修訂版，2026-12-20；**用戶 lgtm 全採，升決定**）
+
+背景：用戶要求以 idempotent／recoverable／atomic／traceable 四個角度
+硬化流程（多 PC 不同時操作、SMB mount、跨 OS）。Oracle 對住 code 逐項
+驗證後修訂。**放棄項（oracle 確認全部合理）**：跨 volume 事務式 deploy、
+真分散式鎖、Notion 孤兒上傳清理、byte-level staging 續傳。
+**附帶確認：多 PC 同時操作唔安全，串聯使用係用戶承諾（H7 只做可見性）。**
+
+| # | 提案（修訂後） | 狀態 |
+|---|---|---|
+| H1 | Stage copy 入 `<name>.part`，完成先 rename（同 dir rename 喺 POSIX／SMB／NTFS 都係原子）。已有 final 同 size → skip；**唔同 size → 報錯等人手處理**（今日係靜靜雞 skip，bug）；`.part` 殘留 → 剷咗重 copy。**Organize pre-flight 拒絕 staging 入面有任何 `*.part`**（防 `.part` 被掟入 EXTRA）。staging docstring＋workflow §Transfer rules 同批次改 | 決定 |
+| H2 | `_plan_episodes` 將「source 缺＋destination basename 存在」歸類做 `already_placed`（skip 唔係 error）— 今日重跑半截 organize 會成個 abort（mapped.py 嘅 plan error abort）。兩邊都存在且唔係 samefile → 照舊 conflict error。唔好單靠 inventory.json size（stage 後過時） | 決定 |
+| H3 | **Deploy-only** pre-flight：candidate 同 destination 要同 `st_dev`＋同 mount prefix，唔同 → 拒絕（今日 Path.rename 已經跨 volume hard-fail，H3 只係整明確）。Organize 豁免（shutil.move copy+delete fallback 允許，唔好撞「organize move default」契約） | 決定 |
+| H4 | Replace 三態偵測：intact／backed-up（backup 在＋target 缺＋candidate 在）／promoted（target 新＋backup 在＋candidate 唔在）＋inherit-crash（良性唔理）。**加 deploy-new／pure-add finalize window**：destination 在＋candidate 唔在＋job stage verify → 報告狀態，`--finalize` 推 job 到 done。**Flags 唔 prompt** — CLI 報 JSON，agent 問用戶 resume／rollback／finalize | 決定 |
+| H5 | 共用 retry wrapper：timeout／5xx／reset 退避重試 3 次；429 按 Retry-After；其他 4xx 唔重試；qBit 401/403 re-login 一次；exception 帶 status code（今日靠字串解析）。Retry 範圍：唯讀＋idempotent PATCH（status/context）；`add_torrent` 唔重試。**History 唔寫 per retry** | 決定 |
+| H6 | `history[]` 寫入 job.json（每 task 完成一次，UTC ts，cap 50 剝舊）。`job.save` 已係原子（mkstemp+fsync+replace），中斷寫入安全。**要同批次加 `OPTIONAL_KEYS`＋formats.md optional keys，否則 loader 逐個 load 都 raise unknown keys** | 決定 |
+| H7 | `last_host`＋`last_op_ts` 入 OPTIONAL_KEYS 同批次。可見性，唔係鎖 | 決定 |
+| H8 | `shutil.disk_usage` pre-flight（stage＋copy-mode organize）。**Case-fold 撞名檢查：stage 自身 pair list 內＋對已有 destination**（Linux torrent 可含 `Show.mkv`＋`show.mkv`，去 case-insensitive volume 第二個會靜靜雞 skip → staging 唔齊） | 決定 |
+
+附帶（oracle minor）：`workflow.md` §Transfer rules「No copy checksum or
+size verification」已經漂移（fileops copy mode 實際有 size 驗證）— 同批次
+改寫；`--delete` 命名喺全部 H 文本對齊決定 #3；Windows sharing
+violation 錯誤訊息要提示「close players／scanners 再重試」。
+
+## 1.8 待辦批次
 
 1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋決定 #2
    pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋**決定 #8 organize 搬
    torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（ffprobe）
-   作 missing-sub flag 判斷**＋全套 tests
+   作 missing-sub flag 判斷**＋**H1–H8 hardening 全套**＋決定 #9 schema
+   keys（history/last_host/last_op_ts 入 OPTIONAL_KEYS＋formats.md）
+   ＋tests
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. Q1–Q10 逐項拍板（Q1/Q4/Q8 要驗 runtime／nfo）
 4. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
