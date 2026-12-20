@@ -37,13 +37,13 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 
 | # | 主題 | 提案內容 | 狀態 |
 |---|---|---|---|
-| P1 | CLI `diff` 指令 | `media-curator diff <a> <b>`，top-level、唯讀、唔綁 job。輸出 JSON：逐檔 path/size/role 對照＋verdict：`duplicate`／`different_release`／`superset`。tag 比較留 agent | 方向由用戶提出；細節未確認 |
+| P1 | CLI `diff` 指令 | **已採納（2026-12-21）**：`diff <a> <b>` top-level 唯讀。輸出 file-level（path/size/role/status＋verdict duplicate/different_release/superset/subset）——**唔用 hash diff**：證據模型就係路徑集＋size＋role（決定 #1）；SMB 讀内容計 hash 係災難；M07 呈現要逐檔 granularity。tag 模糊比較留 agent | 已採納 |
 | P2 | replace 審批分級 | 零損失→一次審批；全劇 scope→明確審批；身份歧義→停；`deploy new`→一次審批；自動 replace 冇審批→永遠唔做。~~有損失逐項列清＋明示接受~~ **有損失分支已被決定 #4 取代**（Manual＋問意圖） | 部分已吸收 |
-| P3 | partial 偵測 | `qbittorrent files <hash>`（唯讀）：逐檔 `path/size/priority`，`0`=未揀。判定表：`progress<1`→未載完；`progress==1`+`completion_on>0`+有 priority 0→揀選下載；全 priority>0→完整。今日 CLI 冇 call `/torrents/files` | 未決 |
+| P3 | partial 偵測 | **已採納（2026-12-21）**：`qbittorrent files <hash>` 唯讀，逐檔 path/size/priority＋selected/total；判定表照提案（progress<1→未載完；progress==1+completion_on>0+有 priority 0→揀選下載；全>0→完整） | 已採納 |
 | P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
 | P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
 | P6 | episode-map 支援一檔多集 | ~~未決~~ **已採納（決定 #15）**：`episode_end`＋NFO `<episodenumberend>`，檔名零改動 | 已解決 |
-| P7 | 合併檔偵測鏈（P6 嘅配套） | agent 幾乎無法從内容判斷一檔含幾集（用戶實戰提醒）。偵測鏈：① 檔名 range token（`24-25`／`24・25`／`24＆25`，最強）→ ② **size 比例**（vs 同季中位數 ~1.8–2.2×；0-byte fixture 世界都有 size 可用）→ ③ runtime（ffprobe／wiki「24・25 合併話」註記）→ ④ TMDB/Wiki 終話合體慣例佐證。含糊 → no-guess 政策問用戶。偵測只影響 `episode_end` 填唔填；判錯後果＝Jellyfin 顯示少一集 entry，唔會損壞 | 未決 |
+| P7 | 合併檔偵測鏈（P6 嘅配套） | **已採納（2026-12-21）**：① 檔名 range token → ② size 比例（vs 同季中位數 ~2×；0-byte fixture 世界都 work）→ ③ runtime → ④ TMDB 終話合體慣例；含糊 → no-guess 政策問用戶；判錯後果＝Jellyfin 少顯示一集 entry，可控 | 已採納 |
 
 ## 1.3 開放情境（未討論）
 
@@ -93,7 +93,7 @@ EXTRA 而非 Season 0。
 | # | 項目 | 問題 |
 |---|---|---|
 | Q1 | 药屋 猫猫 [23]/[24] | **已解**：→ S0E49/E50（TVDB＋庫 NFO 吻合：第47話“友達”2025-06-30／第48話“仮面”07-07）；USJ 特別編（5 分 YouTube ONA）佔 E47/48，BD pack 冇含 |
-| Q2 | AoT [88-90]/[91-94] | **規則提案待確認**：S0 special 兼電影長度 → 有獨立 movie id 就做 movie entry，否則認 S0（[88-94] 無獨立 movie id → S0E36/37）；擺位 B 軸再講 |
+| Q2 | AoT [88-90]/[91-94] | **已解（規則獲批，2026-12-21）**：S0 special 兼電影長度 → 三方對表；有獨立 movie id 做 movie entry，淨係 S0 有就認 S0 episode 無論 runtime（AoT Final Chapters 無獨立 movie id → S0E36/37） |
 | Q3 | AoT Chimichara 逐日檔 | **已解（假設收回）**：檔案係逐 BD release 打包（S1 批 9 檔＝TMDB S0 chibi 9 集，S3 批 7 檔＋TFS 批 2 檔同系列後續），同 TMDB 集數 1:1；映射機械式（release 次序＋放送日＋runtime，跳過 OAD 集）。冇多檔歸一集問題 |
 | Q4 | TenSura [48.5]/[65.5] | **已解**：→ S0E14「閒話：迪亞布羅日記」／S0E15「閒話：魯米納斯回憶錄」（庫 NFO 證實，model answer 係 TMDB/放送表推導） |
 | Q5 | TenSura S0 缺口 E02/E03/E16 | **已解（決定 #13）**：E2/E3＝OAD Series 01/02，torrent 冇 → 通知＋入 `Context`，永不自動補救 |
@@ -151,11 +151,13 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 ## 1.8 待辦批次
 
-1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋決定 #2
+1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋P6
+   `episode_end`/`<episodenumberend>`＋P7 合併檔偵測鏈＋決定 #2
    pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋**決定 #8 organize 搬
    torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（ffprobe）
    作 missing-sub flag 判斷**＋**H1–H8 hardening 全套（含 H6/H7 schema
-   keys 入 OPTIONAL_KEYS＋formats.md）**＋tests
+   keys 入 OPTIONAL_KEYS＋formats.md）**＋決定 #10 `notion row-create`
+   ＋job disambiguator＋tests
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. Q1–Q10 逐項拍板（Q1/Q4/Q8 要驗 runtime／nfo）
 4. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
