@@ -61,8 +61,31 @@ metadata**，唔定義 deploy 判定。
 **Junk 判準（唔入集數表）**：NCOP／NCED／PV／CM／Menu／`Non Telop`／
 Commentary／Making。裁決依據＝**TMDB S0 有冇收錄**：Hoshikuzu、Saijo、
 Welsh & Shedar 嘅 TMDB S0 都係 404 → 呢啲 torrent 所有非主季影片一律 junk。
-**陷阱**：TMDB 有時用唔同粒度收錄（AoT Chibi Theater 2–4 日併一集 vs
-Chimichara 逐日一檔）→ 冇 1:1 映射，flag 俾用戶，唔好自動併。
+**陷阱**：粒度唔齊時唔好自動併 — 實證：VCB 呢啲 pack 已經逐 BD release
+打包（AoT Chimichara Theater 9 檔＝TMDB S0 chibi 9 集，S3/TFS 批同），
+同 TMDB 集數 1:1，唔需要併；真衝突只出現喺源頭打包方式同 catalog 唔同
+嘅情形 → flag 俾用戶，唔好自動併。
+
+### 特集内容身份三分類（通用程序，2026-12-21 用戶要求）
+
+特集資料夾（`SPs`／`Specials`／`OADs`／`[SPxx]`／root 零散檔）入面嘅每一個
+非 junk 項目，都要做身份判別，**唔得靠 folder 名就塞入 `Season 00`** —
+SPs 入面可以有電影、有獨立短篇系列、有母 show 特集，三種都實證過。
+
+1. **TMDB 三方對表**：呢個内容喺母 show S0 有 listing？定係有自己嘅
+   TV id？定係有 movie id？三個都查，唔當 S0 係預設答案。
+2. **Runtime 分級（佐證）**：2–5 分 → webisode／mini（母 show S0 居多）；
+   ~24 分 → 特別篇／回顧（S0 或 standalone）；45 分＋ → feature length，
+   傾向 movie entry。
+3. **雙 listing 陷阱**：同一内容 TMDB 兩邊都有 listing（例：Churutto＝
+   tv/117786 S1＋母 show S0E8–19；药屋 USJ ONA 有自己 MAL id 但 TMDB
+   只入 S0）→ 揀一處，永不兩處都入。
+4. **用户既定偏好（決定 #11）**：有自己系列身份嘅短篇（Churutto 型）→
+   standalone series；SPs 入面嘅電影（長片）→ movie entry，唔入
+   `Season 00`。
+5. **庫內 NFO 只做交叉核對**：唔係答案來源；model answer 一定由外部
+   來源（TMDB season 頁／放送表）推導。庫 NFO 同外部結論相符先算驗證。
+6. 三方證據衝突或唔齊 → 停，問用戶。
 
 ## 1.3 TMDB 模型陷阱
 
@@ -125,7 +148,8 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 | 淨係 3（窗口唯一）或 4（標題近譯） | 中 |
 | 淨係 2（位置推斷）或窗口多過一個候選 | 低 → 唔寫入 mapping，列用戶問題 |
 
-**不准做**：位置推斷單獨作準；自動併粒度唔一致嘅特集；信庫内 NFO 集數。
+**不准做**：位置推斷單獨作準；自動併粒度唔一致嘅特集；**以庫內 NFO 做
+答案來源** — 庫 NFO 只係交叉核對參考，model answer 由外部來源推導。
 
 ## 1.6 Agent 流程（取代 TMM 手動調號）
 

@@ -27,6 +27,9 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`。**注意 `外挂`／`外掛`＝外置 sidecar**，唔係内嵌 — 見到應該有對應 .ass/.srt 檔。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred），唔係 boolean（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
 | 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
 | 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
+| 12 | 同故事兩版本照收＋no-guess 政策（2026-12-21 用戶拍板） | YuYuYu Washio 章：TV S2E1–6 同三部劇場版（428293/450150/461761）**兩邊都收**（各有自己 TMDB id，catalog 無衝突）。**No-guess 政策：任何身份／版本／cut 歧義一律問用戶，永不估** |
+| 13 | 異常一律通知（2026-12-21 用戶拍板，Q5 確認） | 任何異常 — 缺集／重複／粒度唔齊／衝突／partial — 一律**通知用戶＋記入 `Context`**，永不自動補救、永不自動搵源。缺口係 mapping 驗證步（torrent inventory ↔ TMDB 模型）必然浮現嘅副產品，唔係額外功能 |
+| 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
 
 ## 1.2 提案（待用戶決定）
 
@@ -37,6 +40,7 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 | P3 | partial 偵測 | `qbittorrent files <hash>`（唯讀）：逐檔 `path/size/priority`，`0`=未揀。判定表：`progress<1`→未載完；`progress==1`+`completion_on>0`+有 priority 0→揀選下載；全 priority>0→完整。今日 CLI 冇 call `/torrents/files` | 未決 |
 | P4 | partial 時 Notion row 點更新 | ~~A／B 選擇~~ **已解決（決定 #9 採 A）**：sync 照寫 `下載完成`，partial 詳情入 `Context` | 已解決 |
 | P5 | A2 × 同季存在 呈現方式 | ~~CLI 行為唔變；missing_files 分類呈現~~ **已被決定 #4 取代**（Manual＋問意圖＋Context 記錄） | 已解決 |
+| P6 | episode-map 支援一檔多集 | 部分集（`E48-49` 合併檔）而家一格一集；提議加 `episode_end`（或 `episodes` 陣列）令一檔映射到集號範圍（Jellyfin naming 一級支援 `E48-E49`）。Q3 嘅 chibi 案證實唔需要（VCB 逐 BD release 打包同 TMDB 1:1）；P6 只服務真「合併檔」情況 | 未決 |
 
 ## 1.3 開放情境（未討論）
 
@@ -73,25 +77,28 @@ State: 2026-12-20 · 結構研究完成（15 個真實 torrent）；B 軸對表�
 
 ## 1.4 實證發現（2026-12-20，15 個真實 torrent）
 
-結構識別指令已寫入 `analysis.md` Part 1。實證支持：agent 可以由 torrent
-樹＋網上查證完成 metadata 識別；TMM 手動調號可由 mapping＋NFO 任務取代。
-發現庫存錯誤：藥師少女 Season 0 NFO 集體 off-by-24；結緣神兩套重複資料夾；
-AoT [88-94] 放咗 EXTRA 而非 Season 0。
+結構識別指令已寫入 `analysis.md` Part 1（含 2026-12-21 增補嘅特集内容
+身份三分類通用程序）。實證支持：agent 可以由 torrent 樹＋網上查證完成
+metadata 識別；TMM 手動調號可由 mapping＋NFO 任務取代。發現：
+藥師少女庫內 Season 0 編號與 catalog 一致（E1–24＝2023 批、E25–46＋
+E49–50＝2025 批、USJ 佔 E47/48；先前「off-by-24」記錄係 VCB 檔名編號
+對 catalog 號嘅混淆，已撤回）；結緣神兩套重複資料夾；AoT [88-94] 放咗
+EXTRA 而非 Season 0。
 
 ### 逐 torrent 待用戶拍板（結構研究範圍内）
 
 | # | 項目 | 問題 |
 |---|---|---|
-| Q1 | 药屋 猫猫 [23]/[24] | 映射 S0E49/E50（第47/48話），定係其實係 USJ 特備（E47/48）？要驗 runtime |
-| Q2 | AoT [88-90]/[91-94] | 映射 TMDB S0E36/37（官方模型），定係照庫内先例留 EXTRA？（結構層面：映射歸映射，擺位係後續 B 軸事） |
-| Q3 | AoT Chimichara 逐日檔 | TMDB Chibi Theater 係 2–4 日一集，粒度唔同：併做一集定留 extras？ |
-| Q4 | TenSura [48.5]/[65.5] | 推斷 S0E14/E15，要驗 nfo/内容確認 |
-| Q5 | TenSura S0 缺口 | E02/E03/E16 唔在 torrent，接受缺口定係另搽源？ |
-| Q6 | Guren no Kizuna | 結構上係獨立 movie（876792），確認唔當做 S0 特集 |
-| Q7 | Churutto 歸屬 | 獨立 series（tv/117786 S1）定係母 show S0E8–19？TMDB 兩邊都有 listing，只可揀一邊 |
-| Q8 | YuYuYu `[00]` 版本 | runtime 驗證：~24分→S0E7（2017 總集編）、~47分→S0E20（2021版） |
-| Q9 | Washio 三部曲 vs S2E1–6 | 同一故事兩個 cut：入 movie、入 TV、定兩邊都入（會重複計數）？ |
-| Q10 | IV 系列映像 | junk 定用户想收藏？（YuYuYu IV01-05、Washio IV 12.3GB） |
+| Q1 | 药屋 猫猫 [23]/[24] | **已解**：→ S0E49/E50（TVDB＋庫 NFO 吻合：第47話“友達”2025-06-30／第48話“仮面”07-07）；USJ 特別編（5 分 YouTube ONA）佔 E47/48，BD pack 冇含 |
+| Q2 | AoT [88-90]/[91-94] | **規則提案待確認**：S0 special 兼電影長度 → 有獨立 movie id 就做 movie entry，否則認 S0（[88-94] 無獨立 movie id → S0E36/37）；擺位 B 軸再講 |
+| Q3 | AoT Chimichara 逐日檔 | **已解（假設收回）**：檔案係逐 BD release 打包（S1 批 9 檔＝TMDB S0 chibi 9 集，S3 批 7 檔＋TFS 批 2 檔同系列後續），同 TMDB 集數 1:1；映射機械式（release 次序＋放送日＋runtime，跳過 OAD 集）。冇多檔歸一集問題 |
+| Q4 | TenSura [48.5]/[65.5] | **已解**：→ S0E14「閒話：迪亞布羅日記」／S0E15「閒話：魯米納斯回憶錄」（庫 NFO 證實，model answer 係 TMDB/放送表推導） |
+| Q5 | TenSura S0 缺口 E02/E03/E16 | **已解（決定 #13）**：E2/E3＝OAD Series 01/02，torrent 冇 → 通知＋入 `Context`，永不自動補救 |
+| Q6 | Guren no Kizuna | **已解**：獨立 movie（876792），唔當 S0 特集 |
+| Q7 | Churutto 歸屬 | **已解（決定 #11）**：standalone series（tv/117786 S1）優先；SPs 内容做三分類，唔盲目入 Season 00 |
+| Q8 | YuYuYu `[00]` 版本 | **已解**：→ S0E7「ひだまり」24 分回顧（2017-11-18，Washio TV 同 Yuusha TV 之間）；「47 分版→S0E20」假設撤回 — 47/48 分係 Washio 劇場版 2/3，S0 全部 20 集都係 2017 年 |
+| Q9 | Washio 三部曲 vs S2E1–6 | **已解（決定 #12）**：兩邊都收；no-guess 政策 |
+| Q10 | IV 系列映像 | **已解**：照 junk → EXTRA（用戶確認） |
 
 （B 軸相關 — 新海誠拆定掉、钢铁侠3 replace、天氣之子 remux、Violet skip —
 **唔喺現階段範圍**，結構研究完成先處理）
@@ -237,7 +244,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 [NRZ&TA&KME] Ama no Jacaranda/
   [TA&KME] Ama no Jacaranda [Ma10p_1080p]/
     [TA&KME] Ama no Jacaranda [01..25][Ma10p_1080p][x265_flac].mkv
-    SPs/[TA&KME] Ama no Jacaranda [Chaya Gekijou 01..09][...].mkv        ← chibi 逐日（粒度衝突）
+    SPs/[TA&KME] Ama no Jacaranda [Chaya Gekijou 01..09][...].mkv        ← chibi pack（檔案↔TMDB 集對表判別）
   [KME] Ama no Jacaranda Season 2 [Ma10p_1080p]/
     [KME] Ama no Jacaranda [25.9][Ma10p_1080p][x265_flac].mkv             ← 場間回顧（fractional）
     [KME] Ama no Jacaranda [26..37][Ma10p_1080p][x265_flac].mkv
