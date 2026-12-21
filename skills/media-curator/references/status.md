@@ -3,6 +3,36 @@
 進行中記錄（living log）唯一權威。契約（`formats.md`／`workflow.md`）同
 判斷知識（`analysis.md`）反映已落實嘅決定；狀態變更一律寫入本文件。
 
+**Contents**
+
+- 快速拾取（新 session 由呢度開始）
+- 1.1 決定
+- 1.2 提案（全部已採納／解決；記錄保留）
+- 1.3 開放情境
+- 1.4 逐 torrent 拍板記錄（Q1–Q10 全部已解，2026-12-21）
+- 1.5 背景事實（非決定）
+- 1.6 Hardening H1–H8（oracle 修訂版；用戶 lgtm 全採）
+- 1.7 待辦批次
+- 2.1 身份池（全部虛構）
+- 2.2 FX-01 — 一季包＋純數字＋具名 OVA＋[SPxx] 類型桶
+- 2.3 FX-02 — 中文標題 S2 包＋[S2] token＋外掛字幕＋offset mini-series
+- 2.4 FX-03 — 絕對編號跨季＋fractional＋OAD token＋總集篇＋多組聯名＋獨立電影
+- 2.5 FX-04 — franchise 章節包
+- 2.6 FX-05 — 多版本單電影
+- 2.7 FX-06 — 導演 collection（兩版本同片）
+- 2.8 FX-07 — hash 名 4K 單片＋外掛字幕
+- 2.9 FX-08 — 單集 WebRip（A11／M20）
+- 2.10 FX-09 — BDMV raw disc
+- 2.11 FX-10 — 顯式 SxxExx 一季（高信心 baseline）
+- 2.11.1 FX-11 — SPs 無 descriptor 真偽混合（VCB Carnival Phantasm 型；D16）
+- 2.11.2 FX-12 — SPxx-N 多 part 特集（VCB Bakuon!! 型；D20 census）
+- 2.11.3 FX-13 — 場景式 SxxEyy 絕對集數（Conan S01E1284 型；D20 census）
+- 2.11.4 FX-14 — 第N話 CJK 編號（Snow-Raws 型；D20 census）
+- 2.11.5 FX-15 — EpNN 前綴舊式（Exiled-Destiny 型；D20 census）
+- 2.11.6 FX-16 — tokusatsu E1.5 插集（OZC BD box 型；D20 census）
+- 2.12 覆蓋矩陣（由樹重生）
+- 2.13 已知覆蓋缺口（明記）
+
 ## 快速拾取（新 session 由呢度開始）
 
 - **現行規則住邊**：判斷知識＝`analysis.md`（結構識別＋矩陣 M01–M20）；
@@ -184,6 +214,18 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
     `library_roots` 類型→parent map、`staging_root` 移除）；`SKILL.md`
     加 `init` 指令、bind `--staging-root` optional；`formats.md` 路徑詞彙
     對齊。
+1e. **Skill-construction research applied — 2026-12-21**（來源：
+    Anthropic skill authoring best practices／agentskills.io spec／
+    OpenAI skill-creator FAQ／Vercel skill evals，引證存 session）：
+    ① SKILL.md 壓到 261 行／1260 詞（Anthropic 官方 cap＝500 行；
+    佢自家 pdf skill 314 行、skill-creator 485——pipeline skill
+    261 屬正常密度）；② >100 行 reference 補 TOC（官方要求，
+    formats／analysis／status／workflow 四檔齊）；③ trigger eval set
+    授權撰寫：`evals/trigger-eval.json`（20 條，10 正／10 near-miss
+    負例）——未跑（host 觸發機制各異，待對應 host 跑 3× 觸發率）；
+    ④ 驗證結論：現行結構同官方 guidance 全面對齊（progressive
+    disclosure 三層、references 一層深、§級指針、單一術語、
+    description 推銷式列舉）。
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. ~~Fixture 實體化~~（已於 1b 完成）
 4. T4 深入行（等真實例子）

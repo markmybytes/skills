@@ -5,6 +5,16 @@ service contracts, and deploy mechanics. Data shapes (paths, job file,
 episode map, layout) are in `formats.md`; judgement knowledge is in
 `analysis.md`; the doc map is `README.md`.
 
+**Contents**
+
+- Status↔stage↔task
+- State rules
+- Jump rules
+- Participants
+- Flowchart
+- Services
+- Deploy
+
 ## Status↔stage↔task
 
 | Notion status | Job stage | Owner | Task / evidence |

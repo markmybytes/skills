@@ -4,6 +4,13 @@ The single owner for every data shape the CLI and agents exchange: path
 vocabulary, job file, episode map, and media layout. Behavioral rules (statuses,
 services, deploy) live in `workflow.md`; the doc map is `README.md`.
 
+**Contents**
+
+- Path vocabulary
+- Job file
+- Episode map
+- Media layout
+
 ## Path vocabulary
 
 | Term | Meaning |
