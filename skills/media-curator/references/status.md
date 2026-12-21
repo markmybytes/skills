@@ -11,7 +11,7 @@
 - **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
   差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。
 - **下一步**：§1.7 待辦批次 #1（CLI 批次）— 設計輸入已齊，未開工。
-- State: 2026-12-21 · 決定 D1–D15 完成、Q1–Q10 全解、提案 P1–P7 全採納；
+- State: 2026-12-21 · 決定 D1–D17 完成、Q1–Q10 全解、提案 P1–P7 全採納；
   B 軸對表、CLI 批次、fixture 實體化未開工。
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
   其餘一律提案／開放。
@@ -39,6 +39,8 @@
 | 13 | 異常一律通知（2026-12-21 修訂：範圍收窄） | **異常＝流程層面失敗先算**：映射唔到嘅檔案／衝突／partial 揀選 → 通知＋記入 `Context`，永不自動補救。**模型有但 pack 冇嘅集數（尤其 S0／特集）＝release group 取捨，agent 無從判斷意圖 → 永不當異常、永不報缺**（用戶澄清：唔包含特集唔代表唔正確）。可見性由 mapping 審批時嘅中性覆蓋摘要承擔：pack 含乜 vs 模型集號有乜，只列事實唔落判語 |
 | 14 | 對表範圍限定（2026-12-21 用戶拍板） | 對表只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。配合決定 #13 修訂：範圍內嘅模型缺席同樣唔報缺，只喺 mapping 審批出中性覆蓋摘要。防 false alarm |
 | 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。合併檔偵測鏈見提案 P7。屬待辦代碼改動＋測試 |
+| 16 | SP0X tag 語義（2026-12-21 兩個 curated torrent 實證，用户拍板 1+3） | `[SPxx]` 標籤零語義，永遠禁止 SPxx→S0Exx。兩家族：①有 descriptor token（Moozzi2 型）＝group 類別序號，descriptor 落 junk 詞表，成組 junk；②冇 descriptor（VCB Carnival Phantasm 型）＝group 對未命名特典嘅排序，真偽混合（SP01/SP03 有敘事、SP02＝commentary），逐檔入 `analysis.md` §1.2 三分類；commentary 型即使 TMDB S0 有 listing 都標註性質；粒度衝突（Ilya's Castle split 兩 part／`[Special Season]` 三段合併）唔自動併。同步：`analysis.md` §1.1.1＋§1.2 第 9 項＋§1.7 第 16 行；FX-11 fixture 補家族②案例 |
+| 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`〔待辦〕（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`〔待辦〕（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照；幀≈正集畫面＝commentary 型佐證（SP02 case）。ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）；TMDB 冇 still → 降返 runtime 级；0-byte fixture 冇幀 → 預期歧義。信心評級表同步。屬待辦：CLI 批次 #1 加 probe／frames 命令 |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 
@@ -150,11 +152,13 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋P6
    `episode_end`/`<episodenumberend>`＋P7 合併檔偵測鏈＋決定 #2
    pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋**決定 #8 organize 搬
-   torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（ffprobe）
-   作 missing-sub flag 判斷**＋**H1–H8 hardening 全套（含 H6/H7 schema
-   keys 入 OPTIONAL_KEYS＋formats.md）**＋決定 #10 `notion row-create`
-   ＋job disambiguator＋tests。建議分三條 lane：
-   (a) hardening＋schema、(b) deploy/organize 語義、(c) 新指令
+   torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（經 D17
+   `probe`）作 missing-sub flag 判斷**＋**D17 `probe`／`frames` 命令
+   （ffprobe／ffmpeg 事實抽取：runtime／embedded-sub／定點幀）**＋
+   **H1–H8 hardening 全套（含 H6/H7 schema keys 入 OPTIONAL_KEYS＋
+   formats.md）**＋決定 #10 `notion row-create`＋job disambiguator＋
+   決定 #16 家族② SPxx 三分類依賴呢批 probe 能力＋tests。建議分三條
+   lane：(a) hardening＋schema、(b) deploy/organize 語義、(c) 新指令
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
 4. T4 深入行（等真實例子）
@@ -165,7 +169,7 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 # Part 2 — 合成 fixture 規格
 
-Skill eval 用合成 fixture：**結構骨架由 15 個真實案例抽取**（tag 次序、
+Skill eval 用合成 fixture：**結構骨架由 16 個真實案例抽取**（tag 次序、
 大細楷混亂、fractional token、folder 拓撲、junk token 詞表），**身份全部
 虛構**。所有 size 經 ±5% 擾動，唔係真實 byte size；拼錯字／怪相喺唔同
 位置重新生成，唔照抄真 release 嘅指紋 — 防止由特徵 size 反查出 nyaa
@@ -199,6 +203,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 | 假片 | 軌道喫茶 `Orbital Café (2022)` | 4K 單片 |
 | 假 show | 望月リレー `Mochiduki Relay` | 單集 |
 | 假 show | 月夜のマリオネット `Tsukiyo no Marionette` | 顯式 S01Exx 一季 |
+| 假 show | 幻想貓祭 `Gensou Nekosai` | 搞笑串燒型；SPs 無 descriptor 真偽混合（VCB Carnival Phantasm 慣例） |
 | 假片 | 星が降る酒場 `Hoshi Furu Sakaba (2020)` | BDMV 5 碟 |
 
 ## 2.2 FX-01 — 一季包＋純數字＋具名 OVA＋[SPxx] 類型桶
@@ -357,35 +362,60 @@ Hoshi Furu Sakaba (2020) [BDMV]/
 
 覆蓋：逐檔顯式 `S01Exx` — 唯一「零查證高信心」scheme，eval 嘅對照組。
 
+## 2.11.1 FX-11 — SPs 無 descriptor 真偽混合（VCB Carnival Phantasm 型；D16）
+
+```text
+[Aozora] Gensou Nekosai [Ma10p_1080p]/
+  [Aozora] Gensou Nekosai [01..10][Ma10p_1080p][x265_flac_aac].mkv       （～600MB 級擾動值）
+  [Aozora] Gensou Nekosai [EX Stage 01][Ma10p_1080p][x265_flac].mkv
+  [Aozora] Gensou Nekosai [EX Stage 02][Ma10p_1080p][x265_flac].mkv
+  [Aozora] Gensou Nekosai [Neko/Prototype][Ma10p_1080p][x265_flac].mkv
+  [Aozora] Gensou Nekosai [Festival Stage][Ma10p_1080p][x265_flac].mkv     ← root 具名檔＝三段合併（粒度衝突 case）
+  SPs/[Aozora] Gensou Nekosai [CM01..08][...].mkv                          ← junk token
+  SPs/[Aozora] Gensou Nekosai [Menu01..02][...].mkv                        ← junk token
+  SPs/[Aozora] Gensou Nekosai [NCOP][...].mkv ／ [NCED][...].mkv           ← junk token
+  SPs/[Aozora] Gensou Nekosai [PV01..03][...].mkv                          ← junk token
+  SPs/[Aozora] Gensou Nekosai [SP01][Ma10p_1080p][x265_flac].mkv  [341972851]
+  SPs/[Aozora] Gensou Nekosai [SP02][Ma10p_1080p][x265_flac].mkv  [292410231]
+  SPs/[Aozora] Gensou Nekosai [SP03][Ma10p_1080p][x265_flac].mkv  [110683746]
+  CDs/（2–3 張 flac＋Scans）、readme.txt
+```
+
+覆蓋：`[SPxx]` 冇 descriptor 家族② — SP01/SP03 有敘事、SP02＝commentary
+型（真偽混合，外部證據對應 ACGRip／Tenrai 實證）；同 folder junk 靠
+自己 token 判；root 具名檔三段合併粒度衝突。0-byte 世界 SP02
+commentary 判定＝預期歧義（runtime 依賴，同 §2.13 政策）。
+
 ## 2.12 覆蓋矩陣（由樹重生）
 
-| 結構特徵 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 純數字 root | ● | | | | | | | | | |
-| 顯式 SxxExx（逐檔） | | | | | | | | | | ● |
-| 顯式 [S2] 標題 token | | ● | | | | | | | | |
-| 絕對編號跨 folder | | | ● | | | | | | | |
-| 章節→season 子範圍／一季跨兩 folder | | | | ● | | | | | | |
-| `[00]` 回顧 | | | | ● | | | | | | |
-| 具名 OVA | ● | | | | | | | | | |
-| fractional NN.9/.5 | | | ● | | | | | | | |
-| OAD 插入 token | | | ● | | | | | | | |
-| 合成總集篇 | | | ● | | | | | | | |
-| offset mini-series（中文 folder） | | ● | | | | | | | | |
-| SPs 藏獨立系列 | | | | ● | | | | | | |
-| `[SPxx]` 類型桶 | ● | | | | | | | | | |
-| junk token 詞表 | ● | ● | ● | ● | ● | | | | | |
-| 多組聯名 | | | ● | | | | | | | |
-| 外掛字幕 sidecar | | ● | | | | | ● | | | |
-| 電影＝TV 劇場剪輯 | | | | ● | | | | | | |
-| 獨立電影 folder | | | ● | | | | | | | |
-| 多版本（畫質） | | | | | ● | | | | | |
-| 多版本（剪輯） | | | | | | ● | | | | |
-| 導演 collection | | | | | | ● | | | | |
-| hash 名／無年份 | | | | | | | ● | | | |
-| 單集 partial | | | | | | | | ● | | |
-| BDMV raw disc | | | | | | | | | ● | |
-| 大細楷／typo 混亂 | ● | | | | | | | | | |
+| 結構特徵 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 純數字 root | ● | | | | | | | | | | ● |
+| 顯式 SxxExx（逐檔） | | | | | | | | | | ● | |
+| 顯式 [S2] 標題 token | | ● | | | | | | | | | |
+| 絕對編號跨 folder | | | ● | | | | | | | | |
+| 章節→season 子範圍／一季跨兩 folder | | | | ● | | | | | | | |
+| `[00]` 回顧 | | | | ● | | | | | | | |
+| 具名 OVA | ● | | | | | | | | | | |
+| fractional NN.9/.5 | | | ● | | | | | | | | |
+| OAD 插入 token | | | ● | | | | | | | | |
+| 合成總集篇 | | | ● | | | | | | | | |
+| offset mini-series（中文 folder） | | ● | | | | | | | | | |
+| SPs 藏獨立系列 | | | | ● | | | | | | | |
+| `[SPxx]` 類型桶 | ● | | | | | | | | | | |
+| `[SPxx]` 無 descriptor 真偽混合 | | | | | | | | | | | ● |
+| junk token 詞表 | ● | ● | ● | ● | ● | | | | | | ● |
+| 多組聯名 | | | ● | | | | | | | | |
+| 外掛字幕 sidecar | | ● | | | | | ● | | | | |
+| 電影＝TV 劇場剪輯 | | | | ● | | | | | | | |
+| 獨立電影 folder | | | ● | | | | | | | | |
+| 多版本（畫質） | | | | | ● | | | | | | |
+| 多版本（剪輯） | | | | | | ● | | | | | |
+| 導演 collection | | | | | | ● | | | | | |
+| hash 名／無年份 | | | | | | | ● | | | | |
+| 單集 partial | | | | | | | | ● | | | |
+| BDMV raw disc | | | | | | | | | ● | | |
+| 大細楷／typo 混亂 | ● | | | | | | | | | | |
 
 ## 2.13 已知覆蓋缺口（明記）
 

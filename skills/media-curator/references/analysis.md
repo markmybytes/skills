@@ -12,8 +12,8 @@ metadata（集數／季／特集），**Part 2** 按識別結果查判定矩陣�
 
 # Part 1 — Torrent 結構識別指令
 
-由 15 個真實 curated torrent（2026-12 收集；14 個原有＋1 個 YuYuYu
-franchise 包）實證得出。本部分定義 **agent 點樣由 torrent 檔案樹識別
+由 16 個真實 curated torrent（2026-12 收集；14 個原有＋1 個 YuYuYu
+franchise 包＋1 個 Carnival Phantasm SP0X 案例）實證得出。本部分定義 **agent 點樣由 torrent 檔案樹識別
 metadata**，唔定義 deploy 判定。
 
 ## 1.0 鐵律
@@ -42,7 +42,18 @@ metadata**，唔定義 deploy 判定。
 | 子資料夾重新由 01 開始 | 猫猫的呢喃 `[01]–[24]` | 要 offset：S2 minis ＝官方第25–48話 → S0E25–46＋E49–50（**跳過** USJ 特備 E47–48） |
 | **章節 folder（franchise pack）** | YuYuYu `Washio Sumi`/`Yuusha`/`Dai Mankai` | 章節名↔TMDB season 名對表＋每 folder 集數驗證（6/6/12）→ 章節内純數字映射到 season 子範圍（Washio=S2E1–6、Yuusha=S2E7–12；一個 season 可跨兩個 folder） |
 | OVA／OAD 具名檔 | Shigatsu `OVA - Moments`、Kyoukai `00 OVA`、AoT `OAD01(3.5)` | 對 TMDB S0 標題表；`(3.5)`／`(0.5A)` 係插入位置提示 |
-| Release 自設 `[SPxx]` tag | Moozzi2 `[SP00]`、`[SP01]` | **類型桶**（menu/NCOP/NCED），唔係 TMDB 特集號，必須無視 |
+| Release 自設 `[SPxx]` tag | Moozzi2 `[SP00]–[SP04]`；VCB Carnival Phantasm `SPs/[SP01]–[SP03]` | **標籤本身零語義，永遠禁止 SPxx→S0Exx**。兩家族語義見 §1.1.1 |
+
+### 1.1.1 `[SPxx]` 兩家族語義（2026-12-21 兩個 curated torrent 實證）
+
+SP 號碼永遠唔係 TMDB 特集號，禁止直接映射 S0Exx。兩個實證家族：
+
+| 家族 | 實證 | 結構 | 處理 |
+|---|---|---|---|
+| ① `[SPxx]`＋descriptor token | Moozzi2 四月謊言：`[SP00]`＝Menu/Tokuten、`[SP01]`＝NCOP、`[SP02]`＝NCED、`[SP03]`＝Bonus CD、`[SP04]`＝BD Scans | SP 號碼＝group 自訂**特典類別**序號；身份訊號喺 descriptor（Menu/NCOP/NCED/CD/Scan） | descriptor 落 junk 詞表判，成組 junk；真正特集（OVA - Moments→S0E1）反而冇 SP tag |
+| ② `[SPxx]` 冇 descriptor | VCB Carnival Phantasm：`SPs/[SP01]`342MB、`[SP02]`293MB、`[SP03]`111MB，檔名除 SP 號碼外零線索 | SP 號碼＝group 對**未命名特典內容**嘅排序，真偽混合 | 逐檔入 §1.2 三分類程序；同 folder 嘅 junk（CM/Menu/NCOP/NCED/PV）照 token 判 |
+
+Carnival Phantasm（tv/43295）外部證據：ACGRip 字幕組只翻 SP01/SP03（有敘事內容），SP02 屬解說劇情冇新畫面；TMDB S0 六條 entry（E1 Ilya's Castle／E2 EX Season／E3 EX 秋葉／E4 Fate/Prototype／E5 HibiChika／E6 Ep5 Commentary）；Tenrai remux 指證 VCB 嘅 Ilya's Castle split 兩 part。→ SP 三檔身份要用 §1.5 信號階梯逐項釘；粒度衝突（Ilya's Castle split／`[Special Season]`＝コハエース＋ひびちか＋デート編三段合併）一律唔自動併，flag 俾用戶。
 
 ## 1.2 特集擺位 taxonomy（全部實證）
 
@@ -61,6 +72,10 @@ metadata**，唔定義 deploy 判定。
    （2021 年 47 分版 → S0E20，runtime 分）。集數 0 檔入特集排查，唔可以跳過。
 8. **Movie pack 内嘅電影可以係 TV 集數嘅劇場剪輯**：YuYuYu 三部曲＝
    S2 E1–6 同一故事嘅另一 cut — 查内容重疊，避免同 TV 集數重複計數。
+9. **`[SPxx]` 無 descriptor 真偽混合**：Carnival Phantasm `SPs/[SP01]–[SP03]` —
+   同 folder 嘅 CM/Menu/NCOP/PV 靠 token 判 junk；SPxx 三檔冇任何 token，
+   SP01/SP03 有敘事內容、SP02 係 commentary 型 → 逐檔三分類，junk
+   prefilter 唔准一刀切 SPxx（§1.1.1 家族②）。
 
 **Junk 判準（唔入集數表）**：NCOP／NCED／PV／CM／Menu／`Non Telop`／
 Commentary／Making。裁決依據＝**TMDB S0 有冇收錄**：Hoshikuzu、Saijo、
@@ -136,12 +151,19 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
    S0 entry 接得上。
 4. **JP標題 ↔ TMDB EN標題對照**：閑話「ヒナタ・サカグチ」＝ S0E07
    'Digression: Hinata Sakaguchi'。雙邊對照先算驗證，單邊唔算。
-5. **Runtime 佐證**：分辨回顧篇（~24 min）同真特別篇；亦係拆「同名唔同
+5. **內容幀對照（D17，2026-12-21 拍板）**：CLI `probe`＋`frames`
+   〔CLI 待辦〕抽定點幀＋runtime／embedded-sub 事實 → agent 對 TMDB
+   episode still／幀內 title card 做視覺對照。幀≈某正集畫面＝commentary
+   型證據（如 Carnival Phantasm SP02）；幀≈特集 still＝身份命中。ffprobe/
+   ffmpeg 係外部 binary，冇裝就照三態政策退化（filename tag／uninferable）；
+   TMDB 冇 still → 階梯自動降到下一級。0-byte fixture 冇幀 — 依賴幀嘅
+   eval 案標「預期歧義」。
+6. **Runtime 佐證**：分辨回顧篇（~24 min）同真特別篇；亦係拆「同名唔同
    内容」嘅工具。**fallback 次序：TMDB episode 頁 runtime →
-   JP-Wikipedia runtime → ffprobe（本地檔在場時）**。0-byte 合成 fixture
+   JP-Wikipedia runtime → probe（本地檔在場時）**。0-byte 合成 fixture
    世界冇 runtime — 依賴 runtime 嘅 eval 案一律標「預期歧義」，ambiguous
    判定為正確答案。
-6. **粒度衝突 → 唔自動匹配**：源檔逐日一檔但 TMDB 2–4 日併一集
+7. **粒度衝突 → 唔自動匹配**：源檔逐日一檔但 TMDB 2–4 日併一集
    （AoT Chimichara vs Chibi Theater）→ flag 俾用戶揀，唔准自動併。
 
 **信心評級規則**：
@@ -149,6 +171,8 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 | 證據 | 信心 |
 |---|---|
 | 階梯 1 或「3＋4 雙邊對上」 | 高 |
+| 階梯 5 幀對照命中（幀≈TMDB still 或幀內 title card 對上） | 高（可單獨或配 3／4） |
+| 階梯 5 幀似某正集畫面 | commentary 型佐證，配 runtime 分級 |
 | 淨係 3（窗口唯一）或 4（標題近譯） | 中 |
 | 淨係 2（位置推斷）或窗口多過一個候選 | 低 → 唔寫入 mapping，列用戶問題 |
 
@@ -166,7 +190,7 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 7. `task organize`＋`task nfo` 落盤 — TMM 手動調號呢步由 mapping＋NFO
    任務完全取代；TMM 保留做可選人手 scrape。
 
-## 1.7 15 torrent 實證結果表
+## 1.7 16 torrent 實證結果表
 
 | Torrent | TMDB | 映射摘要 | 信心 |
 |---|---|---|---|
@@ -185,6 +209,7 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 | YuYuYu franchise 全包 | tv/71493＋3 movie＋tv/117786 | 章節 folder→season 子範圍（一季跨兩 folder）；`[00]`→S0E7；Churutto→117786 S1；三部曲＝S2E1–6 另一 cut；139 檔中 55 叙事＋84 junk | 高 |
 | Kyoukai no Kanata（Anaskali） | tv 待查 | S1 E1–12；`00 OVA`＋Idol Saiban #1–5 → S0（EXX 待查） | 中（用户 note 佐證，未深查） |
 | Tasogare Otome（ANK-Raws） | tv 待查 | S1 E1–13（**E13＝隱形特集 S0E1，用户 note 佐證**）；CM/PV/Info/Creditless＝junk；Audio commentary flac＝junk sidecar | 中（用户 note 佐證，未深查） |
+| Carnival Phantasm（VCB 全包） | tv/43295 | S1E1–12；root `[EX Season 01/02]`→S0E2/E3、`[Fate/Prototype]`→S0E4、`[Special Season]`＝三段合併（コハエース＋ひびちか＋デート編，粒度衝突 flag）；`SPs/[SP01]–[SP03]` 無 descriptor → 逐檔三分類（SP01/SP03 有敘事、SP02＝commentary；Ilya's Castle 於 VCB split 兩 part） | 中（SP 三檔未逐項拍板） |
 
 詳細逐檔映射表＋引證（TMDB/Wikipedia URL）存 session 研究記錄；低信心
 項列 `status.md` Q 表待用戶逐項拍板。
