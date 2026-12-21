@@ -364,6 +364,43 @@ def _build_task_sync_dry_run(
     return _run(["task", "sync", "--job-root", str(job_root), "--dry-run"], capsys)
 
 
+def _build_init(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, dict[str, Any]]:
+    job_root = tmp_path / "media"
+    job_root.mkdir()
+    movies = tmp_path / "movies"
+    movies.mkdir()
+    series = tmp_path / "series"
+    series.mkdir()
+    for name, value in (
+        ("MC_NOTION_TOKEN", "token"),
+        ("MC_NOTION_DATA_SOURCE_ID", "data-source-1"),
+        ("MC_QBIT_URL", "http://localhost:8080"),
+    ):
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(
+        cli,
+        "_notion_client",
+        lambda: FakeNotionClient({"results": [], "has_more": False, "next_cursor": None}),
+    )
+    monkeypatch.setattr(cli, "_qbit_client", lambda: FakeQBitClient([]))
+    monkeypatch.setattr("media_curator.init.probe_available", lambda: True)
+    return _run(
+        [
+            "init",
+            "--job-root",
+            str(job_root),
+            "--library-root",
+            f"電影={movies}",
+            "--library-root",
+            f"劇集={series}",
+            "--live",
+        ],
+        capsys,
+    )
+
+
 def _build_task_bind_dry_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
@@ -703,6 +740,7 @@ def _build_frames_error(
 
 BUILDERS: dict[str, Builder] = {
     "status": _build_status,
+    "init": _build_init,
     "inventory": _build_inventory,
     "qbittorrent_list": _build_qbittorrent_list,
     "notion_list": _build_notion_list,
@@ -724,6 +762,7 @@ BUILDERS: dict[str, Builder] = {
 
 EXPECTED_EXIT: dict[str, int] = {
     "status": 0,
+    "init": 0,
     "inventory": 0,
     "qbittorrent_list": 0,
     "notion_list": 0,

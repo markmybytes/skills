@@ -18,7 +18,9 @@ Collect only missing values:
   qBit reports its own view (`/downloads/Show [Group]/`); map it to the CLI view
   (`Z:/Downloads/Show [Group]/`) and pass that as `--source-path`. The qBit-side
   path is never written to job state.
-- `job_root`, `staging_root`, and `library_root`.
+- `job_root` (the share root) and `library_root`, resolved per the row's `類型`
+  through the `library_roots` map in `config.example.jsonc` (never the bare
+  share root; an unmapped `類型` is a stop condition).
 - TMDB ID when known. For `劇集`, this is the TMDB show id, not a season id.
 - Before the release is staged or organized, get TMDB ID from provider research; local media NFO is only usable after staging/organizing or for replace verification.
 - 發佈年份 when provider-confirmed; for TV rows it is the season release year, not the show year. Never guess it.
@@ -27,6 +29,14 @@ Collect only missing values:
 Path names are defined once in `references/formats.md` (§Path vocabulary).
 Read it before building any command. The full reference map — read order,
 file roles, frozen contract vs living log — is `references/README.md`.
+
+Read and maintain the runtime memory at
+`<job_root>/.media-curator/CONTEXT.md` — created by `init` from the packaged
+template. Append lessons as you work: user corrections and preferences,
+library quirks discovered while executing, non-obvious field context.
+One dated entry per line; never delete (mark superseded); user-stated rules
+land only after explicit confirmation. Keep the file readable in one pass:
+fold old entries into `CONTEXT.archive.md` when it grows past ~150 lines.
 
 Use `config.example.jsonc`, `references/formats.md` (paths, job file,
 episode map, media layout), `references/workflow.md` (status table,
@@ -99,6 +109,8 @@ behind the proxy, a separate API ingress, or a proxy API-key header. Proxy Basic
 ## 1. Observe
 
 ```bash
+uv run --project scripts media-curator init \
+  --job-root <job-root> [--library-root 劇集=<path>] [--library-root 電影=<path>] [--live]
 uv run --project scripts media-curator status \
   --notion-status <狀態> --qbit-state <state>
 uv run --project scripts media-curator status \
@@ -110,6 +122,11 @@ uv run --project scripts media-curator notion list \
   --status 待下載 --type 劇集
 uv run --project scripts media-curator inventory <path>
 ```
+
+`init` is the environment setup/verification entry point: idempotent; checks
+job root, creates `.media-curator/jobs|staging`, validates library roots,
+verifies env vars, optional live ping (first-run canary); ffmpeg absence is
+report-only.
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
 `job`), not a filesystem path. `status` mismatches are review data, not
@@ -152,7 +169,7 @@ errors.
    ```bash
    uv run --project scripts media-curator task bind \
      --job-root <job-root> \
-     --staging-root <staging-root> \
+     [--staging-root <staging-root>] \
      --library-root <library-root> \
      --qbit-hash <hash> \
      --notion-page <page-id> \
@@ -162,7 +179,9 @@ errors.
      --job <job.json>
    ```
 
-   Multi-item releases bind one job per item with a distinct `--job-suffix`
+   Multi-item releases bind one job per item with a distinct `--job-suffix`.
+   `--staging-root` is optional; omitted, it derives
+   `<job_root>/.media-curator/staging/<job_id>/`.
 
 9. Set `狀態 = 下載中` after approval:
 

@@ -206,6 +206,12 @@ def deterministic_id(qbit_hash: str) -> str:
     return qbit_hash[:12]
 
 
+def job_id_for(qbit_hash: str, suffix: str | None = None) -> str:
+    """Job id from a qBittorrent hash, plus ``-suffix`` when given."""
+    base_id = deterministic_id(qbit_hash)
+    return f"{base_id}-{suffix}" if suffix else base_id
+
+
 def _resolved_root(name: str, value: str | Path) -> str:
     """Resolve a root path, rejecting empty and non-absolute values."""
     raw = str(value).strip()

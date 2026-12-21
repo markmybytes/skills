@@ -28,6 +28,7 @@ from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.features.subtitles.movie import place_movie_subtitles
 from media_curator.features.subtitles.resolve import apply_subtitle_renames
+from media_curator.init import run_init
 from media_curator.mapping import MappingError, load
 from media_curator.services.notion import (
     NotionClient,
@@ -117,6 +118,28 @@ def _frame_positions(value: str) -> list[float]:
     return [percent / 100.0 for percent in numbers]
 
 
+def _parse_library_root(value: str) -> tuple[str, Path]:
+    key, separator, raw_path = value.partition("=")
+    key = key.strip()
+    path = raw_path.strip()
+    if not separator or not key or not path:
+        raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {value!r}")
+    return key, Path(path)
+
+
+def _add_init_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--job-root", type=Path, required=True)
+    parser.add_argument(
+        "--library-root",
+        action="append",
+        default=[],
+        type=_parse_library_root,
+        metavar="KEY=VALUE",
+        help="Library parent as KEY=VALUE (repeatable)",
+    )
+    parser.add_argument("--live", action="store_true")
+
+
 def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--status")
     parser.add_argument("--type", dest="media_type", choices=("電影", "劇集"))
@@ -194,7 +217,7 @@ def _add_bind_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--notion-page", required=True)
     parser.add_argument("--qbit-hash", required=True)
     parser.add_argument("--job-root", type=Path, required=True)
-    parser.add_argument("--staging-root", type=Path, required=True)
+    parser.add_argument("--staging-root", type=Path)
     parser.add_argument("--library-root", type=Path, required=True)
     parser.add_argument("--qbit-name")
     parser.add_argument(
@@ -326,6 +349,13 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command")
 
     _leaf(subparsers, "status", "Show job and source status", _add_status_args, _run_status)
+    _leaf(
+        subparsers,
+        "init",
+        "Set up and verify the workspace environment",
+        _add_init_args,
+        _run_init,
+    )
     _leaf(
         subparsers,
         "inventory",
@@ -798,6 +828,31 @@ def _run_status(args: argparse.Namespace) -> int:
     return 1 if payload["errors"] else 0
 
 
+def _run_init(args: argparse.Namespace) -> int:
+    notion_client = None
+    qbit_client = None
+    if args.live:
+        if os.environ.get("MC_NOTION_TOKEN"):
+            try:
+                notion_client = _notion_client()
+            except ValueError:
+                notion_client = None
+        if os.environ.get("MC_QBIT_URL"):
+            try:
+                qbit_client = _qbit_client()
+            except ValueError:
+                qbit_client = None
+    report = run_init(
+        args.job_root,
+        dict(args.library_root),
+        live=args.live,
+        notion_client=notion_client,
+        qbit_client=qbit_client,
+    )
+    _emit(report.to_dict())
+    return 1 if report.errors else 0
+
+
 def _run_task_sync(args: argparse.Namespace) -> int:
     source_errors = [
         f"{name} is required"
@@ -956,22 +1011,19 @@ def _run_stage(args: argparse.Namespace) -> int:
 
 
 def _run_bind(args: argparse.Namespace) -> int:
-    base_id = job.deterministic_id(args.qbit_hash)
-    job_id = f"{base_id}-{args.job_suffix}" if args.job_suffix else base_id
+    job_id = job.job_id_for(args.qbit_hash, args.job_suffix)
+    resolved_job_root = Path(args.job_root).expanduser().resolve()
     job_path: Path | None = args.job
     if job_path is None:
-        job_path = (
-            Path(args.job_root).expanduser().resolve()
-            / ".media-curator"
-            / "jobs"
-            / job_id
-            / "job.json"
-        )
+        job_path = resolved_job_root / ".media-curator" / "jobs" / job_id / "job.json"
+    staging_root: Path | None = args.staging_root
+    if staging_root is None:
+        staging_root = resolved_job_root / ".media-curator" / "staging" / job_id
     fields: dict[str, Any] = {
         "notion_page_id": args.notion_page,
         "qbit_hash": args.qbit_hash,
         "job_root": args.job_root,
-        "staging_root": args.staging_root,
+        "staging_root": staging_root,
         "library_root": args.library_root,
         "qbit_name": args.qbit_name,
         "source_path": args.source_path,

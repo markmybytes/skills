@@ -26,6 +26,9 @@ media-curator = "media_curator.cli:main"
 where = ["."]
 include = ["media_curator*"]
 
+[tool.setuptools.package-data]
+media_curator = ["templates/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]

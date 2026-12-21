@@ -1,0 +1,74 @@
+{
+  "job_root": "<PATH>/media",
+  "layout": {
+    "job_files": "<PATH>/media/.media-curator/jobs",
+    "staging_pattern": "<PATH>/media/.media-curator/staging/<job_id>/",
+    "library_roots": {
+      "電影": "<PATH>/movies",
+      "劇集": "<PATH>/series"
+    }
+  },
+  "checks": [
+    {
+      "name": "job_root",
+      "ok": true,
+      "detail": "<PATH>/media"
+    },
+    {
+      "name": "jobs_dir",
+      "ok": true,
+      "detail": "created <PATH>/media/.media-curator/jobs"
+    },
+    {
+      "name": "staging_dir",
+      "ok": true,
+      "detail": "created <PATH>/media/.media-curator/staging"
+    },
+    {
+      "name": "context_file",
+      "ok": true,
+      "detail": "created <PATH>/media/.media-curator/CONTEXT.md"
+    },
+    {
+      "name": "library_root:電影",
+      "ok": true,
+      "detail": "<PATH>/movies"
+    },
+    {
+      "name": "library_root:劇集",
+      "ok": true,
+      "detail": "<PATH>/series"
+    },
+    {
+      "name": "env:MC_NOTION_TOKEN",
+      "ok": true,
+      "detail": "present"
+    },
+    {
+      "name": "env:MC_NOTION_DATA_SOURCE_ID",
+      "ok": true,
+      "detail": "present"
+    },
+    {
+      "name": "env:MC_QBIT_URL",
+      "ok": true,
+      "detail": "present"
+    },
+    {
+      "name": "notion_ping",
+      "ok": true,
+      "detail": "data source query ok"
+    },
+    {
+      "name": "qbit_ping",
+      "ok": true,
+      "detail": "0 torrent(s) listed"
+    },
+    {
+      "name": "ffmpeg",
+      "ok": true,
+      "detail": "available"
+    }
+  ],
+  "errors": []
+}

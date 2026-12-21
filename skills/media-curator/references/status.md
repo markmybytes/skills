@@ -13,7 +13,7 @@
   2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
 - **下一步**：批次 #2（D18/D19＋K 債＋task split）已實現待 commit；接着＝live canary、
   B 軸對表、fixture 實體化、property/contract tests。
-- State: 2026-12-21 · 決定 D1–D20 完成、Q1–Q10 全解、提案 P1–P7 全採納，
+- State: 2026-12-21 · 決定 D1–D21 完成、Q1–Q10 全解、提案 P1–P7 全採納，
   P8／P9／P11 由 agent 於 AFK 授權下拍板（D20，待用户覆核），P10 外部待辦；
   B 軸對表、CLI 批次、fixture 實體化未開工。
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
@@ -47,6 +47,7 @@
 | 18 | 字幕 locale 政策（2026-12-21 用户 lgtm；已實現） | 標準＝Jellyfin 源碼實證（ExternalPathParser＋iso6392.txt）：token 由尾倒掃、最後語言贏、任意解唔開字做 title、旗幟 default/forced/foreign/sdh/cc/hi、zh 家族原生支援。規則：① 兩層 alias — 明示區域（zh-tw/zh-hk/zh-cn）passthrough，泛用（cht/tc/chs/sc）升 script-general（zh-hant/zh-hans）；② dual-lang sub 揀非 native（episode-map 新欄 `series.original_language`，ISO 639-1，agent 由 TMDB 填）；同語系變體落規則 ①；③ native-only sub＝保留＋報告，**唔自動加 sdh 旗**（no-guess 精修，記錄偏離 lgtm 原文）；④ 同名 collision → keep-all＋agent 提 signature（内容分析）＋用户批 → `task subtitles resolve`（rename plan 驗證＋套用）；安全 token 次序 `<video>.<signature>.<lang>[.<flags>].<ext>`（語言全右，防 signature 搶語言位）；⑤ vobsub `.idx`+`.sub` pair 原子搬。字標小寫 canonical（zh-hant）對齊 iso6392.txt |
 | 19 | Movie 主片／featurette 分類（2026-12-21 agent 拍板：AFK 自主授權下，標明待用户覆核） | `organize movie` 多 video 檔時：最大 byte size 者做主片照舊保留；其他 video <主片 40% size → `EXTRA/`（trailer/featurette），列入 `extra_videos` 回報；任何其他 video ≥40% → blocked（多版本，用户揀，對齊 analysis 多版本 case）。單 video／零 video 行為不變。阈値 40% 為保守 fail-closed 選擇：明顯 bonus 先自動分流，近似並列版本一律問人 |
 | 20 | Live census 覆蓋＋新 scheme 規則＋fixture 擴充（2026-12-21，AFK 授權 agent 拍板，待覆核） | 供給面 1935 個真 .torrent（nyaa 歷史 strata＋acg.rip，年份 2010–2026）＋需求面用戶媒體庫 213,019 檔 census → analysis.md §1.7.1 覆蓋矩陣；§1.1 新 scheme 規則：EpNN／ENN、第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 一律 flag 逐項審）；§1.2 junk 詞表補 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED；FX-12..16 fixture（P8／P9／P11 採納）；P10 dmhy 補跑留外部待辦 |
+| 21 | Docs lane：runtime memory＋config library_roots＋init 指令（2026-12-21，standing AFK 授權 agent 拍板，待用户覆核） | ① Runtime memory：SKILL.md 指示 executing agent 讀寫 `<job_root>/.media-curator/CONTEXT.md`（agent 首用自建，repo 唔載該檔）——記 lesson learnt：用户糾正／偏好、執行時發現嘅庫怪位、非顯然 field context；一行一條帶日期、唔刪只 supersede、用户明示規則先入、~150 行以上摺去 `CONTEXT.archive.md`。② `config.example.jsonc`：`paths.library_roots` 做 Notion 類型→library parent map（plan A：agent resolve，CLI 照舊 flag-driven；unmapped 類型＝stop）；`staging_root` 唔再配置，改 derived default `<job_root>/.media-curator/staging/<job_id>/`。③ 新 `init` 指令：idempotent 環境設定＋job root 檢查＋建 `.media-curator/jobs`／`staging`＋library root 驗證＋env var 檢查＋optional `--live` canary＋ffmpeg 缺＝report-only |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 
@@ -177,6 +178,12 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
     第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 flag）；
     新 junk 詞已入 §1.2（IV／Teaser／MV／Digest／Drama／Menu_N／
     EPxx_NCED）。證據存 `torrents/census-20261221/`（gitignored）。
+1d. **Docs lane（D21）— 已實現 2026-12-21**：SKILL.md runtime memory
+    指示（讀寫 `<job_root>/.media-curator/CONTEXT.md`，agent 首用自建，
+    repo 唔載 user 資料）；`config.example.jsonc` 新形狀（`job_root`＋
+    `library_roots` 類型→parent map、`staging_root` 移除）；`SKILL.md`
+    加 `init` 指令、bind `--staging-root` optional；`formats.md` 路徑詞彙
+    對齊。
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. ~~Fixture 實體化~~（已於 1b 完成）
 4. T4 深入行（等真實例子）

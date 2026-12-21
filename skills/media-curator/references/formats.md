@@ -9,8 +9,8 @@ services, deploy) live in `workflow.md`; the doc map is `README.md`.
 | Term | Meaning |
 |---|---|
 | `job_root` | The media root that holds `.media-curator/jobs/<job_id>/job.json`. The job file is `<job_root>/.media-curator/jobs/<job_id>/job.json`. |
-| `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. |
-| `library_root` | Destination library parent. |
+| `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<job_root>/.media-curator/staging/<job_id>/`. |
+| `library_root` | Destination library parent, resolved per release from the Notion 類型 through the `library_roots` map (config). Never the bare share root — the share root is `job_root`. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
 | `organize_output_root` | Parent where series organize output is written. The series directory is created under it. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie library parent>/<movie folder>` for movies. Deploy consumes this path. |
@@ -23,7 +23,7 @@ Composition:
 job_root           <media root>
 job.json           <job_root>/.media-curator/jobs/<job_id>/job.json
 
-staging_root       Z:/media/staging
+staging_root       <job_root>/.media-curator/staging/<job_id>/  # derived default
 source_path        Z:/Downloads/<release>         # opened by the CLI on this host
 
 series candidate   <organize_output_root>/<series dir>
@@ -133,7 +133,7 @@ Bind:
 ```bash
 media-curator task bind \
   --job-root <job-root> \
-  --staging-root <staging-root> \
+  [--staging-root <staging-root>] \
   --library-root <library-root> \
   --qbit-hash <hash> \
   --notion-page <page-id> \
@@ -143,6 +143,9 @@ media-curator task bind \
   [--job-suffix <slug>] \
   [--job <job.json>]
 ```
+
+`--staging-root` is optional; omitted, it derives
+`<job_root>/.media-curator/staging/<job_id>/` (D21).
 
 The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` is given
 (lowercase ascii, hyphen-separated, total ≤16 chars). Multi-item releases

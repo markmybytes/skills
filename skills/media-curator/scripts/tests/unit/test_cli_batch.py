@@ -697,6 +697,63 @@ def test_job_suffix_absent_keeps_hash_prefix(
     assert json.loads(capsys.readouterr().out)["job_id"] == "abc123"
 
 
+def _bind_argv_no_staging(tmp_path: Path, *extra: str) -> list[str]:
+    return [
+        "task",
+        "bind",
+        "--notion-page",
+        "page-1",
+        "--qbit-hash",
+        "0123456789abcdef",
+        "--job-root",
+        str(tmp_path),
+        "--library-root",
+        str(tmp_path / "library"),
+        *extra,
+    ]
+
+
+def test_bind_derives_staging_root_when_omitted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(_bind_argv_no_staging(tmp_path)) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    expected = tmp_path / ".media-curator" / "staging" / "0123456789ab"
+    assert Path(payload["staging_root"]) == expected.resolve()
+    state = _state(Path(payload["job_path"]))
+    assert Path(state["staging_root"]) == expected.resolve()
+
+
+def test_bind_staging_suffix_flows_into_derived_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(_bind_argv_no_staging(tmp_path, "--job-suffix", "s01")) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    expected = tmp_path / ".media-curator" / "staging" / "0123456789ab-s01"
+    assert Path(payload["staging_root"]) == expected.resolve()
+
+
+def test_bind_explicit_staging_root_wins(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(_bind_argv(tmp_path, "--job-suffix", "s01")) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert Path(payload["staging_root"]) == (tmp_path / "staging").resolve()
+
+
+def test_bind_empty_explicit_staging_root_still_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _bind_argv_no_staging(tmp_path, "--staging-root", "")
+
+    assert main(argv) == 1
+
+    assert "staging_root" in json.loads(capsys.readouterr().out)["errors"][0]
+
+
 @pytest.mark.parametrize(
     "slug",
     ["S01", "s_01", "-s01", "s01-", "a--b", "abcdefgh-abcdefgh", "toolongslug12345", "s01 x"],

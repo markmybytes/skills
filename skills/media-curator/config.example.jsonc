@@ -2,8 +2,17 @@
 // MC_NOTION_DATA_SOURCE_ID, stay in scripts/.env.
 {
   "paths": {
-    "job_root": "/srv/media",
-    "staging_root": "/srv/media/staging",
-    "library_root": "/srv/media"
+    // Administrative home: job state under .media-curator/jobs/, derived
+    // staging under .media-curator/staging/. Never a deploy destination.
+    "job_root": "//192.168.5.6/media",
+    // Maps the Notion 類型 to the typed library parent. The agent resolves the
+    // row's 類型 through this map and passes the result as --library-root.
+    // An unmapped 類型 is a stop condition.
+    "library_roots": {
+      "劇集": "//192.168.5.6/media/animations",
+      "電影": "//192.168.5.6/media/movies/general"
+    }
   }
 }
+// staging_root is NOT configured: it is derived per job as
+// <job_root>/.media-curator/staging/<job_id>/.
