@@ -43,6 +43,13 @@ metadata**，唔定義 deploy 判定。
 | **章節 folder（franchise pack）** | YuYuYu `Washio Sumi`/`Yuusha`/`Dai Mankai` | 章節名↔TMDB season 名對表＋每 folder 集數驗證（6/6/12）→ 章節内純數字映射到 season 子範圍（Washio=S2E1–6、Yuusha=S2E7–12；一個 season 可跨兩個 folder） |
 | OVA／OAD 具名檔 | Shigatsu `OVA - Moments`、Kyoukai `00 OVA`、AoT `OAD01(3.5)` | 對 TMDB S0 標題表；`(3.5)`／`(0.5A)` 係插入位置提示 |
 | Release 自設 `[SPxx]` tag | Moozzi2 `[SP00]–[SP04]`；VCB Carnival Phantasm `SPs/[SP01]–[SP03]` | **標籤本身零語義，永遠禁止 SPxx→S0Exx**。兩家族語義見 §1.1.1 |
+| **`[SPxx-N]` 多 part 特集** | VCB Bakuon!! `SP01-1`（census 實證） | 一集拆兩檔：episode_end 或兩 entry；粒度衝突 flag |
+| **`EpNN`／`ENN` 前綴** | Exiled-Destiny `_Ep09_Subbed`、OZC `E01`（census 供給面 20k 檔，史上最大 scheme） | 同 bare NN 同規則：由標題推季，Ep 後數字＝集 |
+| **`E NN(.5)` 插集** | OZC tokusatsu `E01.5 'What's in the name'`（BD box 常規插集） | .5 ＝場間特集 → S0 候選；對 TMDB S0 標題表 |
+| **`#NNN` hash 編號** | AI-Raws `#078`（census 270 檔） | 同 absolute 連續編號規則 |
+| **`第N話` CJK 編號** | Snow-Raws `第11話`、`第 05 話`（帶空格）、`第02話(`（無空格）（用戶庫 752 檔；供給面 DMG packs 亦有） | regex `第\s*(\d{1,3})\s*[話话集]`；同 bare NN 推季規則 |
+| **場景式 SxxEyy 絕對集數** | Conan `S01E1284`、Fanren `S05E205`（census 實證） | **E>200 一律 flag 逐項審**，唔好直接映射 |
+| **`- NN (季度重置)`** | Snow-Raws 每季重置 `第02話`（俺妹 S2） | 同 bare NN：標題＋folder 推季 |
 
 ### 1.1.1 `[SPxx]` 兩家族語義（2026-12-21 兩個 curated torrent 實證）
 
@@ -78,7 +85,11 @@ Carnival Phantasm（tv/43295）外部證據：ACGRip 字幕組只翻 SP01/SP03�
    prefilter 唔准一刀切 SPxx（§1.1.1 家族②）。
 
 **Junk 判準（唔入集數表）**：NCOP／NCED／PV／CM／Menu／`Non Telop`／
-Commentary／Making。裁決依據＝**TMDB S0 有冇收錄**：Hoshikuzu、Saijo、
+Commentary／Making；live census 2026-12-21 追加：Bonus／Creditless／
+Image／Karaoke／Next／Preview／Spot／Trailer／Yokoku／未収録；
+library census 同日追加：**IV**（訪談影片，動畫庫 87+79+55 個）／Teaser／
+MV／DigestNN／DramaNN／`MenuNN_N` 子序號／`EPxx_NCED` 合體 token。裁決依據＝
+**TMDB S0 有冇收錄**：Hoshikuzu、Saijo、
 Welsh & Shedar 嘅 TMDB S0 都係 404 → 呢啲 torrent 所有非主季影片一律 junk。
 **陷阱**：粒度唔齊時唔好自動併 — 實證：VCB 呢啲 pack 已經逐 BD release
 打包（AoT Chimichara Theater 9 檔＝TMDB S0 chibi 9 集，S3/TFS 批同），
@@ -213,6 +224,58 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 
 詳細逐檔映射表＋引證（TMDB/Wikipedia URL）存 session 研究記錄；低信心
 項列 `status.md` Q 表待用戶逐項拍板。
+
+### 1.7.1 Live census（2026-12-21，1935 個真 .torrent＋用戶媒體庫 213,019 檔）
+
+**供給面**：nyaa 三類 recent＋Ma10p／x265_flac／Fin pack strata＋歷史 strata
+（Exiled-Destiny／OZC／a4e／Chihiro／DmonHiro／Leopard-Raws／HorribleSubs／
+Remux／Concert／DVDRip／Tokusatsu）＋acg.rip 深頁。年份 2010–2026 全覆蓋
+（遠古佔 30%）。dmhy 由 dev PC 網絡攔截，待可達主機重跑（census.py 可重用）。
+
+**需求面（用戶媒體庫 ground truth，SMB 媒體庫）**：animations 636 套／
+189,837 檔、movies 433 部／20,530、dramas 9、lives 18——呢個先係
+「會 encountered 嘅嘢」嘅真分佈。
+
+**覆蓋矩陣（scheme × 供給面檔數 × 用戶庫檔數）**：
+
+| Scheme | 供給面 | 用戶庫 animations | 結論 |
+|---|---|---|---|
+| bare NN | 8,652 | 11,846（41%） | 用戶主糧，覆蓋足 |
+| EpNN／ENN 前綴 | 20,146（58%） | 少量（E-D 舊式） | 供給面最大 scheme，§1.1 新增規則 |
+| SxxEyy | 2,171 | 981（4%） | 場景 WEB-DL 生態＝on-air RSS v2 主形態 |
+| SxxEyy 絕對（E>200） | Conan S01E1284 實證 | — | 新規則：flag 逐項審，唔直接映射 |
+| 第N話 CJK | 136 | 752（Snow-Raws 548） | 用戶實用 scheme，§1.1 新增規則 |
+| SPxx bare | 136 檔／29 torrent | 1,338 | §1.1.1 家族②實證擴大 |
+| SPxx-N 多 part | Bakuon!! SP01-1 | — | 新 scheme，§1.1 |
+| fractional NN.5 | 573 | 139 | 覆蓋 |
+| E NN(.5) 插集 | 80（OZC tokusatsu） | — | tokusatsu BD box 常規，§1.1 |
+| #NNN hash | 270 | — | DVD 代 raw 組慣例，§1.1 |
+| junk token | 1,059 | 2,904＋IV 200+ | 詞表已全數入 §1.2（含 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED） |
+
+**生態結論**：
+
+1. 用戶主生態＝VCB-Studio／Nekomoe／Snow-Raws／DMG 系 BD pack（庫内
+   220 套 VCB 系、EXTRA 佔 86%、86% 套帶字幕）——Part 1 判定書就係為
+   呢個生態寫，方向正確。
+2. 場景式 WEB-DL（ToonsHub／KAF／Tsundere 每集單檔）佔供給面 53%，但
+   唔係用戶現行 usage；只喺 on-air RSS（A4/v2）先會掂。
+3. 內容類型面：dramas＝SxxEyy 場景式（MagicStar）；lives＝演唱會 BD
+   自成結構（多碟、Documentary、舞台映像、67% EXTRA）；tokusatsu BD
+   box＝E NN.5 插集。skill v1 唔處理 lives／tokusatsu，記入非目標。
+4. Folder 名完全唔可靠（live 觀測 Extra／Extras／映像特典／未収録CM集／
+   Digital Gallery／English Subtitles／Bonus／CDs／SPs／Films／OAV）；
+   file token 係唯一訊號（印證鐵律）。
+5. 多季單 torrent 實證：Mato Seihei S1+S2（156 檔）→ per-season rows＋
+   task split 鏈真實需要。電影 collection 實證：Legend of Hei 1-2、
+   Dirty Pair Films＋OAV。
+6. D18／D8 詞表全數 live 命中（chs／cht／sc／tc／gb／简／繁＋CHS&CHT／
+   SRTx2／内嵌／双语／简繁内）；big5 未見（表保留）。
+7. REPACK／v2／rev 版本標記 live 出現 → replace 場景觸發詞；Vol.N 部分
+   季 BD（mono Vol.1）→ 合法部分內容，Done 照計。
+
+證據＋腳本存 `torrents/census-20261221/`（gitignored）：census.json
+（1935 torrent 全記錄）、lib_census.json（四庫全記錄）、census.py／
+lib_census.py（可重跑，dmhy 補跑用）。
 
 **範圍聲明：本部分只研究 torrent 結構。現有媒體庫（B 軸）對表係下一階段**，
 另行處理。

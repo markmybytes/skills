@@ -13,7 +13,8 @@
   2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
 - **下一步**：批次 #2（D18/D19＋K 債＋task split）已實現待 commit；接着＝live canary、
   B 軸對表、fixture 實體化、property/contract tests。
-- State: 2026-12-21 · 決定 D1–D19 完成、Q1–Q10 全解、提案 P1–P7 全採納；
+- State: 2026-12-21 · 決定 D1–D20 完成、Q1–Q10 全解、提案 P1–P7 全採納，
+  P8／P9／P11 由 agent 於 AFK 授權下拍板（D20，待用户覆核），P10 外部待辦；
   B 軸對表、CLI 批次、fixture 實體化未開工。
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
   其餘一律提案／開放。
@@ -45,6 +46,7 @@
 | 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`〔待辦〕（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`〔待辦〕（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照；幀≈正集畫面＝commentary 型佐證（SP02 case）。ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）；TMDB 冇 still → 降返 runtime 级；0-byte fixture 冇幀 → 預期歧義。信心評級表同步。屬待辦：CLI 批次 #1 加 probe／frames 命令 |
 | 18 | 字幕 locale 政策（2026-12-21 用户 lgtm；已實現） | 標準＝Jellyfin 源碼實證（ExternalPathParser＋iso6392.txt）：token 由尾倒掃、最後語言贏、任意解唔開字做 title、旗幟 default/forced/foreign/sdh/cc/hi、zh 家族原生支援。規則：① 兩層 alias — 明示區域（zh-tw/zh-hk/zh-cn）passthrough，泛用（cht/tc/chs/sc）升 script-general（zh-hant/zh-hans）；② dual-lang sub 揀非 native（episode-map 新欄 `series.original_language`，ISO 639-1，agent 由 TMDB 填）；同語系變體落規則 ①；③ native-only sub＝保留＋報告，**唔自動加 sdh 旗**（no-guess 精修，記錄偏離 lgtm 原文）；④ 同名 collision → keep-all＋agent 提 signature（内容分析）＋用户批 → `task subtitles resolve`（rename plan 驗證＋套用）；安全 token 次序 `<video>.<signature>.<lang>[.<flags>].<ext>`（語言全右，防 signature 搶語言位）；⑤ vobsub `.idx`+`.sub` pair 原子搬。字標小寫 canonical（zh-hant）對齊 iso6392.txt |
 | 19 | Movie 主片／featurette 分類（2026-12-21 agent 拍板：AFK 自主授權下，標明待用户覆核） | `organize movie` 多 video 檔時：最大 byte size 者做主片照舊保留；其他 video <主片 40% size → `EXTRA/`（trailer/featurette），列入 `extra_videos` 回報；任何其他 video ≥40% → blocked（多版本，用户揀，對齊 analysis 多版本 case）。單 video／零 video 行為不變。阈値 40% 為保守 fail-closed 選擇：明顯 bonus 先自動分流，近似並列版本一律問人 |
+| 20 | Live census 覆蓋＋新 scheme 規則＋fixture 擴充（2026-12-21，AFK 授權 agent 拍板，待覆核） | 供給面 1935 個真 .torrent（nyaa 歷史 strata＋acg.rip，年份 2010–2026）＋需求面用戶媒體庫 213,019 檔 census → analysis.md §1.7.1 覆蓋矩陣；§1.1 新 scheme 規則：EpNN／ENN、第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 一律 flag 逐項審）；§1.2 junk 詞表補 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED；FX-12..16 fixture（P8／P9／P11 採納）；P10 dmhy 補跑留外部待辦 |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 
@@ -167,9 +169,25 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
     ／resolve 全有或全無）——即場捉到真 bug：`normalize_locale_token` 唔
     strip 空白（`"zh-tw "` 原樣過關），已修；CLI contract snapshots
     （18 個 payload 凍結，`MC_RECORD_CONTRACTS=1` 重錄）。測試 953 passed。
+1c. **Live census 2026-12-21 — 已記錄**：1935 個真 .torrent（nyaa 三類
+    recent＋pack＋歷史 strata＋acg.rip 深頁；dmhy 由 dev PC 網絡攔截，
+    待可達主機重跑）＋用戶媒體庫 213,019 檔（animations 636 套／
+    movies 433／dramas 9／lives 18）→ analysis.md §1.7.1 覆蓋矩陣。
+    供給年份 2010–2026 全覆蓋。新 scheme 已入 §1.1：EpNN／ENN、
+    第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 flag）；
+    新 junk 詞已入 §1.2（IV／Teaser／MV／Digest／Drama／Menu_N／
+    EPxx_NCED）。證據存 `torrents/census-20261221/`（gitignored）。
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. ~~Fixture 實體化~~（已於 1b 完成）
 4. T4 深入行（等真實例子）
+
+**提案裁決（2026-12-21，AFK 授權 agent 拍板＝D20，待用户覆核）**：
+- P8／P9／P11 **採納**：FX-12（SPxx-N 多 part，Bakuon!! 形）、FX-13
+  （場景式 SxxEyy 絕對集數，Conan S01E1284 形）、FX-14（第N話 CJK 編號，
+  Snow-Raws 形，含空格／無空格變體）、FX-15（EpNN 舊式，E-D 形，含 v2
+  檔）、FX-16（tokusatsu E1.5 插集，OZC 形，含 v2 檔）——樹＋測試已建。
+- P10 **外部待辦**：dmhy census 補跑（可達主機行
+  `torrents/census-20261221/census.py`）。
 
 ---
 
@@ -177,7 +195,8 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 # Part 2 — 合成 fixture 規格
 
-Skill eval 用合成 fixture：**結構骨架由 16 個真實案例抽取**（tag 次序、
+Skill eval 用合成 fixture：**結構骨架由 16 個真實案例＋5 個 live census
+形態（FX-12..16，D20）抽取，共 21 個 fixture**（tag 次序、
 大細楷混亂、fractional token、folder 拓撲、junk token 詞表），**身份全部
 虛構**。所有 size 經 ±5% 擾動，唔係真實 byte size；拼錯字／怪相喺唔同
 位置重新生成，唔照抄真 release 嘅指紋 — 防止由特徵 size 反查出 nyaa
@@ -394,37 +413,86 @@ Hoshi Furu Sakaba (2020) [BDMV]/
 自己 token 判；root 具名檔三段合併粒度衝突。0-byte 世界 SP02
 commentary 判定＝預期歧義（runtime 依賴，同 §2.13 政策）。
 
+## 2.11.2 FX-12 — SPxx-N 多 part 特集（VCB Bakuon!! 型；D20 census）
+
+```text
+[Kagerou-Works] Kagami no Sekai [Ma10p_1080p]/
+  [01..12] 主集
+  SPs/[SP01-1]／[SP01-2]        ← 一集拆兩 part（Ilya's Castle 同款）
+  SPs/[SP02]                    ← bare 冇 descriptor（家族②）
+  SPs/Menu01／NCOP／PV01-02     ← junk token
+  CDs／Scans
+```
+
+覆蓋：`[SPxx-N]` 多 part 映射（episode_end 或兩 entry＋粒度衝突 flag）。
+
+## 2.11.3 FX-13 — 場景式 SxxEyy 絕對集數（Conan S01E1284 型；D20 census）
+
+```text
+Meitantei Kagami S01E1284..1287 [1080p][CR WEB-DL][AAC].mkv（4 單集）
+```
+
+覆蓋：SxxEyy＋E>200 → §1.1 規則「一律 flag 逐項審，唔直接映射」；
+單集 WEB-DL batch 形態。
+
+## 2.11.4 FX-14 — 第N話 CJK 編號（Snow-Raws 型；D20 census）
+
+```text
+[Yuki-Raws] Kagami no Tabi 第01話..第12話 (BD ...).mkv
+  變體：`第 05 話`（帶空格）、`第10話(`（無空格）— 用戶庫實證變體
+```
+
+覆蓋：CJK 編號 regex `第\s*(\d{1,3})\s*[話话集]`＋兩個 live 變體。
+
+## 2.11.5 FX-15 — EpNN 前綴舊式（Exiled-Destiny 型；D20 census）
+
+```text
+[Kagamisub]_Kagami_no_Yuki_Ep01..12_[720p]_(CRC).mkv
+  變體：Ep05v2 與 Ep05 並存
+```
+
+覆蓋：EpNN＝供給面最大 scheme（20,146 檔）；CRC 括號；v2 版本檔。
+
+## 2.11.6 FX-16 — tokusatsu E1.5 插集（OZC BD box 型；D20 census）
+
+```text
+Kagami Rider Zio Complementation Project/
+  E01..E12 主集＋E01.5／E02.5[v2]／E03.5 插集（.5＝場間特集→S0 候選）
+```
+
+覆蓋：`E NN(.5)` 插集常規＋v2 標記。
+
 ## 2.12 覆蓋矩陣（由樹重生）
 
-| 結構特徵 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 純數字 root | ● | | | | | | | | | | ● |
-| 顯式 SxxExx（逐檔） | | | | | | | | | | ● | |
-| 顯式 [S2] 標題 token | | ● | | | | | | | | | |
-| 絕對編號跨 folder | | | ● | | | | | | | | |
-| 章節→season 子範圍／一季跨兩 folder | | | | ● | | | | | | | |
-| `[00]` 回顧 | | | | ● | | | | | | | |
-| 具名 OVA | ● | | | | | | | | | | |
-| fractional NN.9/.5 | | | ● | | | | | | | | |
-| OAD 插入 token | | | ● | | | | | | | | |
-| 合成總集篇 | | | ● | | | | | | | | |
-| offset mini-series（中文 folder） | | ● | | | | | | | | | |
-| SPs 藏獨立系列 | | | | ● | | | | | | | |
-| `[SPxx]` 類型桶 | ● | | | | | | | | | | |
-| `[SPxx]` 無 descriptor 真偽混合 | | | | | | | | | | | ● |
-| junk token 詞表 | ● | ● | ● | ● | ● | | | | | | ● |
-| 多組聯名 | | | ● | | | | | | | | |
-| 外掛字幕 sidecar | | ● | | | | | ● | | | | |
-| 電影＝TV 劇場剪輯 | | | | ● | | | | | | | |
-| 獨立電影 folder | | | ● | | | | | | | | |
-| 多版本（畫質） | | | | | ● | | | | | | |
-| 多版本（剪輯） | | | | | | ● | | | | | |
-| 導演 collection | | | | | | ● | | | | | |
-| hash 名／無年份 | | | | | | | ● | | | | |
-| 單集 partial | | | | | | | | ● | | | |
-| BDMV raw disc | | | | | | | | | ● | | |
-| 大細楷／typo 混亂 | ● | | | | | | | | | | |
-
+| 結構特徵 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 純數字 root | ● | | | | | | | | | | ● | | | | |
+| 顯式 SxxExx（逐檔） | | | | | | | | | | ● | | | | | |
+| 顯式 [S2] 標題 token | | ● | | | | | | | | | | | | | |
+| 絕對編號跨 folder | | | ● | | | | | | | | | | | | |
+| 章節→season 子範圍／一季跨兩 folder | | | | ● | | | | | | | | | | | |
+| `[00]` 回顧 | | | | ● | | | | | | | | | | | |
+| 具名 OVA | ● | | | | | | | | | | | | | | |
+| fractional NN.9/.5 | | | ● | | | | | | | | | | | | |
+| OAD 插入 token | | | ● | | | | | | | | | | | | |
+| 合成總集篇 | | | ● | | | | | | | | | | | | |
+| offset mini-series（中文 folder） | | ● | | | | | | | | | | | | | |
+| SPs 藏獨立系列 | | | | ● | | | | | | | | | | | |
+| `[SPxx]` 類型桶 | ● | | | | | | | | | | | | | | |
+| `[SPxx]` 無 descriptor 真偽混合 | | | | | | | | | | | ● | | | | |
+| junk token 詞表 | ● | ● | ● | ● | ● | | | | | | ● | | | | |
+| 多組聯名 | | | ● | | | | | | | | | | | | |
+| 外掛字幕 sidecar | | ● | | | | | ● | | | | | | | | |
+| 電影＝TV 劇場剪輯 | | | | ● | | | | | | | | | | | |
+| 獨立電影 folder | | | ● | | | | | | | | | | | | |
+| 多版本（畫質） | | | | | ● | | | | | | | | | | |
+| 多版本（剪輯） | | | | | | ● | | | | | | | | | |
+| 導演 collection | | | | | | ● | | | | | | | | | |
+| hash 名／無年份 | | | | | | | ● | | | | | | | | |
+| 單集 partial | | | | | | | | ● | | | | | | | |
+| BDMV raw disc | | | | | | | | | ● | | | | | | |
+| 大細楷／typo 混亂 | ● | | | | | | | | | | | | | | |
+| SPxx-N 多 part | | | | | | | | | | | | ● | | | | || SxxEyy 絕對（E>200） | | | | | | | | | | | | | ● | | | || 第N話 CJK（含空格變體） | | | | | | | | | | | | | | ● | | || EpNN 前綴（含 v2 檔） | | | | | | | | | | | | | | | ● | || E NN(.5) 插集（含 v2） | | | | | | | | | | | | | | | | ● |
 ## 2.13 已知覆蓋缺口（明記）
 
 - A4 on-air／未完結季：樹狀 fixture 表達唔到（時間性狀態），用 Notion

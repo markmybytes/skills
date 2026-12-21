@@ -324,6 +324,126 @@ FIXTURE_SPECS: tuple[FixtureSpec, ...] = (
             ("readme.txt", 1),
         ),
     ),
+    FixtureSpec(
+        fixture_id="FX-12",
+        top_level_videos=12,
+        total_videos=18,
+        subtitles=0,
+        required_files=(
+            "[Kagerou-Works] Kagami no Sekai [01][Ma10p_1080p][x265_flac].mkv",
+            "[Kagerou-Works] Kagami no Sekai [12][Ma10p_1080p][x265_flac].mkv",
+            "SPs/[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv",
+            "SPs/[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv",
+            "SPs/[Kagerou-Works] Kagami no Sekai [SP02][Ma10p_1080p][x265_flac].mkv",
+            "SPs/[Kagerou-Works] Kagami no Sekai [Menu01][Ma10p_1080p][x265_flac].mkv",
+            "SPs/[Kagerou-Works] Kagami no Sekai [NCOP][Ma10p_1080p][x265_flac].mkv",
+            "SPs/[Kagerou-Works] Kagami no Sekai [PV01-02][Ma10p_1080p][x265_flac].mkv",
+            "CDs/01.flac",
+            "Scans/01.jpg",
+        ),
+        required_dirs=("SPs", "CDs", "Scans"),
+        token_counts=(
+            ("[SP01-1]", 1),
+            ("[SP01-2]", 1),
+            ("[SP02]", 1),
+            ("[Menu01]", 1),
+            ("[NCOP]", 1),
+            ("[PV01-02]", 1),
+            (".mkv", 18),
+            (".flac", 2),
+            (".jpg", 2),
+        ),
+    ),
+    FixtureSpec(
+        fixture_id="FX-13",
+        top_level_videos=4,
+        total_videos=4,
+        subtitles=0,
+        required_files=(
+            "Meitantei Kagami S01E1284 [1080p][CR WEB-DL][AAC].mkv",
+            "Meitantei Kagami S01E1285 [1080p][CR WEB-DL][AAC].mkv",
+            "Meitantei Kagami S01E1286 [1080p][CR WEB-DL][AAC].mkv",
+            "Meitantei Kagami S01E1287 [1080p][CR WEB-DL][AAC].mkv",
+        ),
+        token_counts=(
+            ("S01E1284", 1),
+            ("S01E1285", 1),
+            ("S01E1286", 1),
+            ("S01E1287", 1),
+            ("S01E", 4),
+            (".mkv", 4),
+        ),
+    ),
+    FixtureSpec(
+        fixture_id="FX-14",
+        top_level_videos=12,
+        total_videos=12,
+        subtitles=0,
+        required_files=(
+            "[Yuki-Raws] Kagami no Tabi 第01話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+            "[Yuki-Raws] Kagami no Tabi 第 05 話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+            "[Yuki-Raws] Kagami no Tabi 第10話(BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+            "[Yuki-Raws] Kagami no Tabi 第12話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+        ),
+        token_counts=(
+            ("第 05 話", 1),
+            ("第10話(", 1),
+            ("第", 12),
+            ("話", 12),
+            ("HEVC-YUV420P10", 12),
+            (".mkv", 12),
+        ),
+    ),
+    FixtureSpec(
+        fixture_id="FX-15",
+        top_level_videos=13,
+        total_videos=13,
+        subtitles=0,
+        required_files=(
+            "[Kagamisub]_Kagami_no_Yuki_Ep01_[720p]_(A1B2C3D4).mkv",
+            "[Kagamisub]_Kagami_no_Yuki_Ep05_[720p]_(F6A7B8C9).mkv",
+            "[Kagamisub]_Kagami_no_Yuki_Ep05v2_[720p]_(E5F6A7B8).mkv",
+            "[Kagamisub]_Kagami_no_Yuki_Ep12_[720p]_(708192A3).mkv",
+        ),
+        token_counts=(
+            ("Ep05v2", 1),
+            ("_Ep05_", 1),
+            ("_Ep01_", 1),
+            ("_Ep12_", 1),
+            ("[720p]", 13),
+            ("[Kagamisub]", 13),
+            (".mkv", 13),
+        ),
+    ),
+    FixtureSpec(
+        fixture_id="FX-16",
+        top_level_videos=0,
+        total_videos=15,
+        subtitles=0,
+        required_files=(
+            "Kagami Rider Zi-Ou Complementation Project/"
+            "Kagami Rider Zi-Ou Complementation Project E01 [1080p].mkv",
+            "Kagami Rider Zi-Ou Complementation Project/"
+            "Kagami Rider Zi-Ou Complementation Project E12 [1080p].mkv",
+            "Kagami Rider Zi-Ou Complementation Project/"
+            "Kagami Rider Zi-Ou Complementation Project E01.5 'What's in the Box' [1080p].mkv",
+            "Kagami Rider Zi-Ou Complementation Project/"
+            "Kagami Rider Zi-Ou Complementation Project E02.5 'Rules of the Mirror' "
+            "[1080p][v2].mkv",
+            "Kagami Rider Zi-Ou Complementation Project/"
+            "Kagami Rider Zi-Ou Complementation Project E03.5 [1080p].mkv",
+        ),
+        required_dirs=("Kagami Rider Zi-Ou Complementation Project",),
+        token_counts=(
+            ("E01.5", 1),
+            ("E02.5", 1),
+            ("E03.5", 1),
+            (".5", 3),
+            ("[v2]", 1),
+            ("[1080p]", 15),
+            (".mkv", 15),
+        ),
+    ),
 )
 
 
@@ -486,4 +606,73 @@ def test_fx05_blocks_multi_version(tmp_path: Path) -> None:
     assert result.files_placed == []
     assert result.extras == []
     assert result.movie_root is None
+    assert not library.exists()
+
+
+FX14_EPISODE_FILES: tuple[str, ...] = (
+    "[Yuki-Raws] Kagami no Tabi 第01話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第02話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第03話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第04話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第 05 話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第06話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第07話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第08話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第09話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第10話(BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第11話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+    "[Yuki-Raws] Kagami no Tabi 第12話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+)
+
+
+def test_fx13_inventory_lists_absolute_scene_episodes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = FIXTURES_ROOT / "FX-13"
+    code = cli._run_inventory(argparse.Namespace(path=root))
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    video_names = sorted(entry["path"] for entry in payload["files"] if entry["role"] == "video")
+    assert video_names == [
+        f"Meitantei Kagami S01E{number} [1080p][CR WEB-DL][AAC].mkv" for number in range(1284, 1288)
+    ]
+    assert all("S01E" in name for name in video_names)
+
+
+def test_fx14_cjk_mapping_dry_run(tmp_path: Path) -> None:
+    source = _copy_fixture("FX-14", tmp_path)
+    for name in FX14_EPISODE_FILES:
+        assert (source / name).is_file(), name
+    library = tmp_path / "library"
+    episodes = [
+        {
+            "file": name,
+            "season": 1,
+            "episode": index,
+            "title": f"Episode {index}",
+        }
+        for index, name in enumerate(FX14_EPISODE_FILES, start=1)
+    ]
+    episode_map = from_dict(
+        {
+            "series": {"title": "Kagami no Tabi", "year": 2024, "tmdb_id": 990014},
+            "episodes": episodes,
+        }
+    )
+
+    result = organize_mapped_series(source, library, episode_map, dry_run=True)
+
+    season_dir = library / "Kagami no Tabi (2024) [tmdbid-990014]" / "Season 01"
+    assert result.errors == []
+    assert result.nfos.errors == []
+    assert result.extras == []
+    assert result.subtitles.placed == []
+    assert result.files_placed == [
+        (source / name, season_dir / name) for name in FX14_EPISODE_FILES
+    ]
+    assert result.nfos.created == [
+        season_dir / Path(name).with_suffix(".nfo") for name in FX14_EPISODE_FILES
+    ]
+    assert result.nfos.updated == []
+    assert result.nfos.skipped == []
     assert not library.exists()
