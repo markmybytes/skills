@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -10,10 +11,17 @@ from typing import Any
 from media_curator import __version__, job
 from media_curator.classification import classify_extension
 from media_curator.core.media import is_video
+from media_curator.features.diff import diff_trees
+from media_curator.features.inspect import InspectError, frames, probe
 from media_curator.features.nfo.api import generate_mapped_episode_nfos
 from media_curator.features.organize.mapped import organize_mapped_series
 from media_curator.features.organize.movie import folder_name_error, organize_movie
-from media_curator.features.replace import promote_candidate, replace_candidate
+from media_curator.features.replace import (
+    PURE_ADD_NOTE,
+    inspect_deploy_state,
+    promote_candidate,
+    replace_candidate,
+)
 from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.features.subtitles.movie import place_movie_subtitles
@@ -23,10 +31,16 @@ from media_curator.services.notion import (
     NotionConfig,
     NotionError,
     check_upload_file,
+    number,
     rich_text,
     select,
 )
-from media_curator.services.qbittorrent import QBitClient, QBitConfig, QBitError
+from media_curator.services.qbittorrent import (
+    QBitClient,
+    QBitConfig,
+    QBitError,
+    selected_summary,
+)
 from media_curator.status import collect_status, normalize_notion_page
 from media_curator.sync import sync_status
 from media_curator.verification import verify_mapped_library
@@ -35,7 +49,10 @@ type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
 
 NOTION_STATUS_CHOICES = ("下載中", "整理中", "驗證中")
+NOTION_TYPE_CHOICES = ("電影", "劇集")
 TORRENT_PROPERTY = "Torrent 檔案"
+JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
+JOB_SUFFIX_MAX_LENGTH = 16
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -72,10 +89,29 @@ def _add_qbit_export_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
+    parsed = int(value)
+    if parsed < 1:
         raise argparse.ArgumentTypeError(f"must be a positive integer: {value}")
-    return number
+    return parsed
+
+
+def _job_suffix(value: str) -> str:
+    if len(value) > JOB_SUFFIX_MAX_LENGTH or not JOB_SUFFIX_PATTERN.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            "job suffix must be lowercase letters/digits separated by hyphens, max 16 characters"
+        )
+    return value
+
+
+def _frame_positions(value: str) -> list[float]:
+    """Parse comma-separated percentages into 0-1 frame positions."""
+    try:
+        numbers = [float(part.strip()) for part in value.split(",") if part.strip()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"invalid frame positions: {value}") from exc
+    if not numbers or any(not 0 < percent <= 100 for percent in numbers):
+        raise argparse.ArgumentTypeError(f"frame percentages must be positive and <= 100: {value}")
+    return [percent / 100.0 for percent in numbers]
 
 
 def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
@@ -103,6 +139,42 @@ def _add_notion_attach_torrent_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true")
 
 
+def _add_notion_row_create_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--title", required=True)
+    parser.add_argument("--type", dest="media_type", choices=NOTION_TYPE_CHOICES, required=True)
+    parser.add_argument("--season", type=int)
+    parser.add_argument("--year", type=int)
+    parser.add_argument("--tmdb-id", type=int)
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_qbit_files_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("hash")
+
+
+def _add_diff_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("a_root", type=Path)
+    parser.add_argument("b_root", type=Path)
+
+
+def _add_probe_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("file", type=Path)
+
+
+def _add_frames_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--at", type=_frame_positions, default=_frame_positions("25,50,75"))
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--runtime", type=float)
+
+
+def _add_finalize_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--job", type=Path, required=True)
+    parser.add_argument("--candidate-root", type=Path, required=True)
+    parser.add_argument("--destination-root", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+
+
 def _add_stage_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--source-path",
@@ -127,6 +199,7 @@ def _add_bind_args(parser: argparse.ArgumentParser) -> None:
         help="CLI-readable source path for staging",
     )
     parser.add_argument("--tmdb-id", type=int)
+    parser.add_argument("--job-suffix", type=_job_suffix)
     parser.add_argument("--job", type=Path)
     parser.add_argument("--dry-run", action="store_true")
 
@@ -202,7 +275,11 @@ def _add_replace_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--target-root", type=Path, required=True)
     parser.add_argument("--scope", choices=("series", "season"), required=True)
     parser.add_argument("--season", type=int)
-    parser.add_argument("--allow-partial-replacement", action="store_true")
+    parser.add_argument(
+        "--delete",
+        action="store_true",
+        help="--delete deletes nothing; target-unique files are moved into the backup",
+    )
     parser.add_argument("--job", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
 
@@ -240,6 +317,9 @@ def build_parser() -> argparse.ArgumentParser:
         _add_inventory_args,
         _run_inventory,
     )
+    _leaf(subparsers, "diff", "Diff two directory trees as JSON", _add_diff_args, _run_diff)
+    _leaf(subparsers, "probe", "Probe a media file", _add_probe_args, _run_probe)
+    _leaf(subparsers, "frames", "Extract JPEG frames from a video", _add_frames_args, _run_frames)
 
     qbittorrent = subparsers.add_parser(
         "qbittorrent", help="qBittorrent source commands", allow_abbrev=False
@@ -247,6 +327,9 @@ def build_parser() -> argparse.ArgumentParser:
     qbit_sub = qbittorrent.add_subparsers(dest="action", required=True)
     _leaf(qbit_sub, "list", "List torrents as JSON", _add_qbit_list_args, _run_qbit_list)
     _leaf(qbit_sub, "export", "Export a .torrent file", _add_qbit_export_args, _run_qbit_export)
+    _leaf(
+        qbit_sub, "files", "List a torrent's files as JSON", _add_qbit_files_args, _run_qbit_files
+    )
 
     notion = subparsers.add_parser("notion", help="Notion source commands", allow_abbrev=False)
     notion_sub = notion.add_subparsers(dest="action", required=True)
@@ -271,6 +354,13 @@ def build_parser() -> argparse.ArgumentParser:
         "Upload a .torrent and attach it to a page",
         _add_notion_attach_torrent_args,
         _run_notion_attach_torrent,
+    )
+    _leaf(
+        notion_sub,
+        "row-create",
+        "Create a row in the data source",
+        _add_notion_row_create_args,
+        _run_notion_row_create,
     )
 
     task = subparsers.add_parser("task", help="Curation task steps", allow_abbrev=False)
@@ -326,6 +416,13 @@ def build_parser() -> argparse.ArgumentParser:
     _leaf(deploy_sub, "new", "Move a new candidate into a library", _add_promote_args, _run_promote)
     _leaf(
         deploy_sub, "replace", "Replace an existing show or season", _add_replace_args, _run_replace
+    )
+    _leaf(
+        deploy_sub,
+        "finalize",
+        "Finalize a completed deploy",
+        _add_finalize_args,
+        _run_deploy_finalize,
     )
 
     return parser
@@ -437,6 +534,12 @@ def _run_qbit_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_qbit_files(args: argparse.Namespace) -> int:
+    files = _qbit_client().torrent_files(args.hash)
+    _emit({"hash": args.hash, "files": files, "summary": selected_summary(files)})
+    return 0
+
+
 def _notion_filter(args: argparse.Namespace) -> dict[str, Any] | None:
     conditions: list[dict[str, Any]] = []
     if args.status:
@@ -531,6 +634,53 @@ def _run_notion_attach_torrent(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_notion_row_create(args: argparse.Namespace) -> int:
+    properties: dict[str, Any] = {
+        "名稱": {"title": [{"text": {"content": args.title}}]},
+        "類型": select(args.media_type),
+    }
+    if args.season is not None:
+        properties["季度"] = number(args.season)
+    if args.year is not None:
+        properties["發佈年份"] = number(args.year)
+    if args.tmdb_id is not None:
+        properties["TMDB ID"] = number(args.tmdb_id)
+    if args.dry_run:
+        _emit({"dry_run": True, "planned": {"properties": properties}})
+        return 0
+    client = _notion_client()
+    data_source_id = _notion_data_source_id()
+    page = client.create_page(data_source_id, properties)
+    _emit({"page_id": page.get("id"), "url": page.get("url")})
+    return 0
+
+
+def _run_diff(args: argparse.Namespace) -> int:
+    for root in (args.a_root, args.b_root):
+        if not root.is_dir():
+            raise NotADirectoryError(root)
+    _emit(diff_trees(args.a_root, args.b_root))
+    return 0
+
+
+def _run_probe(args: argparse.Namespace) -> int:
+    _emit(probe(args.file))
+    return 0
+
+
+def _run_frames(args: argparse.Namespace) -> int:
+    path: Path = args.file
+    out_dir: Path = args.out if args.out is not None else path.parent / "frames"
+    runtime: float | None = args.runtime
+    if runtime is None:
+        info = probe(path)
+        runtime_value = info.get("runtime_seconds")
+        runtime = runtime_value if isinstance(runtime_value, float) else None
+    outputs = frames(path, args.at, out_dir, runtime_seconds=runtime)
+    _emit(_path_list(outputs))
+    return 0
+
+
 def _job_root(args: argparse.Namespace) -> Path | None:
     explicit: Path | None = args.job_root
     if explicit is not None:
@@ -563,6 +713,12 @@ def _emit_job(payload: dict[str, Any], job_path: Path | None) -> None:
     if job_path is not None:
         payload["job"] = str(job_path)
     _emit(payload)
+
+
+def _record_history(job_path: Path, task: str, detail: str) -> None:
+    """Append an ok history entry and stamp the host on the job."""
+    job.append_history(job_path, task=task, detail=detail, outcome="ok")
+    job.stamp_host(job_path)
 
 
 def _run_status(args: argparse.Namespace) -> int:
@@ -672,6 +828,7 @@ def _run_subtitles(args: argparse.Namespace) -> int:
             subtitle_status="complete",
             episode_map_path=str(args.mapping.resolve()),
         )
+        _record_history(job_path, "subtitles", f"{args.staging_root} -> {args.candidate_root}")
     return 0
 
 
@@ -698,6 +855,7 @@ def _run_subtitles_movie(args: argparse.Namespace) -> int:
         return 1
     if not args.dry_run:
         job.update(job_path, subtitle_status="complete")
+        _record_history(job_path, "subtitles", f"{args.staging_root} -> {args.candidate_root}")
     return 0
 
 
@@ -723,11 +881,14 @@ def _run_stage(args: argparse.Namespace) -> int:
         "errors": result.errors,
     }
     _emit_job(payload, job_path)
+    if not args.dry_run and not result.errors:
+        _record_history(job_path, "stage", f"{args.source_path} -> {args.staging_root}")
     return 1 if result.errors else 0
 
 
 def _run_bind(args: argparse.Namespace) -> int:
-    job_id = job.deterministic_id(args.qbit_hash)
+    base_id = job.deterministic_id(args.qbit_hash)
+    job_id = f"{base_id}-{args.job_suffix}" if args.job_suffix else base_id
     job_path: Path | None = args.job
     if job_path is None:
         job_path = (
@@ -752,6 +913,7 @@ def _run_bind(args: argparse.Namespace) -> int:
         state = job.merge(job_path, **fields)
     else:
         state = job.bind(job_path, **fields)
+        _record_history(job_path, "bind", f"qbit_hash={args.qbit_hash} job_id={job_id}")
     _emit({**state, "job_path": str(job_path), "dry_run": args.dry_run})
     return 0
 
@@ -774,6 +936,7 @@ def _run_promote(args: argparse.Namespace) -> int:
             destination_root=str(result.destination),
             stage=_stage_at_least(state["stage"], "done"),
         )
+        _record_history(job_path, "deploy_new", f"promoted into {result.destination}")
     return 0
 
 
@@ -787,7 +950,7 @@ def _run_replace(args: argparse.Namespace) -> int:
         scope=args.scope,
         season=args.season,
         dry_run=args.dry_run,
-        allow_partial_replacement=args.allow_partial_replacement,
+        delete=args.delete,
     )
     payload: dict[str, Any] = {
         "inherited": [
@@ -797,6 +960,8 @@ def _run_replace(args: argparse.Namespace) -> int:
         "backup": str(result.backup) if result.backup is not None else None,
         "destination": str(result.destination),
         "missing_files": _path_list(result.missing_files),
+        "notes": result.notes,
+        "stays_in_place": _path_list(result.stays_in_place),
         "errors": result.errors,
     }
     _emit_job(payload, job_path)
@@ -805,9 +970,38 @@ def _run_replace(args: argparse.Namespace) -> int:
     if not args.dry_run:
         job.update(
             job_path,
-            target_root=str(result.destination),
+            target_root=str(args.target_root),
             stage=_stage_at_least(state["stage"], "done"),
         )
+        pure_add = args.scope == "season" and PURE_ADD_NOTE in result.notes
+        task = "deploy_replace_pure_add" if pure_add else "deploy_replace"
+        _record_history(job_path, task, f"promoted into {result.destination}")
+    return 0
+
+
+def _run_deploy_finalize(args: argparse.Namespace) -> int:
+    job_path: Path = args.job
+    state = _require_job(job_path)
+    evidence = inspect_deploy_state(args.candidate_root, args.destination_root, job_data=state)
+    gate_passed = (
+        evidence["state"] in ("promoted", "promoted_pure_add")
+        and job.STAGE_RANKS[state["stage"]] >= job.STAGE_RANKS["verify"]
+        and state.get("verify_status") == "passed"
+    )
+    payload: dict[str, Any] = {
+        **evidence,
+        "gate_passed": gate_passed,
+        "dry_run": args.dry_run,
+    }
+    if gate_passed:
+        payload["planned"] = {"stage": "done"}
+    if args.dry_run or not gate_passed:
+        _emit_job(payload, job_path)
+        return 0 if gate_passed else 1
+    job.set_stage(job_path, "done")
+    payload["stage"] = "done"
+    _record_history(job_path, "deploy_finalize", f"finalized {args.destination_root}")
+    _emit_job(payload, job_path)
     return 0
 
 
@@ -859,6 +1053,11 @@ def _run_nfo(args: argparse.Namespace) -> int:
             nfo_status="complete",
             episode_map_path=str(args.mapping.resolve()),
         )
+        _record_history(
+            job_path,
+            "nfo",
+            f"{args.candidate_root} created={len(result.created)} updated={len(result.updated)}",
+        )
     return 0
 
 
@@ -880,6 +1079,10 @@ def _run_organize(args: argparse.Namespace) -> int:
             {"source": str(source), "destination": str(destination)}
             for source, destination in result.files_placed
         ],
+        "already_placed": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.already_placed
+        ],
         "subtitles": {
             "placed": [
                 {"source": str(source), "destination": str(destination)}
@@ -887,6 +1090,9 @@ def _run_organize(args: argparse.Namespace) -> int:
             ],
             "errors": result.subtitles.errors,
         },
+        "subtitle_states": [
+            {"path": str(path), "state": label} for path, label in result.subtitle_states
+        ],
         "extras": [
             {"source": str(source), "destination": str(destination)}
             for source, destination in result.extras
@@ -913,6 +1119,11 @@ def _run_organize(args: argparse.Namespace) -> int:
         if result.series_root is not None:
             fields["candidate_root"] = str(result.series_root)
         job.update(job_path, **fields)
+        _record_history(
+            job_path,
+            "organize",
+            f"{args.staging_root} -> {result.series_root or args.organize_root}",
+        )
     return 0
 
 
@@ -942,6 +1153,9 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
             "unpaired": _path_list(result.subtitles_unpaired),
             "errors": result.subtitle_errors,
         },
+        "subtitle_states": [
+            {"path": str(path), "state": label} for path, label in result.subtitle_states
+        ],
         "skipped": _path_list(result.skipped),
         "errors": result.errors,
     }
@@ -959,6 +1173,11 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         if result.movie_root is not None:
             fields["candidate_root"] = str(result.movie_root)
         job.update(job_path, **fields)
+        _record_history(
+            job_path,
+            "organize",
+            f"{args.staging_root} -> {result.movie_root or args.candidate_root}",
+        )
     return 0
 
 
@@ -976,6 +1195,7 @@ def _run_verify(args: argparse.Namespace) -> int:
         verify_status="passed",
         stage=_stage_at_least(state["stage"], "verify"),
     )
+    _record_history(job_path, "verify", f"{args.candidate_root} checked={len(result.checked)}")
     return 0
 
 
@@ -1004,6 +1224,7 @@ def _run_verify_movie(args: argparse.Namespace) -> int:
         verify_status="passed",
         stage=_stage_at_least(state["stage"], "verify"),
     )
+    _record_history(job_path, "verify", str(movie_dir))
     return 0
 
 
@@ -1023,6 +1244,6 @@ def main(argv: CLIArgs = None) -> int:
 
     try:
         return handler(args)
-    except (MappingError, NotionError, OSError, QBitError, ValueError) as exc:
+    except (InspectError, MappingError, NotionError, OSError, QBitError, ValueError) as exc:
         _emit({"errors": [str(exc)]})
         return 1

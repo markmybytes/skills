@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+import media_curator.features.organize.movie as movie_module
 from media_curator.features.organize.movie import organize_movie
 
 
@@ -155,41 +157,48 @@ def test_other_files_go_to_extra_tree(tmp_path: Path) -> None:
     assert (info, extra_root / "Featurettes" / "info.txt") in result.extras
 
 
-def test_unpaired_subtitle_in_subs_is_reported(tmp_path: Path) -> None:
+def test_unpaired_sidecar_is_reported_and_subs_tree_untouched(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     (source_root / "subs").mkdir(parents=True)
     (source_root / "Movie.mkv").write_bytes(b"media")
-    subtitle = source_root / "subs" / "Other.srt"
-    subtitle.write_text("sub", encoding="utf-8")
+    unpaired = source_root / "Other.srt"
+    unpaired.write_text("other", encoding="utf-8")
+    subs_subtitle = source_root / "subs" / "Movie.eng.srt"
+    subs_subtitle.write_text("subs", encoding="utf-8")
 
-    result = organize_movie(source_root, library_root, "Movie (2026)", place_subtitles=True)
+    result = organize_movie(source_root, library_root, "Movie (2026)")
 
     assert result.errors == []
-    assert result.subtitles_unpaired == [subtitle]
+    assert result.subtitles_unpaired == [unpaired]
     assert result.subtitles_placed == []
-    assert subtitle.exists()
+    assert unpaired.exists()
+    assert subs_subtitle.exists()
+    assert result.skipped == [subs_subtitle]
     assert not (library_root / "Movie (2026)" / "EXTRA").exists()
 
 
-def test_paired_subtitles_normalized_from_subs_and_video_parent(tmp_path: Path) -> None:
+def test_paired_subtitles_normalized_from_video_parent_only(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     (source_root / "subs").mkdir(parents=True)
     (source_root / "Movie.mkv").write_bytes(b"media")
-    traditional = source_root / "subs" / "Movie.CHT.srt"
+    traditional = source_root / "Movie.CHT.srt"
     traditional.write_text("trad", encoding="utf-8")
-    simplified = source_root / "subs" / "Movie_chs.forced.srt"
+    simplified = source_root / "Movie_chs.forced.srt"
     simplified.write_text("simp", encoding="utf-8")
     english = source_root / "Movie.eng.srt"
     english.write_text("eng", encoding="utf-8")
     commentary = source_root / "Movie - Commentary.srt"
     commentary.write_text("commentary", encoding="utf-8")
+    subs_copy = source_root / "subs" / "Movie.CHT.srt"
+    subs_copy.write_text("subs", encoding="utf-8")
 
-    result = organize_movie(source_root, library_root, "Movie (2026)", place_subtitles=True)
+    result = organize_movie(source_root, library_root, "Movie (2026)")
 
     movie_dir = library_root / "Movie (2026)"
     placed = dict(result.subtitles_placed)
+    assert result.errors == []
     assert result.subtitle_errors == []
     assert placed[traditional] == movie_dir / "Movie.zh-Hant.srt"
     assert placed[simplified] == movie_dir / "Movie.zh-CN.forced.srt"
@@ -201,6 +210,8 @@ def test_paired_subtitles_normalized_from_subs_and_video_parent(tmp_path: Path) 
     assert not simplified.exists()
     assert not english.exists()
     assert not commentary.exists()
+    assert subs_copy.exists()
+    assert result.skipped == [subs_copy]
     assert not (movie_dir / "EXTRA").exists()
 
 
@@ -256,14 +267,12 @@ def test_place_subtitles_false_leaves_subtitles_for_standalone_task(tmp_path: Pa
 def test_dry_run_reports_subtitles_without_writing(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
-    (source_root / "subs").mkdir(parents=True)
+    source_root.mkdir()
     (source_root / "Movie.mkv").write_bytes(b"media")
-    subtitle = source_root / "subs" / "Movie.CHT.srt"
+    subtitle = source_root / "Movie.CHT.srt"
     subtitle.write_text("trad", encoding="utf-8")
 
-    result = organize_movie(
-        source_root, library_root, "Movie (2026)", dry_run=True, place_subtitles=True
-    )
+    result = organize_movie(source_root, library_root, "Movie (2026)", dry_run=True)
 
     assert result.subtitle_errors == []
     assert result.subtitles_placed == [
@@ -273,7 +282,7 @@ def test_dry_run_reports_subtitles_without_writing(tmp_path: Path) -> None:
     assert subtitle.exists()
 
 
-def test_default_skips_subtitle_placement(tmp_path: Path) -> None:
+def test_default_places_sidecar_subtitle(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     source_root.mkdir()
@@ -287,11 +296,29 @@ def test_default_skips_subtitle_placement(tmp_path: Path) -> None:
     movie_dir = library_root / "Movie (2026)"
     assert result.errors == []
     assert result.files_placed == [(video, movie_dir / "Movie.mkv")]
-    assert result.subtitles_placed == []
+    assert result.subtitles_placed == [(subtitle, movie_dir / "Movie.en.srt")]
     assert result.subtitles_unpaired == []
     assert result.subtitle_errors == []
-    assert subtitle.exists()
-    assert not (movie_dir / "Movie.en.srt").exists()
+    assert not subtitle.exists()
+    assert (movie_dir / "Movie.en.srt").is_file()
+
+
+def test_subs_tree_is_excluded_by_default(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    (source_root / "subs").mkdir(parents=True)
+    (source_root / "Movie.mkv").write_bytes(b"media")
+    subscribed = source_root / "subs" / "Movie.CHT.srt"
+    subscribed.write_text("trad", encoding="utf-8")
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    movie_dir = library_root / "Movie (2026)"
+    assert result.errors == []
+    assert result.subtitles_placed == []
+    assert subscribed.exists()
+    assert result.skipped == [subscribed]
+    assert not (movie_dir / "EXTRA").exists()
 
 
 def test_never_overwrites_existing_destination(tmp_path: Path) -> None:
@@ -309,6 +336,137 @@ def test_never_overwrites_existing_destination(tmp_path: Path) -> None:
     assert result.errors == [f"Destination conflict: {existing}"]
     assert existing.read_bytes() == b"old"
     assert (source_root / "Movie.mkv").exists()
+
+
+def test_casefold_destination_conflict_blocks(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    video = source_root / "Movie.mkv"
+    video.write_bytes(b"new")
+    existing = library_root / "Movie (2026)" / "movie.mkv"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"old")
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    assert result.files_placed == []
+    assert len(result.errors) == 1
+    assert result.errors[0].casefold() == f"Destination conflict: {existing}".casefold()
+    assert existing.read_bytes() == b"old"
+    assert video.exists()
+
+
+def test_part_file_blocks_organize_before_any_move(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    (source_root / "nested").mkdir(parents=True)
+    video = source_root / "Movie.mkv"
+    video.write_bytes(b"media")
+    part = source_root / "nested" / "Other.mkv.part"
+    part.write_bytes(b"partial")
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    assert result.files_placed == []
+    assert result.errors == ["Partial staging file blocks organize: nested/Other.mkv.part"]
+    assert not library_root.exists()
+    assert video.exists() and part.exists()
+
+
+def test_part_preflight_runs_before_video_gate(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    part = source_root / "Movie.mkv.part"
+    part.write_bytes(b"partial")
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    assert result.files_placed == []
+    assert result.errors == ["Partial staging file blocks organize: Movie.mkv.part"]
+    assert not library_root.exists()
+
+
+@pytest.mark.parametrize(
+    ("track", "expected"),
+    [
+        pytest.param(
+            SimpleNamespace(state="verified", reason="embedded streams: 2", embedded_count=2),
+            "verified",
+            id="verified-with-embedded",
+        ),
+        pytest.param(
+            SimpleNamespace(state="verified", reason="embedded streams: 0", embedded_count=0),
+            "absent",
+            id="verified-without-embedded",
+        ),
+        pytest.param(
+            SimpleNamespace(state="inferred", reason="filename tag: SRTx2"),
+            "inferred",
+            id="inferred",
+        ),
+        pytest.param(
+            SimpleNamespace(state="uninferable", reason="no tag evidence"),
+            "uninferable",
+            id="uninferable",
+        ),
+    ],
+)
+def test_subtitle_state_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, track: object, expected: str
+) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Movie.mkv").write_bytes(b"media")
+    monkeypatch.setattr(movie_module, "subtitle_track_state", lambda _path: track)
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    destination = library_root / "Movie (2026)" / "Movie.mkv"
+    assert result.errors == []
+    assert result.subtitle_states == [(destination, expected)]
+
+
+def test_subtitle_state_reads_interim_reason_without_embedded_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Movie.mkv").write_bytes(b"media")
+    monkeypatch.setattr(
+        movie_module,
+        "subtitle_track_state",
+        lambda _path: SimpleNamespace(state="verified", reason="embedded streams: 0"),
+    )
+
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    destination = library_root / "Movie (2026)" / "Movie.mkv"
+    assert result.errors == []
+    assert result.subtitle_states == [(destination, "absent")]
+
+
+def test_sidecar_subtitles_force_verified_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Movie.mkv").write_bytes(b"media")
+    (source_root / "Movie.eng.srt").write_text("eng", encoding="utf-8")
+
+    def _fail(_path: Path) -> object:
+        raise AssertionError("track state must not be probed when a sidecar exists")
+
+    monkeypatch.setattr(movie_module, "subtitle_track_state", _fail)
+    result = organize_movie(source_root, library_root, "Movie (2026)")
+
+    destination = library_root / "Movie (2026)" / "Movie.mkv"
+    assert result.errors == []
+    assert result.subtitle_states == [(destination, "verified")]
 
 
 def test_dry_run_makes_no_changes(tmp_path: Path) -> None:

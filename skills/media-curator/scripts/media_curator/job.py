@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -40,7 +42,11 @@ OPTIONAL_KEYS = (
     "nfo_status",
     "subtitle_status",
     "blockers",
+    "history",
+    "last_host",
+    "last_op_ts",
 )
+HISTORY_LIMIT = 50
 STAGE_RANKS = {"download": 0, "stage": 1, "organize": 2, "verify": 3, "done": 4}
 
 _TIMESTAMP_KEYS = ("created_at", "updated_at")
@@ -112,7 +118,14 @@ def save(path: Path, data: dict[str, Any]) -> None:
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp_name, target)
+        for attempt in range(5):
+            try:
+                os.replace(tmp_name, target)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.02)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
         raise
@@ -147,6 +160,21 @@ def _require_forward_stage(current: str, target: str) -> None:
         raise ValueError(f"Unknown job stage: {target!r}")
     if STAGE_RANKS[target] < STAGE_RANKS[current]:
         raise ValueError(f"Job stage may not regress: {current} -> {target}")
+
+
+def append_history(path: Path, *, task: str, detail: str, outcome: str) -> None:
+    """Append one history entry to the job at ``path``, keeping the newest 50."""
+    data = load(path)
+    raw_history = data.get("history")
+    history = list(raw_history) if isinstance(raw_history, list) else []
+    history.append({"task": task, "detail": detail, "outcome": outcome, "ts": _timestamp()})
+    data["history"] = history[-HISTORY_LIMIT:]
+    save(path, data)
+
+
+def stamp_host(path: Path) -> dict[str, Any]:
+    """Record the current host and operation timestamp on the job at ``path``."""
+    return update(path, last_host=platform.node(), last_op_ts=_timestamp())
 
 
 def set_stage(path: Path, stage: str) -> dict[str, Any]:

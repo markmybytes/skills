@@ -9,19 +9,17 @@ from media_curator.features.nfo.api import generate_mapped_episode_nfos
 from media_curator.mapping import from_dict
 
 
-def _episode_map(file_name: str = "Show - 01.mkv") -> object:
-    return {
-        "series": {"title": "Show"},
-        "episodes": [
-            {
-                "file": file_name,
-                "season": 0,
-                "episode": 2,
-                "title": "A & B <C>",
-                "tmdb_episode_id": 456,
-            }
-        ],
+def _episode_map(file_name: str = "Show - 01.mkv", episode_end: int | None = None) -> object:
+    episode: dict[str, object] = {
+        "file": file_name,
+        "season": 0,
+        "episode": 2,
+        "title": "A & B <C>",
+        "tmdb_episode_id": 456,
     }
+    if episode_end is not None:
+        episode["episode_end"] = episode_end
+    return {"series": {"title": "Show"}, "episodes": [episode]}
 
 
 def test_mapped_nfo_has_explicit_numbers_and_escaped_title(tmp_path: Path) -> None:
@@ -75,3 +73,24 @@ def test_missing_video_reported(tmp_path: Path) -> None:
     assert result.created == []
     assert len(result.errors) == 1
     assert result.errors[0].startswith("Show - 01.mkv:")
+
+
+def test_mapped_nfo_writes_episode_end_tag(tmp_path: Path) -> None:
+    video = tmp_path / "Show - 01.mkv"
+    video.touch()
+
+    generate_mapped_episode_nfos(tmp_path, from_dict(_episode_map(episode_end=4)))
+
+    root = ET.parse(video.with_suffix(".nfo")).getroot()
+    assert root.findtext("episode") == "2"
+    assert root.findtext("episodenumberend") == "4"
+
+
+def test_mapped_nfo_omits_episode_end_tag_when_absent(tmp_path: Path) -> None:
+    video = tmp_path / "Show - 01.mkv"
+    video.touch()
+
+    generate_mapped_episode_nfos(tmp_path, from_dict(_episode_map()))
+
+    root = ET.parse(video.with_suffix(".nfo")).getroot()
+    assert root.find("episodenumberend") is None

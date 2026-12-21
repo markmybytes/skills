@@ -37,11 +37,42 @@ def test_places_paired_subtitle_and_moves_source(tmp_path: Path) -> None:
 
     result = place_episode_subtitles(source_video, destination_video, transfer_mode="move")
 
-    destination = destination_video.with_name("Show - 01.cht.srt")
+    destination = destination_video.with_name("Show - 01.zh-Hant.srt")
     assert result.errors == []
     assert result.placed == [(subtitle, destination)]
     assert not subtitle.exists()
     assert destination.is_file()
+
+
+def test_places_underscore_and_dash_subtitles_without_source_video(tmp_path: Path) -> None:
+    source_root = tmp_path / "staging"
+    source_root.mkdir()
+    source_video = source_root / "Show - 01.mkv"
+    underscore = source_root / "Show - 01_chs.ass"
+    underscore.write_text("simp", encoding="utf-8")
+    dash = source_root / "Show - 01 - signs.ass"
+    dash.write_text("signs", encoding="utf-8")
+    destination_video = tmp_path / "library" / source_video.name
+
+    result = place_episode_subtitles(source_video, destination_video, transfer_mode="move")
+
+    assert result.errors == []
+    assert result.placed == [
+        (dash, destination_video.with_name("Show - 01.signs.ass")),
+        (underscore, destination_video.with_name("Show - 01.zh-CN.ass")),
+    ]
+    assert not underscore.exists()
+    assert not dash.exists()
+
+
+def test_missing_staging_parent_is_not_an_error(tmp_path: Path) -> None:
+    source_video = tmp_path / "gone" / "Show - 01.mkv"
+    destination_video = tmp_path / "library" / source_video.name
+
+    result = place_episode_subtitles(source_video, destination_video)
+
+    assert result.placed == []
+    assert result.errors == []
 
 
 def test_unpaired_subtitle_ignored(tmp_path: Path) -> None:

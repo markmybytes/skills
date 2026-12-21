@@ -1,6 +1,9 @@
 """Unit tests for FileOps class."""
 
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from media_curator.core.fileops import FileOps
 
@@ -218,3 +221,56 @@ class TestFileOpsTransferModes:
 
         assert source.exists()
         assert not destination.exists()
+
+
+class TestFileOpsCopySpaceCheck:
+    """Copy transfers refuse to start when the destination has too little free space."""
+
+    def test_copy_raises_when_free_space_below_file_size(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = tmp_path / "source.mkv"
+        destination = tmp_path / "library" / "source.mkv"
+        source.write_bytes(b"x" * 50)
+        monkeypatch.setattr(
+            "media_curator.core.fileops.shutil.disk_usage",
+            lambda _path: SimpleNamespace(total=100, used=95, free=5),
+        )
+
+        ops = FileOps(dry_run=False, transfer_mode="copy")
+        with pytest.raises(OSError, match="disk space"):
+            ops.move_file(source, destination)
+
+        assert source.exists()
+        assert not destination.exists()
+
+    def test_copy_succeeds_when_space_is_enough(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = tmp_path / "source.mkv"
+        destination = tmp_path / "library" / "source.mkv"
+        source.write_bytes(b"x" * 50)
+        monkeypatch.setattr(
+            "media_curator.core.fileops.shutil.disk_usage",
+            lambda _path: SimpleNamespace(total=1000, used=0, free=1000),
+        )
+
+        FileOps(dry_run=False, transfer_mode="copy").move_file(source, destination)
+
+        assert destination.read_bytes() == b"x" * 50
+
+    def test_move_mode_does_not_check_free_space(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = tmp_path / "source.mkv"
+        destination = tmp_path / "library" / "source.mkv"
+        source.write_bytes(b"x" * 50)
+        monkeypatch.setattr(
+            "media_curator.core.fileops.shutil.disk_usage",
+            lambda _path: SimpleNamespace(total=100, used=100, free=0),
+        )
+
+        FileOps(dry_run=False, transfer_mode="move").move_file(source, destination)
+
+        assert destination.exists()
+        assert not source.exists()

@@ -6,9 +6,11 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 from urllib.request import Request, build_opener
 from uuid import uuid4
+
+from .http import HTTPStatusError, is_retryable_method, request_with_retry
 
 MAX_FILE_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_ATTACHMENT_NAME_LENGTH = 100
@@ -18,6 +20,11 @@ TORRENT_CONTENT_TYPE = "application/x-bittorrent"
 
 class NotionError(RuntimeError):
     """Raised when Notion rejects a request."""
+
+    def __init__(self, message: str, *, code: int | None = None, detail: str | None = None) -> None:
+        self.code = code
+        self.detail = detail
+        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -55,7 +62,7 @@ class NotionClient:
             },
             method=method,
         )
-        return self._send(request)
+        return self._send(request, retry=is_retryable_method(method))
 
     def _request_multipart(
         self,
@@ -84,19 +91,29 @@ class NotionClient:
             },
             method=method,
         )
-        return self._send(request)
+        return self._send(request, retry=False)
 
-    def _send(self, request: Request) -> dict[str, Any]:
+    def _send(self, request: Request, *, retry: bool = False) -> dict[str, Any]:
         try:
-            with self._opener.open(request, timeout=self.config.timeout) as response:
-                response_body: bytes = response.read()
-        except HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            retry_after = exc.headers.get("Retry-After")
-            suffix = f"; retry after {retry_after}s" if retry_after else ""
-            raise NotionError(f"Notion HTTP {exc.code}{suffix}: {detail}") from exc
+            response_body = request_with_retry(
+                self._opener,
+                request,
+                timeout=self.config.timeout,
+                retry=retry,
+            )
+        except HTTPStatusError as exc:
+            suffix = ""
+            if exc.retry_after is not None:
+                suffix = f"; retry after {_seconds_text(exc.retry_after)}s"
+            raise NotionError(
+                f"Notion HTTP {exc.code}{suffix}: {exc.detail}",
+                code=exc.code,
+                detail=exc.detail,
+            ) from exc
         except URLError as exc:
             raise NotionError(f"Notion connection failed: {exc.reason}") from exc
+        except (TimeoutError, ConnectionResetError) as exc:
+            raise NotionError(f"Notion connection failed: {exc}") from exc
 
         if not response_body:
             return {}
@@ -108,6 +125,21 @@ class NotionClient:
     def get_page(self, page_id: str) -> dict[str, Any]:
         """Retrieve a page."""
         return self._request(f"/v1/pages/{page_id}")
+
+    def create_page(
+        self,
+        data_source_id: str,
+        properties: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Create a page in a data source (POST, never retried)."""
+        return self._request(
+            "/v1/pages",
+            method="POST",
+            payload={
+                "parent": {"type": "data_source_id", "data_source_id": data_source_id},
+                "properties": properties,
+            },
+        )
 
     def update_page_properties(
         self,
@@ -229,6 +261,11 @@ class NotionClient:
             method="POST",
             payload=payload,
         )
+
+
+def _seconds_text(value: float) -> str:
+    """Render a retry delay without a trailing .0 when integral."""
+    return str(int(value)) if float(value).is_integer() else str(value)
 
 
 def check_attachment_name(name: str) -> None:

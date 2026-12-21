@@ -7,15 +7,23 @@ import contextlib
 import io
 import threading
 from collections.abc import Iterator
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 import pytest
 
-from media_curator.services.qbittorrent import QBitClient, QBitConfig, QBitError, TorrentStatus
+from media_curator.services.qbittorrent import (
+    QBitClient,
+    QBitConfig,
+    QBitError,
+    TorrentStatus,
+    selected_summary,
+)
 
 
 class _Response(io.BytesIO):
@@ -400,3 +408,142 @@ def test_bearer_client_never_calls_login(monkeypatch: pytest.MonkeyPatch) -> Non
     request = opener.open.call_args.args[0]
     assert request.full_url.endswith("/api/v2/torrents/info")
     assert request.get_header("Authorization") == "Bearer key"
+
+
+def _http_error(code: int, body: bytes = b"denied") -> HTTPError:
+    headers = Message()
+    return HTTPError(
+        "http://localhost:8080/api/v2/torrents/info",
+        code,
+        "error",
+        headers,
+        io.BytesIO(body),
+    )
+
+
+def test_torrent_files_returns_per_file_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", api_key="qbt_test_key"))
+    opener = Mock()
+    opener.open.return_value = _Response(
+        b'[{"index":0,"path":"Show/E01.mkv","size":100,"priority":1,"progress":1},'
+        b'{"index":1,"name":"Show/E02.mkv","size":200,"priority":0}]'
+    )
+    monkeypatch.setattr(client, "_opener", opener)
+
+    files = client.torrent_files("abc123")
+
+    request = opener.open.call_args.args[0]
+    assert request.full_url.endswith("/api/v2/torrents/files?hash=abc123")
+    assert request.get_method() == "GET"
+    assert files == [
+        {"index": 0, "path": "Show/E01.mkv", "size": 100, "priority": 1},
+        {"index": 1, "path": "Show/E02.mkv", "size": 200, "priority": 0},
+    ]
+
+
+def test_torrent_files_rejects_non_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", api_key="qbt_test_key"))
+    opener = Mock()
+    opener.open.return_value = _Response(b'{"nope":true}')
+    monkeypatch.setattr(client, "_opener", opener)
+
+    with pytest.raises(QBitError, match="invalid file list"):
+        client.torrent_files("abc123")
+
+
+def test_selected_summary_counts_priority_zero_as_unselected() -> None:
+    files = [
+        {"index": 0, "path": "a", "size": 1, "priority": 1},
+        {"index": 1, "path": "b", "size": 1, "priority": 0},
+        {"index": 2, "path": "c", "size": 1, "priority": 6},
+    ]
+
+    assert selected_summary(files) == {"selected": 2, "total": 3}
+
+
+def test_cookie_401_relogins_once_then_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", username="admin", password="pw"))
+    opener = Mock()
+    opener.open.side_effect = [
+        _Response(b"Ok."),
+        _http_error(401),
+        _Response(b"Ok."),
+        _Response(b"[]"),
+    ]
+    monkeypatch.setattr(client, "_opener", opener)
+
+    assert client.torrents() == []
+    assert opener.open.call_count == 4
+
+
+def test_cookie_401_relogins_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", username="admin", password="pw"))
+    opener = Mock()
+    opener.open.side_effect = [
+        _Response(b"Ok."),
+        _http_error(401),
+        _Response(b"Ok."),
+        _http_error(401),
+    ]
+    monkeypatch.setattr(client, "_opener", opener)
+
+    with pytest.raises(QBitError, match="HTTP 401") as exc_info:
+        client.torrents()
+
+    assert exc_info.value.code == 401
+    assert opener.open.call_count == 4
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        QBitConfig("http://localhost:8080", api_key="key"),
+        QBitConfig("http://localhost:8080"),
+    ],
+)
+@pytest.mark.parametrize("code", [401, 403])
+def test_bearer_or_none_401_403_is_immediate_error(
+    config: QBitConfig, code: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = QBitClient(config)
+    opener = Mock()
+    opener.open.side_effect = [_http_error(code)]
+    monkeypatch.setattr(client, "_opener", opener)
+
+    with pytest.raises(QBitError, match=f"HTTP {code}") as exc_info:
+        client.torrents()
+
+    assert exc_info.value.code == code
+    assert opener.open.call_count == 1
+
+
+def test_get_5xx_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", api_key="key"))
+    opener = Mock()
+    opener.open.side_effect = [_http_error(503, b"busy"), _Response(b"[]")]
+    monkeypatch.setattr(client, "_opener", opener)
+    sleeps: list[float] = []
+    monkeypatch.setattr("media_curator.services.http.time.sleep", sleeps.append)
+
+    assert client.torrents() == []
+    assert opener.open.call_count == 2
+    assert sleeps == [0.5]
+
+
+def test_add_torrent_post_is_not_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    torrent = tmp_path / "release.torrent"
+    torrent.write_bytes(b"d4:info")
+    client = QBitClient(QBitConfig("http://localhost:8080", api_key="key"))
+    opener = Mock()
+    opener.open.side_effect = [_http_error(500, b"boom")]
+    monkeypatch.setattr(client, "_opener", opener)
+    sleeps: list[float] = []
+    monkeypatch.setattr("media_curator.services.http.time.sleep", sleeps.append)
+
+    with pytest.raises(QBitError, match="HTTP 500"):
+        client.add_torrent(torrent)
+
+    assert opener.open.call_count == 1
+    assert sleeps == []

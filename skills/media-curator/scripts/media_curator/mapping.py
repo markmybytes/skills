@@ -32,6 +32,7 @@ class EpisodeMapping:
     episode: int
     title: str
     tmdb_episode_id: int | None = None
+    episode_end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,14 @@ def _optional_positive_int(value: object, field: str) -> int | None:
         return None
     if type(value) is not int or value <= 0:
         raise MappingError(f"{field} must be a positive integer or null")
+    return value
+
+
+def _optional_nonnegative_int(value: object, field: str) -> int | None:
+    if value is None:
+        return None
+    if type(value) is not int or value < 0:
+        raise MappingError(f"{field} must be a non-negative integer or null")
     return value
 
 
@@ -93,14 +102,21 @@ def _episode_from_dict(value: object, index: int) -> EpisodeMapping:
     if not isinstance(value, dict):
         raise MappingError(f"episodes[{index}] must be an object")
 
+    episode = _nonnegative_int(value.get("episode"), f"episodes[{index}].episode")
+    episode_end = _optional_nonnegative_int(
+        value.get("episode_end"), f"episodes[{index}].episode_end"
+    )
+    if episode_end is not None and episode_end < episode:
+        raise MappingError(f"episodes[{index}].episode_end must be >= episode")
     return EpisodeMapping(
         file=_relative_file(value.get("file")),
         season=_nonnegative_int(value.get("season"), f"episodes[{index}].season"),
-        episode=_nonnegative_int(value.get("episode"), f"episodes[{index}].episode"),
+        episode=episode,
         title=_nonempty_string(value.get("title"), f"episodes[{index}].title"),
         tmdb_episode_id=_optional_positive_int(
             value.get("tmdb_episode_id"), f"episodes[{index}].tmdb_episode_id"
         ),
+        episode_end=episode_end,
     )
 
 
@@ -125,6 +141,19 @@ def from_dict(value: object) -> EpisodeMap:
     numbers = [(episode.season, episode.episode) for episode in episodes]
     if len(numbers) != len(set(numbers)):
         raise MappingError("season/episode pairs must be unique")
+
+    ranges = [
+        (
+            episode.season,
+            episode.episode,
+            episode.episode if episode.episode_end is None else episode.episode_end,
+        )
+        for episode in episodes
+    ]
+    for i, (season_a, start_a, end_a) in enumerate(ranges):
+        for season_b, start_b, end_b in ranges[i + 1 :]:
+            if season_a == season_b and start_a <= end_b and start_b <= end_a:
+                raise MappingError("episode ranges must not overlap")
 
     return EpisodeMap(series=_series_from_dict(value.get("series")), episodes=episodes)
 
@@ -158,8 +187,10 @@ def to_dict(episode_map: EpisodeMap) -> dict[str, object]:
             "file": episode.file,
             "season": episode.season,
             "episode": episode.episode,
-            "title": episode.title,
         }
+        if episode.episode_end is not None:
+            episode_dict["episode_end"] = episode.episode_end
+        episode_dict["title"] = episode.title
         if episode.tmdb_episode_id is not None:
             episode_dict["tmdb_episode_id"] = episode.tmdb_episode_id
         episodes.append(episode_dict)

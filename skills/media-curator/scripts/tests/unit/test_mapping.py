@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from media_curator.mapping import MappingError, from_dict, load, to_dict
+from media_curator.mapping import EpisodeMapping, MappingError, from_dict, load, to_dict
 
 
 def _valid_map() -> dict[str, object]:
@@ -85,3 +85,114 @@ def test_blank_title_rejected() -> None:
 
     with pytest.raises(MappingError, match="title must be a non-empty string"):
         from_dict(value)
+
+
+def test_episode_end_defaults_to_none() -> None:
+    mapping = EpisodeMapping(file="Show - 01.mkv", season=1, episode=1, title="One")
+
+    assert mapping.episode_end is None
+
+
+def test_episode_end_round_trip() -> None:
+    value = _valid_map()
+    value["episodes"][0]["episode_end"] = 3  # type: ignore[index]
+
+    episode_map = from_dict(value)
+
+    assert episode_map.episodes[0].episode_end == 3
+    assert episode_map.episodes[1].episode_end is None
+    assert to_dict(episode_map) == value
+
+
+def test_episode_end_before_episode_rejected() -> None:
+    value = _valid_map()
+    value["episodes"][0]["episode_end"] = 0  # type: ignore[index]
+
+    with pytest.raises(MappingError, match="episode_end must be >= episode"):
+        from_dict(value)
+
+
+def test_negative_episode_end_rejected() -> None:
+    value = _valid_map()
+    value["episodes"][0]["episode_end"] = -1  # type: ignore[index]
+
+    with pytest.raises(MappingError, match="non-negative integer"):
+        from_dict(value)
+
+
+def test_overlapping_episode_ranges_rejected() -> None:
+    value = _valid_map()
+    value["episodes"] = [  # type: ignore[index]
+        {
+            "file": "Show - 01-03.mkv",
+            "season": 1,
+            "episode": 1,
+            "episode_end": 3,
+            "title": "Batch one",
+        },
+        {
+            "file": "Show - 03-04.mkv",
+            "season": 1,
+            "episode": 3,
+            "episode_end": 4,
+            "title": "Batch two",
+        },
+    ]
+
+    with pytest.raises(MappingError, match="episode ranges must not overlap"):
+        from_dict(value)
+
+
+def test_single_inside_range_rejected() -> None:
+    value = _valid_map()
+    value["episodes"] = [  # type: ignore[index]
+        {
+            "file": "Show - 01-02.mkv",
+            "season": 1,
+            "episode": 1,
+            "episode_end": 2,
+            "title": "Batch",
+        },
+        {
+            "file": "Show - 02.mkv",
+            "season": 1,
+            "episode": 2,
+            "title": "Single",
+        },
+    ]
+
+    with pytest.raises(MappingError, match="episode ranges must not overlap"):
+        from_dict(value)
+
+
+def test_adjacent_ranges_and_other_seasons_allowed() -> None:
+    value = {
+        "series": {"title": "Show"},
+        "episodes": [
+            {
+                "file": "Show - 01-02.mkv",
+                "season": 1,
+                "episode": 1,
+                "episode_end": 2,
+                "title": "Batch one",
+            },
+            {
+                "file": "Show - 03-04.mkv",
+                "season": 1,
+                "episode": 3,
+                "episode_end": 4,
+                "title": "Batch two",
+            },
+            {
+                "file": "Show - S00E01.mkv",
+                "season": 0,
+                "episode": 1,
+                "episode_end": 2,
+                "title": "Special",
+            },
+        ],
+    }
+
+    episode_map = from_dict(value)
+
+    assert len(episode_map.episodes) == 3

@@ -96,6 +96,16 @@ class FileOps:
             return
 
         if self.transfer_mode == "copy":
+            needed = source.stat().st_size
+            anchor = destination.parent
+            while not anchor.exists() and anchor.parent != anchor:
+                anchor = anchor.parent
+            free = shutil.disk_usage(anchor).free
+            if free < needed:
+                raise OSError(
+                    f"Insufficient disk space for copy {src} -> {dst}: "
+                    f"need {needed} bytes, {free} free"
+                )
             self._log(f"[COPY] {src} -> {dst}")
             if not self.dry:
                 shutil.copy2(source, destination)

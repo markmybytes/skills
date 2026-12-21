@@ -43,8 +43,9 @@ not part of the canonical flow and no task writes them.
 - `task subtitles series` and `task subtitles movie` are standalone auxiliary
   commands. They do not advance the stage and are never required for `Done`.
 - No path writes `備注`. No path creates a Notion row silently: row creation
-  requires explicit user approval after the agent presents the release facts
-  and a proposal 〔CLI 待辦：row-create flow, decision #10〕.
+  requires the approved `notion row-create` flow (decision #10) — dry-run
+  prints the planned properties, the user approves, then the run creates
+  the page.
 - A torrent with no matching row: attempt normalized title + season matching
   against candidate rows; on zero matches present the release facts and
   propose row creation for user approval, then stop until decided; on
@@ -220,6 +221,7 @@ CLI:
 media-curator qbittorrent list
 media-curator qbittorrent list --complete
 media-curator qbittorrent export <hash> <path>
+media-curator qbittorrent files <hash>
 media-curator status --source job --job-root <job-root>
 ```
 
@@ -277,6 +279,7 @@ Commands and endpoints:
 | `notion set-status <page-id> 下載中\|整理中\|驗證中` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
 | `notion set-context <page-id> --file <context-file>` | `PATCH /v1/pages/{page-id}`, `Context` rich text | whole `Context` block |
 | `notion attach-torrent <page-id> <torrent-file>` | file upload, then `PATCH /v1/pages/{page-id}`, `Torrent 檔案` | one `.torrent`, max 20 MB |
+| `notion row-create --title <t> --type 電影\|劇集 [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row, after dry-run + user approval (decision #10) |
 | `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select | evidence status |
 
 `task sync` safe transitions:
@@ -340,9 +343,16 @@ in `.env`; never in prompts, job state, or `Context`.
 
 Transfer rules:
 
-- qBittorrent to staging: `copy`. The qBittorrent source is never deleted.
-- Organize within the media filesystem: `move` by default; `copy` is optional.
-- No copy checksum or size verification.
+- qBittorrent to staging: `copy` into `<name>.part`, then an atomic
+  same-directory rename to the final name. The qBittorrent source is never
+  deleted.
+- Staging is restart-safe: an existing final file with the same size is
+  skipped, a different size is an error, and leftover `.part` files are
+  removed and re-copied. A free-space pre-flight refuses a copy that cannot
+  fit, and case-fold collisions are refused.
+- Organize refuses to run while any `.part` file remains in staging.
+- Organize within the media filesystem: `move` by default; `copy` is optional
+  with a free-space pre-flight.
 - Stop when rename fails.
 
 ### Deploy new
@@ -371,14 +381,14 @@ Season scope (default):
 - Destination season folder **exists** → backup + swap: the target season
   folder is renamed to `.backup-YYYYMMDD-HHMMSS`, the candidate season folder
   is renamed into its place.
-- Destination season folder **missing** → **pure add** 〔CLI 待辦〕: no
+- Destination season folder **missing** → **pure add**: no
   backup (nothing to back up), the candidate season folder is promoted directly
   into `target_root/Season {n:02d}` (always zero-padded). Dry-run reports
   `backup = null` plus 「新增，冇 backup」.
 - Inheritance (season scope): missing episode NFOs and artwork at the same
   relative path inside the swapped season are copied from the target into the
   candidate before the swap. Show-level inheritance (`tvshow.nfo` and root
-  artwork from the target show root) is **not** performed 〔CLI 待辦〕 — the
+  artwork from the target show root) is **not** performed — the
   target show root is never touched by a season swap.
 - A failed promotion is rolled back to the target when possible.
 
@@ -387,7 +397,7 @@ Series scope (explicit approval required; whole-show swap):
 - Candidate replaces the entire show folder; backup + swap as above.
 - All missing-file checks apply across the whole show tree.
 
-`--delete` 〔CLI 待辦；current flag name `--allow-partial-replacement`〕:
+`--delete`:
 
 - `--delete` deletes nothing. It permits the replacement when the candidate
   lacks files the target has: those target-unique files are moved into the
@@ -407,6 +417,25 @@ Rules:
   exact local NFO id; normalized title + `類型` + `季度` decide scope, year is
   a tie-breaker only.
 - Keep the generated backup until the user explicitly deletes it.
+
+### Recovery and inspection
+
+- `task deploy finalize --job <job.json> --candidate-root <p> --destination-root <p>`:
+  after a crash, reports the deploy state (`intact`, `backed_up`, `promoted`,
+  `promoted_pure_add`, `ambiguous`). The stage advances to `done` only when
+  the state is `promoted`/`promoted_pure_add`, the stage is at least `verify`,
+  and `verify_status == "passed"`; anything else is report-only, exit 1.
+  `promoted_pure_add` is keyed on the job history entry `deploy_replace_pure_add`
+  for that destination — no history match means `ambiguous`, which is always
+  agent-mediated.
+- `diff <a_root> <b_root>`: read-only release comparison (path set + size +
+  role; verdict `duplicate`/`different_release`/`superset`/`subset`; no
+  hashing; never binds a job).
+- `probe <file>` / `frames <file>`: ffprobe facts and fixed-position frame
+  extraction. External binaries, optional; they feed the specials matching
+  ladder (`analysis.md` §1.5) and the embedded-sub three-state label.
+- `qbittorrent files <hash>`: per-file path/size/priority with a
+  selected/total summary (partial-download detection, P3).
 
 ### Case matrix
 

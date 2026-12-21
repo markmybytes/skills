@@ -2241,7 +2241,8 @@ def test_deploy_replace_advances_job(
     capsys.readouterr()
     state = json.loads(job_path.read_text(encoding="utf-8"))
     assert state["stage"] == "done"
-    assert state["target_root"] == str(tmp_path / "dest")
+    assert state["target_root"] == "t"
+    assert state["history"][-1]["task"] == "deploy_replace"
 
 
 def test_deploy_replace_failure_keeps_job(

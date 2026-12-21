@@ -152,7 +152,7 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 4. **JP標題 ↔ TMDB EN標題對照**：閑話「ヒナタ・サカグチ」＝ S0E07
    'Digression: Hinata Sakaguchi'。雙邊對照先算驗證，單邊唔算。
 5. **內容幀對照（D17，2026-12-21 拍板）**：CLI `probe`＋`frames`
-   〔CLI 待辦〕抽定點幀＋runtime／embedded-sub 事實 → agent 對 TMDB
+   抽定點幀＋runtime／embedded-sub 事實 → agent 對 TMDB
    episode still／幀內 title card 做視覺對照。幀≈某正集畫面＝commentary
    型證據（如 Carnival Phantasm SP02）；幀≈特集 still＝身份命中。ffprobe/
    ffmpeg 係外部 binary，冇裝就照三態政策退化（filename tag／uninferable）；

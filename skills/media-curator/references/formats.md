@@ -115,6 +115,9 @@ verify_status
 nfo_status
 subtitle_status        # auxiliary only; written by `task subtitles`
 blockers
+history                # CLI task ledger: entries {task, detail, outcome, ts}, cap 50
+last_host              # host that executed the last mutation
+last_op_ts             # UTC ISO timestamp of the last mutation
 ```
 
 Unknown keys are rejected. Deprecated aliases are read for older job files
@@ -137,8 +140,13 @@ media-curator task bind \
   [--source-path <source-path>] \
   [--qbit-name <torrent-name>] \
   [--tmdb-id <id>] \
+  [--job-suffix <slug>] \
   [--job <job.json>]
 ```
+
+The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` is given
+(lowercase ascii, hyphen-separated, total ≤16 chars). Multi-item releases
+(M16/M17) bind one job per item with a distinct suffix.
 
 Rebinding to a different `notion_page_id` or `qbit_hash` is refused. Fixing a bad
 bind means deleting or renaming the job file, a visible action.
@@ -199,6 +207,9 @@ Validation:
   `organize`, and `verify`.
 - Reject absolute paths, `..`, backslashes, and NUL bytes.
 - `season`, `episode`: non-negative integers.
+- `episode_end`: optional non-negative integer; when set it must be
+  `>= episode`, and the expanded ranges must not overlap any other episode
+  range in the same season (a single episode counts as a one-point range).
 - `season: 0`: specials.
 - `title`: required non-empty string.
 - File paths: unique.
@@ -256,18 +267,20 @@ Subtitles — two sources, one rule: subs that exist at organize time end up
 beside their video; media with no subs at all is flagged, never blocked.
 
 - **Torrent-native subs**: `task organize` moves them beside the matched video
-  with the video basename and a normalized locale tag. 〔CLI 待辦〕
+  with the video basename and a normalized locale tag (default on; no opt-out
+  flag; `<staging>/subs/` is never touched by organize).
 - **User-supplied subs**: the standalone `task subtitles series|movie`
   commands pair files from `<staging>/subs/` — auxiliary, never a required
   pipeline step, and missing subs never block `Done`.
 - **Embedded soft subs**: muxed subtitle tracks count as "has subtitles" —
-  detect with ffprobe/mediainfo before flagging a file as sub-less; when no
+  detect with ffprobe (`probe`) before flagging a file as sub-less; when no
   probe is available, infer from filename tags (`SRTx2`, `ASSx2`,
   `内嵌`, `内封`, `Sub(...)`, `CHS&CHT`). `外挂`/`外掛` means external
-  sidecars, not embedded. With no external sub file and no probe, flag BOTH
-  states: `inferred` (tag says embedded, medium confidence, unverified) and
-  `uninferable` (no tag evidence) — the flag is a three-state label
-  (verified / inferred / uninferable), not a boolean. 〔CLI 待辦〕
+  sidecars, not embedded. The organize report labels each file:
+  `verified` (probe confirms embedded tracks), `absent` (probe confirms zero
+  embedded tracks and no sidecar — the strongest sub-less flag),
+  `inferred` (tag says embedded, medium confidence, unverified), or
+  `uninferable` (no evidence either way). Report data only — never blocks.
 - Flag sub-less media in the report and `Context`; do not search for external
   subtitles.
 - Preserve language and flags; normalize known language tags; report unknown
@@ -288,3 +301,7 @@ NFO minimum:
   <episode>2</episode>
 </episodedetails>
 ```
+
+When the mapping carries `episode_end`, the generated NFO gains
+`<episodenumberend>` immediately after `<episode>`; maps without it stay
+byte-identical.

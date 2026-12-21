@@ -389,3 +389,74 @@ class TestBind:
 
         assert state["stage"] == "download"
         assert not path.exists()
+
+
+class TestHistory:
+    """Tests for append_history, host stamping and optional history keys."""
+
+    def test_append_history_adds_utc_timestamped_entry(self, tmp_path: Path) -> None:
+        path = tmp_path / "job.json"
+        job.save(path, _state())
+
+        job.append_history(path, task="stage", detail="copied 2 files", outcome="ok")
+
+        history = job.load(path)["history"]
+        assert len(history) == 1
+        entry = history[0]
+        assert entry["task"] == "stage"
+        assert entry["detail"] == "copied 2 files"
+        assert entry["outcome"] == "ok"
+        assert entry["ts"].endswith("+00:00")
+
+    def test_append_history_caps_at_50_dropping_oldest(self, tmp_path: Path) -> None:
+        path = tmp_path / "job.json"
+        job.save(path, _state())
+
+        for index in range(55):
+            job.append_history(path, task="t", detail=f"d-{index}", outcome="ok")
+
+        history = job.load(path)["history"]
+        assert len(history) == 50
+        assert history[0]["detail"] == "d-5"
+        assert history[-1]["detail"] == "d-54"
+
+    def test_append_history_preserves_existing_entries(self, tmp_path: Path) -> None:
+        path = tmp_path / "job.json"
+        job.save(path, _state(history=[{"task": "old", "detail": "x", "outcome": "ok", "ts": "t"}]))
+
+        job.append_history(path, task="new", detail="y", outcome="fail")
+
+        history = job.load(path)["history"]
+        assert [entry["task"] for entry in history] == ["old", "new"]
+
+    def test_load_accepts_optional_history_host_keys(self, tmp_path: Path) -> None:
+        path = tmp_path / "job.json"
+        state = _state(
+            history=[
+                {"task": "t", "detail": "d", "outcome": "ok", "ts": "2019-01-01T00:00:00+00:00"}
+            ],
+            last_host="worker-1",
+            last_op_ts="2020-01-01T00:00:00+00:00",
+        )
+        path.write_text(json.dumps(state), encoding="utf-8")
+
+        loaded = job.load(path)
+
+        assert loaded["history"][0]["task"] == "t"
+        assert loaded["last_host"] == "worker-1"
+        assert loaded["last_op_ts"] == "2020-01-01T00:00:00+00:00"
+
+    def test_stamp_host_records_node_and_timestamp(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        path = tmp_path / "job.json"
+        job.save(path, _state())
+        monkeypatch.setattr("media_curator.job.platform.node", lambda: "box-7")
+
+        state = job.stamp_host(path)
+
+        assert state["last_host"] == "box-7"
+        assert state["last_op_ts"].endswith("+00:00")
+        loaded = job.load(path)
+        assert loaded["last_host"] == "box-7"
+        assert loaded["last_op_ts"] == state["last_op_ts"]

@@ -1,11 +1,17 @@
 """Unit tests for qBittorrent-to-staging copy."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from media_curator import job
-from media_curator.features.staging import StageResult, stage_copy
+from media_curator.features.staging import (
+    PART_SUFFIX,
+    StageResult,
+    is_part_file,
+    stage_copy,
+)
 
 
 def _make_job(tmp_path: Path, *, staging_root: str = "/bound/staging") -> Path:
@@ -297,3 +303,148 @@ class TestSymlinkBranchesWithoutOsSupport:
         assert result.placed == [(src / "real.mkv", tmp_path / "staging" / "real.mkv")]
         assert len(result.errors) == 1
         assert "link.mkv" in result.errors[0]
+
+
+class TestAtomicPartFiles:
+    """Staging writes through a .part file and renames atomically."""
+
+    def test_part_suffix_and_detection(self) -> None:
+        assert PART_SUFFIX == ".part"
+        assert is_part_file(Path("/x/Episode.mkv.part"))
+        assert not is_part_file(Path("/x/Episode.mkv"))
+
+    def test_copy_leaves_no_part_file(self, tmp_path: Path) -> None:
+        src = tmp_path / "Episode.01.mkv"
+        src.write_bytes(b"episode-bytes")
+        staging = tmp_path / "staging"
+
+        result = stage_copy(src, staging)
+
+        assert result.errors == []
+        assert (staging / "Episode.01.mkv").read_bytes() == b"episode-bytes"
+        assert not (staging / "Episode.01.mkv.part").exists()
+
+    def test_existing_same_size_is_skipped_not_error(self, tmp_path: Path) -> None:
+        src = tmp_path / "Episode.01.mkv"
+        src.write_bytes(b"new")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        existing = staging / "Episode.01.mkv"
+        existing.write_bytes(b"old")
+
+        result = stage_copy(src, staging)
+
+        assert result.skipped == [(src, existing)]
+        assert result.errors == []
+        assert existing.read_bytes() == b"old"
+
+    def test_existing_different_size_is_error_without_overwrite(self, tmp_path: Path) -> None:
+        src = tmp_path / "Episode.01.mkv"
+        src.write_bytes(b"new-content")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        existing = staging / "Episode.01.mkv"
+        existing.write_bytes(b"old")
+
+        result = stage_copy(src, staging)
+
+        assert result.placed == []
+        assert result.skipped == []
+        assert len(result.errors) == 1
+        assert "different size" in result.errors[0]
+        assert existing.read_bytes() == b"old"
+
+    def test_leftover_part_is_deleted_and_recopied(self, tmp_path: Path) -> None:
+        src = tmp_path / "Episode.01.mkv"
+        src.write_bytes(b"fresh-bytes")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        leftover = staging / "Episode.01.mkv.part"
+        leftover.write_bytes(b"stale")
+
+        result = stage_copy(src, staging)
+
+        assert result.errors == []
+        assert result.placed == [(src, staging / "Episode.01.mkv")]
+        assert (staging / "Episode.01.mkv").read_bytes() == b"fresh-bytes"
+        assert not leftover.exists()
+
+    def test_dry_run_leaves_leftover_part_untouched(self, tmp_path: Path) -> None:
+        src = tmp_path / "Episode.01.mkv"
+        src.write_bytes(b"fresh-bytes")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        leftover = staging / "Episode.01.mkv.part"
+        leftover.write_bytes(b"stale")
+
+        result = stage_copy(src, staging, dry_run=True)
+
+        assert result.placed == [(src, staging / "Episode.01.mkv")]
+        assert leftover.read_bytes() == b"stale"
+        assert not (staging / "Episode.01.mkv").exists()
+
+
+class TestPreflight:
+    """Pre-flight disk space and Unicode case-fold collision checks."""
+
+    def test_insufficient_disk_space_is_error_and_copies_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        src = tmp_path / "release"
+        src.mkdir()
+        (src / "a.mkv").write_bytes(b"x" * 100)
+        staging = tmp_path / "staging"
+        monkeypatch.setattr(
+            "media_curator.features.staging.shutil.disk_usage",
+            lambda _path: SimpleNamespace(total=1000, used=995, free=5),
+        )
+
+        result = stage_copy(src, staging)
+
+        assert result.placed == []
+        assert len(result.errors) == 1
+        assert "disk space" in result.errors[0].lower()
+        assert not staging.exists()
+
+    def test_enough_disk_space_allows_copy(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        src = tmp_path / "a.mkv"
+        src.write_bytes(b"data")
+        staging = tmp_path / "staging"
+        monkeypatch.setattr(
+            "media_curator.features.staging.shutil.disk_usage",
+            lambda _path: SimpleNamespace(total=1000, used=0, free=1000),
+        )
+
+        result = stage_copy(src, staging)
+
+        assert result.errors == []
+        assert (staging / "a.mkv").read_bytes() == b"data"
+
+    def test_planned_unicode_casefold_collision_is_error(self, tmp_path: Path) -> None:
+        src = tmp_path / "release"
+        src.mkdir()
+        (src / "straße.mkv").write_bytes(b"one")
+        (src / "strasse.mkv").write_bytes(b"two")
+        staging = tmp_path / "staging"
+
+        result = stage_copy(src, staging)
+
+        assert result.placed == []
+        assert any("case-fold" in error for error in result.errors)
+        assert not staging.exists()
+
+    def test_planned_collision_with_existing_file_is_error(self, tmp_path: Path) -> None:
+        src = tmp_path / "show.mkv"
+        src.write_bytes(b"new")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        existing = staging / "SHOW.mkv"
+        existing.write_bytes(b"existing")
+
+        result = stage_copy(src, staging)
+
+        assert result.placed == []
+        assert any("case-fold" in error for error in result.errors)
+        assert existing.read_bytes() == b"existing"

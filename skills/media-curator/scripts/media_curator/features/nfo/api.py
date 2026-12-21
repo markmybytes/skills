@@ -47,16 +47,21 @@ def generate_nfo_content(
     episode: int,
     *,
     tmdb_episode_id: int | None = None,
+    episode_end: int | None = None,
 ) -> str:
     """Generate escaped Kodi episode NFO content."""
     unique_id = (
         f'<uniqueid type="tmdb">{tmdb_episode_id}</uniqueid>' if tmdb_episode_id is not None else ""
+    )
+    episode_end_tag = (
+        f"<episodenumberend>{episode_end}</episodenumberend>" if episode_end is not None else ""
     )
     return (
         '<?xml version="1.0" encoding="utf-8" standalone="yes"?>'
         "<episodedetails>"
         f"<title>{escape(title)}</title>"
         f"<episode>{episode}</episode>"
+        f"{episode_end_tag}"
         f"<season>{season}</season>"
         f"{unique_id}"
         "</episodedetails>"
@@ -136,6 +141,7 @@ def write_episode_nfo(
         season=episode.season,
         episode=episode.episode,
         tmdb_episode_id=episode.tmdb_episode_id,
+        episode_end=episode.episode_end,
     )
     if not dry_run:
         _write_atomic(nfo_path, content)

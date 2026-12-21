@@ -4,7 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from media_curator.features.replace import promote_candidate, replace_candidate
+from media_curator.features import replace as replace_module
+from media_curator.features.replace import (
+    _blocking_missing,
+    ensure_same_device,
+    inspect_deploy_state,
+    promote_candidate,
+    replace_candidate,
+)
 
 
 def _make_show(root: Path, files: dict[str, str]) -> Path:
@@ -78,9 +85,7 @@ def test_season_swap(tmp_path: Path) -> None:
         tmp_path / "target", {"Season 01/keep.mkv": "keep", "Season 02/old.mkv": "old"}
     )
 
-    result = replace_candidate(
-        candidate, target_root, scope="season", season=2, allow_partial_replacement=True
-    )
+    result = replace_candidate(candidate, target_root, scope="season", season=2, delete=True)
 
     assert result.errors == []
     assert result.destination == target_root / "Season 02"
@@ -93,8 +98,8 @@ def test_season_swap(tmp_path: Path) -> None:
     assert (backup / "old.mkv").read_text(encoding="utf-8") == "old"
 
 
-def test_season_scope_inherits_show_level_metadata(tmp_path: Path) -> None:
-    """Season replacement pulls missing tvshow.nfo and artwork from the show root."""
+def test_season_scope_never_touches_show_root(tmp_path: Path) -> None:
+    """Season scope skips show-level inheritance and leaves the show root untouched."""
     candidate = _make_show(tmp_path / "candidate", {"Season 02/new.mkv": "new"})
     target_root = _make_show(
         tmp_path / "target",
@@ -106,15 +111,109 @@ def test_season_scope_inherits_show_level_metadata(tmp_path: Path) -> None:
         },
     )
 
-    result = replace_candidate(
-        candidate, target_root, scope="season", season=2, allow_partial_replacement=True
-    )
+    result = replace_candidate(candidate, target_root, scope="season", season=2, delete=True)
 
     assert result.errors == []
+    assert result.inherited == []
     assert (target_root / "tvshow.nfo").read_text(encoding="utf-8") == "<tvshow/>"
     assert (target_root / "poster.jpg").read_text(encoding="utf-8") == "poster"
     assert [p.name for p in target_root.glob("*.nfo")] == ["tvshow.nfo"]
     assert len(list(target_root.glob("Season 02.backup-*"))) == 1
+    assert not (candidate / "tvshow.nfo").exists()
+    assert not (candidate / "poster.jpg").exists()
+
+
+def test_season_scope_inherits_season_level_metadata(tmp_path: Path) -> None:
+    """Missing NFOs and artwork inside the swapped season are copied from the target."""
+    candidate = _make_show(tmp_path / "candidate", {"Season 02/new.mkv": "new"})
+    target_root = _make_show(
+        tmp_path / "target",
+        {
+            "Season 02/old-s02e01.nfo": "<episode/>",
+            "Season 02/poster.jpg": "art",
+        },
+    )
+
+    result = replace_candidate(candidate, target_root, scope="season", season=2)
+
+    assert result.errors == []
+    assert len(result.inherited) == 2
+    assert (target_root / "Season 02" / "old-s02e01.nfo").read_text(
+        encoding="utf-8"
+    ) == "<episode/>"
+    assert (target_root / "Season 02" / "poster.jpg").exists()
+    assert (target_root / "Season 02" / "new.mkv").exists()
+    assert result.backup is not None
+    assert (result.backup / "old-s02e01.nfo").exists()
+
+
+def test_season_pure_add_no_backup_zero_padded_destination(tmp_path: Path) -> None:
+    """Missing destination season is a pure add into a zero-padded Season folder."""
+    candidate = _make_show(
+        tmp_path / "candidate",
+        {"Season 2/new.mkv": "new", "Season 01/other.mkv": "other"},
+    )
+    target_root = _make_show(tmp_path / "target", {"Season 01/keep.mkv": "keep"})
+
+    result = replace_candidate(candidate, target_root, scope="season", season=2)
+
+    assert result.errors == []
+    assert result.backup is None
+    assert result.destination == target_root / "Season 02"
+    assert (target_root / "Season 02" / "new.mkv").read_text(encoding="utf-8") == "new"
+    assert not (candidate / "Season 2").exists()
+    assert (candidate / "Season 01" / "other.mkv").exists()
+    assert (target_root / "Season 01" / "keep.mkv").exists()
+    assert list(target_root.glob("*.backup-*")) == []
+    assert list(tmp_path.glob("*.backup-*")) == []
+
+
+def test_season_existing_empty_destination_backs_up(tmp_path: Path) -> None:
+    """An existing empty destination season takes the backup + swap branch."""
+    candidate = _make_show(tmp_path / "candidate", {"Season 02/new.mkv": "new"})
+    target_root = _make_show(tmp_path / "target", {"Season 01/keep.mkv": "keep"})
+    (target_root / "Season 02").mkdir()
+
+    result = replace_candidate(candidate, target_root, scope="season", season=2)
+
+    assert result.errors == []
+    assert result.notes == []
+    backup = result.backup
+    assert backup is not None
+    assert backup.name.startswith("Season 02.backup-")
+    assert backup.is_dir()
+    assert list(backup.iterdir()) == []
+    assert (target_root / "Season 02" / "new.mkv").exists()
+
+
+def test_season_pure_add_dry_run_reports_no_backup_and_other_seasons(tmp_path: Path) -> None:
+    """Dry-run pure add reports backup=None, a note and untouched other seasons."""
+    candidate = _make_show(
+        tmp_path / "candidate",
+        {"Season 02/new.mkv": "new", "Season 01/other.mkv": "other"},
+    )
+    target_root = _make_show(tmp_path / "target", {"Season 01/keep.mkv": "keep"})
+
+    result = replace_candidate(candidate, target_root, scope="season", season=2, dry_run=True)
+
+    assert result.errors == []
+    assert result.backup is None
+    assert result.destination == target_root / "Season 02"
+    assert any("pure add, no backup" in note for note in result.notes)
+    assert result.stays_in_place == [candidate / "Season 01"]
+    assert any("stays in place" in note for note in result.notes)
+    assert not result.destination.exists()
+    assert (candidate / "Season 02" / "new.mkv").exists()
+    assert (candidate / "Season 01" / "other.mkv").exists()
+    assert (target_root / "Season 01" / "keep.mkv").exists()
+    assert list(tmp_path.glob("*.backup-*")) == []
+
+
+def test_blocking_missing_against_missing_destination_is_empty(tmp_path: Path) -> None:
+    """A destination that does not exist has no target files to block on."""
+    source = _make_show(tmp_path / "candidate", {"Season 02/new.mkv": "new"})
+    assert _blocking_missing(source, tmp_path / "target" / "Season 02") == []
+    assert _blocking_missing(source, tmp_path / "absent") == []
 
 
 def test_backup_retained(tmp_path: Path) -> None:
@@ -228,28 +327,41 @@ def test_missing_target_files_block_replace(tmp_path: Path) -> None:
     assert result.missing_files == [target_root / "Season 01" / "old-s01e01.mkv"]
     assert len(result.errors) == 1
     assert "missing 1 target file" in result.errors[0]
-    assert "allow_partial_replacement" in result.errors[0]
+    assert "--delete" in result.errors[0]
+    assert (
+        "--delete deletes nothing; target-unique files are moved into the backup"
+        in (result.errors[0])
+    )
     assert result.inherited == []
     assert result.backup is None
     assert (target_root / "Season 01" / "old-s01e01.mkv").exists()
     assert candidate.is_dir()
 
 
-def test_allow_partial_replacement_proceeds(tmp_path: Path) -> None:
-    """Explicit opt-in still swaps the target, keeping a backup."""
+def test_delete_proceeds_without_deleting_target_unique_files(tmp_path: Path) -> None:
+    """--delete permits the swap; target-unique files land in the backup, never deleted."""
     candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "new"})
     target_root = _make_show(
         tmp_path / "target", {"tvshow.nfo": "old", "Season 01/old-s01e01.mkv": "video"}
     )
 
-    result = replace_candidate(
-        candidate, target_root, scope="series", allow_partial_replacement=True
-    )
+    result = replace_candidate(candidate, target_root, scope="series", delete=True)
 
     assert result.errors == []
     assert not (target_root / "Season 01" / "old-s01e01.mkv").exists()
     assert result.backup is not None
-    assert (result.backup / "Season 01" / "old-s01e01.mkv").exists()
+    assert (result.backup / "Season 01" / "old-s01e01.mkv").read_text(encoding="utf-8") == "video"
+
+
+def test_delete_has_no_old_name_alias(tmp_path: Path) -> None:
+    """The old allow_partial_replacement keyword is gone, not aliased."""
+    candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "new"})
+    target_root = _make_show(tmp_path / "target", {"tvshow.nfo": "old"})
+
+    with pytest.raises(TypeError):
+        replace_candidate(
+            candidate, target_root, scope="series", **{"allow_partial_replacement": True}
+        )
 
 
 def test_missing_files_block_dry_run_too(tmp_path: Path) -> None:
@@ -300,3 +412,189 @@ def test_promote_rejects_existing_destination(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Destination already exists"):
         promote_candidate(candidate, destination)
+
+
+def test_ensure_same_device_allows_same_device(tmp_path: Path) -> None:
+    """Paths on one device pass, including a destination that does not exist yet."""
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    ensure_same_device(candidate, tmp_path / "library" / "Show")
+
+
+def test_ensure_same_device_refuses_different_roots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Different devices with different drive/root anchors are refused."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    candidate.mkdir()
+    destination.mkdir()
+    monkeypatch.setattr(replace_module, "_stat_device", lambda p: 1 if p == candidate else 2)
+    monkeypatch.setattr(replace_module, "_anchor", lambda p: "C:/" if p == candidate else "D:/")
+
+    with pytest.raises(ValueError, match="Cross-device deploy refused"):
+        ensure_same_device(candidate, destination)
+
+
+def test_ensure_same_device_refuses_ambiguous(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Different devices on the same anchor are ambiguous and refused."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    candidate.mkdir()
+    destination.mkdir()
+    monkeypatch.setattr(replace_module, "_stat_device", lambda p: 1 if p == candidate else 2)
+    monkeypatch.setattr(replace_module, "_anchor", lambda _p: "C:/")
+
+    with pytest.raises(ValueError, match="Ambiguous device check refused"):
+        ensure_same_device(candidate, destination)
+
+
+def test_replace_refuses_cross_device_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A device-check refusal happens before inheritance or any rename."""
+    candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "new"})
+    target_root = _make_show(tmp_path / "target", {"tvshow.nfo": "old", "poster.jpg": "art"})
+
+    def _refuse(_candidate: Path, _destination: Path) -> None:
+        raise ValueError("cross device")
+
+    monkeypatch.setattr(replace_module, "ensure_same_device", _refuse)
+
+    with pytest.raises(ValueError, match="cross device"):
+        replace_candidate(candidate, target_root, scope="series")
+
+    assert (target_root / "tvshow.nfo").read_text(encoding="utf-8") == "old"
+    assert (candidate / "tvshow.nfo").read_text(encoding="utf-8") == "new"
+    assert not (candidate / "poster.jpg").exists()
+    assert list(tmp_path.glob("*.backup-*")) == []
+
+
+def test_promote_refuses_cross_device_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Promote runs the same device check before making parent dirs or renaming."""
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    destination = tmp_path / "library" / "Show"
+
+    def _refuse(_candidate: Path, _destination: Path) -> None:
+        raise ValueError("cross device")
+
+    monkeypatch.setattr(replace_module, "ensure_same_device", _refuse)
+
+    with pytest.raises(ValueError, match="cross device"):
+        promote_candidate(candidate, destination)
+
+    assert candidate.is_dir()
+    assert not destination.exists()
+    assert not destination.parent.exists()
+
+
+def test_inspect_deploy_state_intact(tmp_path: Path) -> None:
+    """Candidate and destination both present means intact."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    candidate.mkdir()
+    destination.mkdir()
+
+    evidence = inspect_deploy_state(candidate, destination, job_data={})
+
+    assert evidence["state"] == "intact"
+    assert evidence["candidate_exists"] is True
+    assert evidence["destination_exists"] is True
+    assert evidence["backup_exists"] is False
+    assert evidence["backups"] == []
+
+
+def test_inspect_deploy_state_backed_up(tmp_path: Path) -> None:
+    """Candidate present, destination missing and a backup present means backed_up."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "library" / "Show"
+    destination.parent.mkdir(parents=True)
+    candidate.mkdir()
+    backup = destination.with_name("Show.backup-20261221-000000")
+    backup.mkdir()
+
+    evidence = inspect_deploy_state(candidate, destination, job_data={})
+
+    assert evidence["state"] == "backed_up"
+    assert evidence["backups"] == [str(backup)]
+
+
+def test_inspect_deploy_state_promoted(tmp_path: Path) -> None:
+    """Destination present, candidate missing and a backup present means promoted."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    destination.mkdir()
+    backup = destination.with_name("destination.backup-20261221-000000")
+    backup.mkdir()
+
+    evidence = inspect_deploy_state(candidate, destination, job_data={})
+
+    assert evidence["state"] == "promoted"
+    assert evidence["candidate_exists"] is False
+    assert evidence["destination_exists"] is True
+    assert evidence["backup_exists"] is True
+
+
+def test_inspect_deploy_state_promoted_pure_add(tmp_path: Path) -> None:
+    """Pure-add promotion is confirmed only by destination-referencing job history."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "target" / "Season 02"
+    destination.mkdir(parents=True)
+    job_data = {
+        "history": [
+            {
+                "task": "deploy_replace_pure_add",
+                "detail": f"promoted into {destination}",
+                "outcome": "ok",
+                "ts": "2026-12-21T00:00:00+00:00",
+            }
+        ]
+    }
+
+    evidence = inspect_deploy_state(candidate, destination, job_data=job_data)
+
+    assert evidence["state"] == "promoted_pure_add"
+    assert evidence["pure_add_history"] is True
+    assert evidence["backup_exists"] is False
+    assert evidence["backups"] == []
+
+
+def test_inspect_deploy_state_destination_without_history_is_ambiguous(tmp_path: Path) -> None:
+    """Destination present, candidate missing, no backup and no matching history is ambiguous."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    destination.mkdir()
+
+    assert inspect_deploy_state(candidate, destination, job_data={})["state"] == "ambiguous"
+
+    wrong_task = {
+        "history": [
+            {
+                "task": "deploy_other",
+                "detail": f"promoted into {destination}",
+                "outcome": "ok",
+                "ts": "2026-12-21T00:00:00+00:00",
+            }
+        ]
+    }
+    assert inspect_deploy_state(candidate, destination, job_data=wrong_task)["state"] == "ambiguous"
+
+    other_destination = {
+        "history": [
+            {
+                "task": "deploy_replace_pure_add",
+                "detail": f"promoted into {tmp_path / 'elsewhere'}",
+                "outcome": "ok",
+                "ts": "2026-12-21T00:00:00+00:00",
+            }
+        ]
+    }
+    assert (
+        inspect_deploy_state(candidate, destination, job_data=other_destination)["state"]
+        == "ambiguous"
+    )

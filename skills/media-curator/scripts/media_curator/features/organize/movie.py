@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from media_curator.core.fileops import FileOps
 from media_curator.core.media import is_subtitle, is_video
+from media_curator.features.inspect import SubtitleState, subtitle_track_state
 from media_curator.features.replace import ARTWORK_STEMS, IMAGE_SUFFIXES
+from media_curator.features.staging import is_part_file
 from media_curator.features.subtitles.naming import normalized_subtitle_name, pairs_with_stem
 
 SUBS_DIR = "subs"
@@ -26,7 +29,8 @@ class MovieOrganizeResult:
     """Result of movie placement.
 
     ``skipped`` holds source files left in place: unconsumed ``subs`` files and
-    files whose destination already exists.
+    files whose destination already exists. ``subtitle_states`` is report-only
+    three-state subtitle data per placed video.
     """
 
     files_placed: list[tuple[Path, Path]]
@@ -37,6 +41,7 @@ class MovieOrganizeResult:
     subtitles_unpaired: list[Path] = field(default_factory=list)
     subtitle_errors: list[str] = field(default_factory=list)
     movie_root: Path | None = None
+    subtitle_states: list[tuple[Path, str]] = field(default_factory=list)
 
 
 def is_artwork(path: Path) -> bool:
@@ -68,15 +73,86 @@ def _files(root: Path) -> list[Path]:
     return sorted(path for path in root.rglob("*") if path.is_file())
 
 
-def _provided_subtitles(source_root: Path, video: Path) -> list[Path]:
-    """Subtitles offered in ``subs`` or next to the main video."""
-    found: set[Path] = set()
-    for directory in (video.parent, source_root / SUBS_DIR):
-        if directory.is_dir():
-            found.update(
-                path for path in directory.iterdir() if path.is_file() and is_subtitle(path)
-            )
-    return sorted(found)
+def existing_destination(destination: Path) -> Path | None:
+    """Return an existing path matching ``destination`` with names case-folded."""
+    if destination.exists():
+        return destination
+    parent = destination.parent
+    if not parent.is_dir():
+        return None
+    folded = destination.name.casefold()
+    for entry in sorted(parent.iterdir()):
+        if entry.name.casefold() == folded:
+            return entry
+    return None
+
+
+def partial_staging_errors(source_root: Path) -> list[str]:
+    """Organize pre-flight errors for partial staging files left in the tree."""
+    return [
+        f"Partial staging file blocks organize: {path.relative_to(source_root).as_posix()}"
+        for path in _files(source_root)
+        if is_part_file(path)
+    ]
+
+
+def has_subtitle_sidecar(video: Path, subtitle_destinations: Sequence[Path] = ()) -> bool:
+    """Whether a subtitle pairs with ``video`` beside it or in planned destinations."""
+    if any(
+        destination.parent == video.parent and pairs_with_stem(destination, video.stem)
+        for destination in subtitle_destinations
+    ):
+        return True
+    if not video.parent.is_dir():
+        return False
+    return any(
+        entry.is_file() and is_subtitle(entry) and pairs_with_stem(entry, video.stem)
+        for entry in video.parent.iterdir()
+    )
+
+
+_EMBEDDED_COUNT_PREFIX = "embedded streams: "
+
+
+def _embedded_count(track: SubtitleState) -> int | None:
+    value: object = getattr(track, "embedded_count", None)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    reason = track.reason
+    if reason.startswith(_EMBEDDED_COUNT_PREFIX):
+        try:
+            return int(reason[len(_EMBEDDED_COUNT_PREFIX) :])
+        except ValueError:
+            return None
+    return None
+
+
+def subtitle_state_label(probe: Path, *, has_sidecar: bool) -> str:
+    """Report-only subtitle label for one video.
+
+    ``verified`` has subs confirmed, ``inferred`` has subs by filename tag,
+    ``absent`` is verified sub-less, ``uninferable`` is a sub-less candidate.
+    """
+    if has_sidecar:
+        return "verified"
+    try:
+        track = subtitle_track_state(probe)
+    except Exception:
+        return "uninferable"
+    if track.state == "inferred":
+        return "inferred"
+    if track.state == "verified":
+        count = _embedded_count(track)
+        if count is not None:
+            return "verified" if count > 0 else "absent"
+    return "uninferable"
+
+
+def _provided_subtitles(video: Path) -> list[Path]:
+    """Torrent-native subtitles beside the main video; the ``subs`` tree is ignored."""
+    if not video.parent.is_dir():
+        return []
+    return sorted(path for path in video.parent.iterdir() if path.is_file() and is_subtitle(path))
 
 
 def organize_movie(
@@ -85,20 +161,20 @@ def organize_movie(
     folder_name: str,
     *,
     dry_run: bool = False,
-    place_subtitles: bool = False,
+    place_subtitles: bool = True,
 ) -> MovieOrganizeResult:
     """Place one movie video into ``library_root/folder_name``.
 
     Exactly one video may exist in the source tree; its filename is preserved.
     Artwork moves to the movie root, other sidecar files move under ``EXTRA``.
+    A partial staging file refuses the organize before anything moves.
 
-    ``place_subtitles`` defaults to off: subtitles belong to the standalone
-    ``task subtitles movie`` step. With it off no subtitle is touched or
-    reported, and every subtitle under the source tree is left out of the
-    extras sweep so that step still finds it. With ``True``, subtitles in
-    ``subs`` or beside the video are paired by filename stem, then moved into
-    the movie folder under ``<video stem>.<tokens>.<ext>`` with locale aliases
-    applied and a lowercased extension.
+    ``place_subtitles`` defaults to on: torrent-native subtitles beside the
+    video move into the movie folder under ``<video stem>.<tokens>.<ext>`` with
+    locale aliases applied and a lowercased extension. The ``subs`` tree stays
+    untouched for the standalone ``task subtitles movie`` step. With it off no
+    subtitle is touched or reported. Each placed video gets a report-only
+    three-state subtitle label in ``subtitle_states``.
     """
     error = folder_name_error(folder_name)
     if error is not None:
@@ -106,6 +182,10 @@ def organize_movie(
 
     source_root = source_root.resolve()
     library_root = library_root.resolve()
+    part_errors = partial_staging_errors(source_root)
+    if part_errors:
+        return MovieOrganizeResult(files_placed=[], extras=[], errors=part_errors)
+
     files = _files(source_root)
     videos = [path for path in files if is_video(path)]
     if len(videos) != 1:
@@ -118,12 +198,13 @@ def organize_movie(
     video = videos[0]
     destination_video = movie_dir / video.name
     result = MovieOrganizeResult(files_placed=[], extras=[], errors=[], movie_root=movie_dir)
-    if destination_video.exists() and not video.samefile(destination_video):
-        result.errors.append(f"Destination conflict: {destination_video}")
+    existing_video = existing_destination(destination_video)
+    if existing_video is not None and not video.samefile(existing_video):
+        result.errors.append(f"Destination conflict: {existing_video}")
         return result
 
     file_ops = FileOps(dry_run=dry_run, transfer_mode="move", logger=lambda _line: None)
-    if not destination_video.exists():
+    if existing_video is None:
         try:
             file_ops.move_file(video, destination_video)
         except OSError as exc:
@@ -131,7 +212,7 @@ def organize_movie(
             return result
     result.files_placed.append((video, destination_video))
 
-    subtitles = _provided_subtitles(source_root, video) if place_subtitles else []
+    subtitles = _provided_subtitles(video) if place_subtitles else []
     for subtitle in subtitles:
         if not pairs_with_stem(subtitle, video.stem):
             result.subtitles_unpaired.append(subtitle)
@@ -168,4 +249,11 @@ def organize_movie(
         except OSError as exc:
             result.errors.append(f"{relative}: {exc}")
 
+    probe = destination_video if destination_video.is_file() else video
+    sidecar = has_subtitle_sidecar(
+        destination_video, [destination for _source, destination in result.subtitles_placed]
+    )
+    result.subtitle_states.append(
+        (destination_video, subtitle_state_label(probe, has_sidecar=sidecar))
+    )
     return result

@@ -9,8 +9,10 @@
   流程行為＝`workflow.md`（狀態表／服務契約／deploy 語義）；數據形狀＝
   `formats.md`。呢份文件係決策 ledger＋待辦，唔重複規則内容。
 - **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
-  差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。
-- **下一步**：§1.7 待辦批次 #1（CLI 批次）— 設計輸入已齊，未開工。
+  差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。批次 #1 於
+  2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
+- **下一步**：批次 #1 已實現（待 commit）；接着＝live canary、B 軸對表、
+  fixture 實體化。
 - State: 2026-12-21 · 決定 D1–D17 完成、Q1–Q10 全解、提案 P1–P7 全採納；
   B 軸對表、CLI 批次、fixture 實體化未開工。
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
@@ -31,7 +33,7 @@
 | 5 | Partial torrent 嘅發現要記錄 | Agent 偵測到 torrent 係 partial 嘅嗰一刻（任何時點：matching／bind 前／stage 前）就要經 `set-context` 記入 `Context`：partial 事實（例如 selected/total 檔案數、偵測時點），唔只記用戶意圖答覆。發現→記錄→問意圖→意圖再記錄，全程入 `Context`。**注意 `set-context` 係全塊替換：每次寫都要帶累積塊（發現事實＋意圖），唔可以寫 delta，否則第二寫沖走第一寫** |
 | 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
-| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`；**`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred），唔係 boolean（待 CLI 能力）。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
+| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`；**`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred，已實現：code 術語 `absent`＝probe 確認零内嵌＋零 sidecar 嘅最強缺字幕標籤），唔係 boolean。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
 | 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
 | 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
 | 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
@@ -149,16 +151,11 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 ## 1.7 待辦批次
 
-1. **CLI 批次**（一次過出）：P1 `diff`＋P3 `qbittorrent files`＋P6
-   `episode_end`/`<episodenumberend>`＋P7 合併檔偵測鏈＋決定 #2
-   pure-add＋決定 #3 flag 改名＋決定 #6 繼承刪除＋**決定 #8 organize 搬
-   torrent 自帶字幕（重用 subtitles 模組）＋embedded-sub 探測（經 D17
-   `probe`）作 missing-sub flag 判斷**＋**D17 `probe`／`frames` 命令
-   （ffprobe／ffmpeg 事實抽取：runtime／embedded-sub／定點幀）**＋
-   **H1–H8 hardening 全套（含 H6/H7 schema keys 入 OPTIONAL_KEYS＋
-   formats.md）**＋決定 #10 `notion row-create`＋job disambiguator＋
-   決定 #16 家族② SPxx 三分類依賴呢批 probe 能力＋tests。建議分三條
-   lane：(a) hardening＋schema、(b) deploy/organize 語義、(c) 新指令
+1. **CLI 批次 #1 — 已實現 2026-12-21**（probe／frames、diff、qbittorrent
+   files、episode_end／`<episodenumberend>`、pure-add、`--delete`、繼承刪除、
+   organize 搬字幕＋embedded-sub 三態、H1–H8 hardening、`notion row-create`＋
+   `--job-suffix`、`deploy finalize`）。殘餘：live canary（qBit／Notion／SMB）、
+   真 ffmpeg 路徑未跑。
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 3. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
 4. T4 深入行（等真實例子）

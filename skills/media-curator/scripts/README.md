@@ -55,14 +55,16 @@ Credentials come from `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` in
 | `notion set-status <page-id> 下載中\|整理中\|驗證中` | Judgment status only |
 | `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
 | `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
+| `notion row-create --title <t> --type 電影\|劇集 [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties) |
 
 Evidence statuses `下載完成`, `完成`, `阻塞` belong to `task sync` alone.
 `備注` is never written. The three write commands accept `--dry-run`; the
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. A torrent with no matching row is reported, matched on normalized
 title + season against candidate rows, and stops on zero or multiple matches;
-the CLI never creates rows silently (decision #10: approved row-creation flow,
-CLI support pending).
+the CLI never creates rows silently — row creation goes through the approved
+`notion row-create` flow (decision #10): dry-run plan, user approval, then
+create.
 
 ## Commands
 
@@ -74,16 +76,22 @@ uv run media-curator inventory <path>
 uv run media-curator qbittorrent list
 uv run media-curator qbittorrent list --complete
 uv run media-curator qbittorrent export <hash> release.torrent
+uv run media-curator qbittorrent files <hash>
 
 uv run media-curator notion list
 uv run media-curator notion list --status 待下載 --type 劇集
 uv run media-curator notion set-status <page-id> 下載中|整理中|驗證中 --dry-run
 uv run media-curator notion set-context <page-id> --file <context-file> --dry-run
 uv run media-curator notion attach-torrent <page-id> <torrent-file> --dry-run
+uv run media-curator notion row-create --title <name> --type 電影|劇集 [--season N] [--year N] [--tmdb-id N] --dry-run
+
+uv run media-curator diff <a_root> <b_root>
+uv run media-curator probe <video-file>
+uv run media-curator frames <video-file> [--at 25,50,75] [--out <dir>]
 
 uv run media-curator task sync --job <job.json> --dry-run
 
-uv run media-curator task bind --job-root <job-root> --staging-root <staging-root> --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job <job.json>]
+uv run media-curator task bind --job-root <job-root> --staging-root <staging-root> --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job-suffix <slug>] [--job <job.json>]
 
 uv run media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> --dry-run
 
@@ -96,7 +104,8 @@ uv run media-curator task verify series <candidate_root> --mapping <episode-map.
 uv run media-curator task verify movie <candidate_root> --folder-name <movie-folder> --job <job.json>
 
 uv run media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> --dry-run
-uv run media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series --season <n> --job <job.json> [--allow-partial-replacement]
+uv run media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series --season <n> --job <job.json> [--delete]
+uv run media-curator task deploy finalize --job <job.json> --candidate-root <item> --destination-root <library-target> --dry-run
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
@@ -137,6 +146,14 @@ only.
       "tmdb_episode_id": 321
     },
     {
+      "file": "Show - 24-25.mkv",
+      "season": 1,
+      "episode": 24,
+      "episode_end": 25,
+      "title": "Final Two",
+      "tmdb_episode_id": 999
+    },
+    {
       "file": "Show - SP01.mkv",
       "season": 0,
       "episode": 2,
@@ -148,6 +165,9 @@ only.
 ```
 
 Season `0` is valid for specials. File paths must be safe relative paths.
+`episode_end` is optional and must be `>= episode`; expanded ranges must not
+overlap any other episode in the same season (singles count as one-point
+ranges). `task nfo` writes `<episodenumberend>` when `episode_end` is set.
 `task nfo` resolves `episode.file` under the supplied `candidate_root`.
 `series.year` is show/movie-level; Notion `發佈年份` is the season or movie
 release year.

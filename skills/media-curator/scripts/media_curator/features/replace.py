@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 ARTWORK_STEMS = frozenset({"poster", "fanart", "backdrop", "logo", "clearlogo", "folder", "thumb"})
 IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
+PURE_ADD_NOTE = "pure add, no backup"
 
 
 @dataclass
@@ -22,6 +24,8 @@ class ReplaceResult:
         backup: Path the previous target was renamed to, if any.
         missing_files: Target files the candidate lacks and inheritance will not restore.
         errors: Failures; a failed promotion is rolled back to the target when possible.
+        notes: Human-readable plan notes, e.g. a pure add has no backup.
+        stays_in_place: Candidate season folders other than the requested one, left untouched.
     """
 
     destination: Path
@@ -29,6 +33,8 @@ class ReplaceResult:
     backup: Path | None = None
     missing_files: list[Path] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    stays_in_place: list[Path] = field(default_factory=list)
 
 
 def _season_dir(root: Path, season: int) -> Path:
@@ -37,21 +43,24 @@ def _season_dir(root: Path, season: int) -> Path:
     return padded if padded.is_dir() else root / f"Season {season}"
 
 
+def _is_season_named(path: Path) -> bool:
+    """Whether the path name looks like a season folder such as ``Season 02``."""
+    name = path.name.lower()
+    return name.startswith("season ") and name[7:].strip().isdigit()
+
+
 def _is_artwork(rel: Path) -> bool:
     """Whether a path looks like a recognised artwork file."""
     return rel.stem.lower() in ARTWORK_STEMS and rel.suffix.lower() in IMAGE_SUFFIXES
 
 
-def _is_inheritable(rel: Path, *, show_level: bool) -> bool:
+def _is_inheritable(rel: Path) -> bool:
     """Whether a target file should be inherited by the candidate.
 
-    Show-level inheritance is limited to tvshow.nfo and artwork so episode NFOs
-    are never copied across different relative paths.
+    Season-level inheritance covers artwork and NFO files at the same relative
+    path inside the swapped folder.
     """
-    if _is_artwork(rel):
-        return True
-    name = rel.name.lower()
-    return name == "tvshow.nfo" if show_level else name.endswith(".nfo")
+    return _is_artwork(rel) or rel.name.lower().endswith(".nfo")
 
 
 def _inherit(
@@ -59,13 +68,12 @@ def _inherit(
     dst_root: Path,
     result: ReplaceResult,
     *,
-    show_level: bool,
     dry_run: bool,
 ) -> None:
     """Copy inheritable files missing from the candidate tree."""
     for src in sorted(src_root.rglob("*")):
         rel = src.relative_to(src_root)
-        if not src.is_file() or not _is_inheritable(rel, show_level=show_level):
+        if not src.is_file() or not _is_inheritable(rel):
             continue
         dst = dst_root / rel
         if dst.exists():
@@ -83,15 +91,83 @@ def _inherit(
 
 def _blocking_missing(source: Path, destination: Path) -> list[Path]:
     """Target files absent from the candidate that inheritance will not copy."""
+    if not destination.is_dir():
+        return []
     missing: list[Path] = []
     for path in sorted(destination.rglob("*")):
         if not path.is_file():
             continue
         rel = path.relative_to(destination)
-        if _is_inheritable(rel, show_level=False) or (source / rel).exists():
+        if _is_inheritable(rel) or (source / rel).exists():
             continue
         missing.append(path)
     return missing
+
+
+def _existing_ancestor(path: Path) -> Path:
+    """Climb to the nearest existing path so its device can be inspected."""
+    current = path
+    while not current.exists() and current.parent != current:
+        current = current.parent
+    return current
+
+
+def _stat_device(path: Path) -> int:
+    """Return the ``st_dev`` of an existing path."""
+    return os.stat(path).st_dev
+
+
+def _anchor(path: Path) -> str:
+    """Return the drive/root anchor of a path."""
+    return path.resolve().anchor
+
+
+def ensure_same_device(candidate: Path, destination: Path) -> None:
+    """Refuse a deploy whose candidate and destination are not on one device.
+
+    Rename is only atomic and valid within a device, so the candidate and
+    destination must share ``st_dev``. A device mismatch with different
+    drive/root anchors is a cross-volume move; a mismatch on the same anchor
+    is ambiguous (Windows quirks) and refused too.
+
+    Raises:
+        ValueError: If the devices differ or the check is ambiguous.
+    """
+    candidate_probe = _existing_ancestor(candidate)
+    destination_probe = _existing_ancestor(destination)
+    candidate_dev = _stat_device(candidate_probe)
+    destination_dev = _stat_device(destination_probe)
+    if candidate_dev == destination_dev:
+        return
+    candidate_anchor = _anchor(candidate_probe)
+    destination_anchor = _anchor(destination_probe)
+    if candidate_anchor != destination_anchor:
+        raise ValueError(
+            f"Cross-device deploy refused: candidate {candidate} ({candidate_anchor}) and "
+            f"destination {destination} ({destination_anchor}) are on different roots"
+        )
+    raise ValueError(
+        f"Ambiguous device check refused: candidate {candidate} and destination {destination} "
+        f"report different devices ({candidate_dev} vs {destination_dev}) on the same root "
+        f"{candidate_anchor}"
+    )
+
+
+def _backup_path(destination: Path) -> Path:
+    """Sibling backup path for a destination about to be replaced."""
+    return destination.with_name(f"{destination.name}.backup-{datetime.now():%Y%m%d-%H%M%S}")
+
+
+def _collect_stays_in_place(candidate_root: Path, source: Path, result: ReplaceResult) -> None:
+    """Record candidate season folders other than the requested one."""
+    requested = source.resolve()
+    for child in sorted(candidate_root.iterdir()):
+        if not child.is_dir() or not _is_season_named(child):
+            continue
+        if child.resolve() == requested:
+            continue
+        result.stays_in_place.append(child)
+        result.notes.append(f"{child} stays in place (not moved)")
 
 
 def replace_candidate(
@@ -101,17 +177,23 @@ def replace_candidate(
     scope: Literal["series", "season"],
     season: int | None = None,
     dry_run: bool = False,
-    allow_partial_replacement: bool = False,
+    delete: bool = False,
 ) -> ReplaceResult:
     """Promote a candidate show/season over the existing target.
 
-    Missing NFO and artwork files are copied from the target into the candidate
-    first, so the promoted tree keeps its metadata. The target is then renamed
-    to a sibling backup and the candidate is renamed into its place. The backup
-    is never deleted.
+    Missing NFO and artwork files at the same relative path inside the swapped
+    tree are copied from the target into the candidate first, so the promoted
+    tree keeps its metadata. The target is then renamed to a sibling backup and
+    the candidate is renamed into its place. The backup is never deleted.
+
+    Season scope never touches the target show root or inherits show-level
+    metadata. When the destination season folder does not exist, season scope
+    is a pure add: the candidate season folder is promoted directly into
+    ``target_root/Season {n:02d}`` with no backup.
 
     Any other target file the candidate lacks would be lost, so that case is
-    refused before any write unless ``allow_partial_replacement`` is set.
+    refused before any write unless ``delete`` is set. ``--delete`` deletes
+    nothing; target-unique files are moved into the backup.
 
     Args:
         candidate_root: New show directory (or its parent for season scope).
@@ -119,15 +201,16 @@ def replace_candidate(
         scope: 'series' swaps the whole show; 'season' swaps one season folder.
         season: Season number, required for 'season' scope.
         dry_run: If True, report planned work without touching the filesystem.
-        allow_partial_replacement: Replace even when the candidate drops files
-            the target has.
+        delete: Allow a candidate that lacks target files. --delete deletes
+            nothing; target-unique files are moved into the backup.
 
     Returns:
         Result with inherited files, backup path, missing files, final
-        destination and errors.
+        destination, notes and errors.
 
     Raises:
-        ValueError: If a root is not a directory, or the season input is invalid.
+        ValueError: If a root is not a directory, the season input is invalid,
+            or candidate and destination are not on the same device.
     """
     if not candidate_root.is_dir():
         raise ValueError(f"Candidate is not a directory: {candidate_root}")
@@ -135,38 +218,60 @@ def replace_candidate(
         raise ValueError(f"Target is not a directory: {target_root}")
 
     source: Path
+    pure_add = False
     if scope == "season":
         if season is None or season < 0:
             raise ValueError("Season scope requires season >= 0")
         source = _season_dir(candidate_root, season)
         if not source.is_dir():
             raise ValueError(f"Candidate season directory missing: {source}")
-        destination = _season_dir(target_root, season)
+        existing = _season_dir(target_root, season)
+        if existing.is_dir():
+            destination = existing
+        else:
+            destination = target_root / f"Season {season:02d}"
+            pure_add = True
     elif scope == "series":
         source = candidate_root
         destination = target_root
     else:
         raise ValueError(f"Unknown scope: {scope}")
 
+    ensure_same_device(source, destination)
+
     result = ReplaceResult(destination=destination)
     result.missing_files = _blocking_missing(source, destination)
-    if result.missing_files and not allow_partial_replacement:
+    if result.missing_files and not delete:
         names = ", ".join(path.name for path in result.missing_files[:5])
         more = " ..." if len(result.missing_files) > 5 else ""
         result.errors.append(
             f"Candidate is missing {len(result.missing_files)} target file(s): {names}{more}; "
-            "pass allow_partial_replacement to replace anyway"
+            "pass --delete to replace anyway (--delete deletes nothing; "
+            "target-unique files are moved into the backup)"
         )
         return result
-    if scope == "season":
-        # Show-level metadata lives above the season folder being swapped.
-        _inherit(target_root, candidate_root, result, show_level=True, dry_run=dry_run)
-    _inherit(destination, source, result, show_level=False, dry_run=dry_run)
+    if pure_add:
+        result.notes.append(PURE_ADD_NOTE)
+    else:
+        _inherit(destination, source, result, dry_run=dry_run)
 
-    backup = destination.with_name(f"{destination.name}.backup-{datetime.now():%Y%m%d-%H%M%S}")
-    result.backup = backup
     if dry_run:
+        if scope == "season":
+            _collect_stays_in_place(candidate_root, source, result)
+        if pure_add:
+            return result
+        result.backup = _backup_path(destination)
         return result
+
+    if pure_add:
+        try:
+            source.rename(destination)
+        except OSError as e:
+            result.errors.append(f"Promote rename failed: {source} -> {destination}: {e}")
+        return result
+
+    backup = _backup_path(destination)
+    result.backup = backup
 
     try:
         destination.rename(backup)
@@ -201,6 +306,8 @@ def promote_candidate(
     if destination.exists():
         raise ValueError(f"Destination already exists: {destination}")
 
+    ensure_same_device(candidate_root, destination)
+
     result = ReplaceResult(destination=destination)
     if dry_run:
         return result
@@ -211,3 +318,72 @@ def promote_candidate(
     except OSError as exc:
         result.errors.append(f"Promote rename failed: {candidate_root} -> {destination}: {exc}")
     return result
+
+
+def _backups_for(destination: Path) -> list[Path]:
+    """Existing sibling backups for a destination path."""
+    parent = destination.parent
+    if not parent.is_dir():
+        return []
+    prefix = f"{destination.name}.backup-"
+    return sorted(child for child in parent.iterdir() if child.name.startswith(prefix))
+
+
+def _history_references_pure_add(job_data: dict[str, Any], destination: Path) -> bool:
+    """Whether the job history records a pure add for this destination."""
+    entries = job_data.get("history")
+    if not isinstance(entries, list):
+        return False
+    needles = {str(destination), str(destination.resolve())}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("task") != "deploy_replace_pure_add":
+            continue
+        detail = entry.get("detail")
+        if isinstance(detail, str) and any(needle in detail for needle in needles):
+            return True
+    return False
+
+
+def inspect_deploy_state(
+    candidate_root: Path | str,
+    destination_root: Path | str,
+    *,
+    job_data: dict[str, Any],
+) -> dict[str, Any]:
+    """Classify the filesystem state left by a deploy attempt.
+
+    Detection never mutates anything; flags are data for the CLI to report and
+    never prompt. The returned ``state`` is one of ``intact``, ``backed_up``,
+    ``promoted``, ``promoted_pure_add`` or ``ambiguous``.
+    """
+    candidate = Path(candidate_root)
+    destination = Path(destination_root)
+    candidate_exists = candidate.exists()
+    destination_exists = destination.exists()
+    backups = _backups_for(destination)
+    backup_exists = bool(backups)
+    pure_add_history = _history_references_pure_add(job_data, destination)
+
+    if candidate_exists and destination_exists:
+        state = "intact"
+    elif candidate_exists and not destination_exists and backup_exists:
+        state = "backed_up"
+    elif destination_exists and not candidate_exists and backup_exists:
+        state = "promoted"
+    elif destination_exists and not candidate_exists and not backup_exists:
+        state = "promoted_pure_add" if pure_add_history else "ambiguous"
+    else:
+        state = "ambiguous"
+
+    return {
+        "state": state,
+        "candidate_root": str(candidate),
+        "destination_root": str(destination),
+        "candidate_exists": candidate_exists,
+        "destination_exists": destination_exists,
+        "backup_exists": backup_exists,
+        "backups": [str(path) for path in backups],
+        "pure_add_history": pure_add_history,
+    }

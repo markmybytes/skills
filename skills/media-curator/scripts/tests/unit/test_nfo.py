@@ -33,6 +33,24 @@ class TestGenerateNfoContent:
 
         assert "<title>Episode &amp; Title</title>" in content
 
+    def test_no_episode_end_tag_by_default(self) -> None:
+        """Maps without episode_end stay byte-stable."""
+        content = generate_nfo_content(title="T", season=1, episode=2)
+
+        assert content == (
+            '<?xml version="1.0" encoding="utf-8" standalone="yes"?>'
+            "<episodedetails><title>T</title><episode>2</episode>"
+            "<season>1</season></episodedetails>"
+        )
+
+    def test_episode_end_tag_follows_episode(self) -> None:
+        content = generate_nfo_content(title="T", season=1, episode=2, episode_end=4)
+
+        assert (
+            "<episode>2</episode><episodenumberend>4</episodenumberend><season>1</season>"
+            in content
+        )
+
 
 class TestGenerateEpisodeNfos:
     """Tests for generate_episode_nfos function."""

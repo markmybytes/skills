@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from http.cookiejar import CookieJar
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener
+
+from .http import HTTPStatusError, is_retryable_method, request_with_retry
 
 _LOGIN_PATH = "/api/v2/auth/login"
 _APP_AUTH_MODES = ("auto", "none", "cookie", "bearer")
@@ -30,6 +32,11 @@ _COMPLETE_STATES = frozenset(
 
 class QBitError(RuntimeError):
     """Raised when qBittorrent rejects a request."""
+
+    def __init__(self, message: str, *, code: int | None = None, detail: str | None = None) -> None:
+        self.code = code
+        self.detail = detail
+        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -164,23 +171,41 @@ class QBitClient:
         headers: dict[str, str] | None = None,
         method: str | None = None,
     ) -> bytes:
+        effective_method = (method or ("POST" if data is not None else "GET")).upper()
         if self.config.app_auth == "cookie" and not self._logged_in and path != _LOGIN_PATH:
             self._login()
-        request = Request(
-            f"{self._base_url}{path}",
-            data=data,
-            headers=headers or self._headers(),
-            method=method,
-        )
-        try:
-            with self._opener.open(request, timeout=self.config.timeout) as response:
-                body: bytes = response.read()
-                return body
-        except HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            raise QBitError(f"qBittorrent HTTP {exc.code}: {detail}") from exc
-        except URLError as exc:
-            raise QBitError(f"qBittorrent connection failed: {exc.reason}") from exc
+        retry = is_retryable_method(effective_method)
+        relogin_allowed = self.config.app_auth == "cookie" and path != _LOGIN_PATH and retry
+        relogin_used = False
+        while True:
+            request = Request(
+                f"{self._base_url}{path}",
+                data=data,
+                headers=headers or self._headers(),
+                method=effective_method,
+            )
+            try:
+                return request_with_retry(
+                    self._opener,
+                    request,
+                    timeout=self.config.timeout,
+                    retry=retry,
+                )
+            except HTTPStatusError as exc:
+                if exc.code in (401, 403) and relogin_allowed and not relogin_used:
+                    relogin_used = True
+                    self._logged_in = False
+                    self._login()
+                    continue
+                raise QBitError(
+                    f"qBittorrent HTTP {exc.code}: {exc.detail}",
+                    code=exc.code,
+                    detail=exc.detail,
+                ) from exc
+            except URLError as exc:
+                raise QBitError(f"qBittorrent connection failed: {exc.reason}") from exc
+            except (TimeoutError, ConnectionResetError) as exc:
+                raise QBitError(f"qBittorrent connection failed: {exc}") from exc
 
     def torrents(self, hashes: list[str] | None = None) -> list[TorrentStatus]:
         """List torrents, optionally filtered by hash."""
@@ -198,6 +223,33 @@ class QBitClient:
         if not isinstance(value, list):
             raise QBitError("qBittorrent returned an invalid torrent list")
         return [TorrentStatus.from_dict(item) for item in value if isinstance(item, dict)]
+
+    def torrent_files(self, torrent_hash: str) -> list[dict[str, Any]]:
+        """List a torrent's files with selection priority (read-only)."""
+        body = self._request(f"/api/v2/torrents/files?{urlencode({'hash': torrent_hash})}")
+        try:
+            value: Any = json.loads(body)
+        except json.JSONDecodeError as exc:
+            preview = body[:120].decode("utf-8", errors="replace")
+            raise QBitError(
+                f"qBittorrent returned a non-JSON response: {exc}; body starts with: {preview!r}"
+            ) from exc
+        if not isinstance(value, list):
+            raise QBitError("qBittorrent returned an invalid file list")
+        files: list[dict[str, Any]] = []
+        for item in value:
+            if not isinstance(item, dict):
+                continue
+            raw_path = item.get("path") or item.get("name") or ""
+            files.append(
+                {
+                    "index": int(item.get("index", 0) or 0),
+                    "path": str(raw_path),
+                    "size": int(item.get("size", 0) or 0),
+                    "priority": int(item.get("priority", 0) or 0),
+                }
+            )
+        return files
 
     def export_torrent(self, torrent_hash: str, destination: Path) -> None:
         """Download the .torrent file for a hash and write it to destination."""
@@ -236,3 +288,9 @@ class QBitClient:
             data=bytes(body),
             headers=self._headers(f"multipart/form-data; boundary={boundary}"),
         )
+
+
+def selected_summary(files: list[dict[str, Any]]) -> dict[str, int]:
+    """Count selected files; qBittorrent priority 0 means unselected."""
+    selected = sum(1 for item in files if int(item.get("priority", 0) or 0) != 0)
+    return {"selected": selected, "total": len(files)}
