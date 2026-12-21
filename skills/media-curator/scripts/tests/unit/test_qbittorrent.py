@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from media_curator.services.http import HTTPStatusError
 from media_curator.services.qbittorrent import (
     QBitClient,
     QBitConfig,
@@ -517,6 +518,26 @@ def test_bearer_or_none_401_403_is_immediate_error(
 
     assert exc_info.value.code == code
     assert opener.open.call_count == 1
+
+
+def test_cookie_relogin_failure_surfaces_as_qbit_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = QBitClient(QBitConfig("http://localhost:8080", username="admin", password="pw"))
+    client._logged_in = True
+    opener = Mock()
+    opener.open.side_effect = [_http_error(401)]
+    monkeypatch.setattr(client, "_opener", opener)
+
+    def _fail_login() -> None:
+        raise HTTPStatusError(500, "login broken")
+
+    monkeypatch.setattr(client, "_login", _fail_login)
+
+    with pytest.raises(QBitError, match="HTTP 500") as exc_info:
+        client.torrents()
+
+    assert exc_info.value.code == 500
 
 
 def test_get_5xx_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:

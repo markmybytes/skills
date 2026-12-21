@@ -176,6 +176,7 @@ The ladder is monotonic; regressions are refused.
   "series": {
     "title": "Show",
     "year": 2026,
+    "original_language": "ja",
     "tmdb_id": 123,
     "tvdb_id": 456,
     "anilist_id": 789
@@ -202,6 +203,8 @@ The ladder is monotonic; regressions are refused.
 Validation:
 
 - `series.title`: required non-empty string.
+- `series.original_language`: optional ISO 639-1 two-letter lowercase code
+  (agent-filled from TMDB); drives the dual-language subtitle rule (D18).
 - `episodes`: non-empty array.
 - `file`: safe relative path from the root passed to `inventory`, `nfo`,
   `organize`, and `verify`.
@@ -281,10 +284,55 @@ beside their video; media with no subs at all is flagged, never blocked.
   embedded tracks and no sidecar — the strongest sub-less flag),
   `inferred` (tag says embedded, medium confidence, unverified), or
   `uninferable` (no evidence either way). Report data only — never blocks.
+- **Locale normalization (D18)**: canonical tags are lowercase and match
+  Jellyfin's culture table exactly (`zh-hant`, `zh-tw`, `zh-hk`, `zh-cn`).
+  Two tiers: explicit regional tokens (`zh-tw`, `zh-hk`, `zh-cn`) pass through
+  as-is; generic tokens (`cht`, `tc`, `chs`, `sc`, `big5`) promote to the
+  script-general form (`zh-hant`, `zh-hans`). Never collapse an explicit region
+  to the general tag.
+- **Dual-language subs (D18)**: when a sub's tokens carry multiple languages,
+  drop the media's `series.original_language` and keep the non-native one.
+  Same-family variants collapse to the script-general tag. Subs that carry
+  ONLY the native language are kept and reported (`native_only_possible_sdh`)
+  — never dropped, and no `sdh` flag is added automatically (no-guess).
+- **Collisions (D18)**: two source subs normalizing to one target name are
+  NOT auto-suffixed. Organize places the first, skips the rest, and reports
+  `subtitle_collisions`. The agent derives a content signature, asks the user
+  (keep all?), then applies `task subtitles resolve` with a rename plan —
+  CLI validates and renames; agent never edits files directly. Safe Jellyfin
+  token order: `<video>.<signature>.<lang>[.<flags>].<ext>` — the language
+  sits rightmost so a language-named signature cannot hijack the language
+  slot (Jellyfin parses tokens from the end; last language wins).
+- **Vobsub pairs (D18)**: `.idx`+`.sub` with the same stem move as one unit;
+  a lone half is reported in `unpaired`, never dropped.
 - Flag sub-less media in the report and `Context`; do not search for external
   subtitles.
 - Preserve language and flags; normalize known language tags; report unknown
   tags.
+
+Rename plan for `task subtitles resolve`:
+
+```json
+{"renames": [{"file": "Subs/Show - 01.ass", "to": "Show - 01.Commentary V2.en.ass"}]}
+```
+
+Validation: `file` is a safe relative path under the staging root; `to` is a
+bare filename (no separators, no `.`/`..`, non-empty); targets must not
+casefold-collide with existing siblings or other targets; any violation
+renames nothing.
+
+Split plan for `task split` (M16/M17 — one torrent, several items):
+
+```json
+{"items": [{"name": "Item Folder", "files": ["MovieA/MovieA.mkv", "MovieA/MovieA.srt"]}]}
+```
+
+Validation: every planned file exists under the staging root and is assigned
+exactly once; item names pass the folder-name rules; each item has at least
+one video; destinations live under `<staging>/_items/<name>/`; unplanned
+files stay untouched. Two-phase: full validation, then moves; any violation
+moves nothing. A same-size existing destination is skipped; a different-size
+one aborts the split.
 
 Extras:
 

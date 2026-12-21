@@ -451,4 +451,4 @@ Full torrent-content × existing-media judgement lives in `analysis.md`
 | Finished multi-episode collection | One staging root with per-file mapping |
 | Active / on-air RSS | Blocked — wait for the collection to finish |
 | One torrent with multiple TV seasons | Season-by-season replace, or series scope with explicit approval |
-| One torrent with multiple movies | Blocked — split the release first |
+| One torrent with multiple movies or series | Split via `task split` (plan-validated), then one approved row per item, each item runs the standard flow (M16/M17) |

@@ -148,6 +148,23 @@ class QBitClient:
             headers["Content-Type"] = content_type
         return headers
 
+    def _login_checked(self) -> None:
+        """Run the cookie login, converting any failure into QBitError."""
+        try:
+            self._login()
+        except QBitError:
+            raise
+        except HTTPStatusError as exc:
+            raise QBitError(
+                f"qBittorrent HTTP {exc.code}: {exc.detail}",
+                code=exc.code,
+                detail=exc.detail,
+            ) from exc
+        except URLError as exc:
+            raise QBitError(f"qBittorrent connection failed: {exc.reason}") from exc
+        except (TimeoutError, ConnectionResetError) as exc:
+            raise QBitError(f"qBittorrent connection failed: {exc}") from exc
+
     def _login(self) -> None:
         """Log in with the cookie flow; the SID lands in the cookie jar."""
         body = urlencode(
@@ -173,7 +190,7 @@ class QBitClient:
     ) -> bytes:
         effective_method = (method or ("POST" if data is not None else "GET")).upper()
         if self.config.app_auth == "cookie" and not self._logged_in and path != _LOGIN_PATH:
-            self._login()
+            self._login_checked()
         retry = is_retryable_method(effective_method)
         relogin_allowed = self.config.app_auth == "cookie" and path != _LOGIN_PATH and retry
         relogin_used = False
@@ -195,7 +212,7 @@ class QBitClient:
                 if exc.code in (401, 403) and relogin_allowed and not relogin_used:
                     relogin_used = True
                     self._logged_in = False
-                    self._login()
+                    self._login_checked()
                     continue
                 raise QBitError(
                     f"qBittorrent HTTP {exc.code}: {exc.detail}",

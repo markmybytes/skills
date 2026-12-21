@@ -10,6 +10,7 @@ from media_curator.features.staging import (
     PART_SUFFIX,
     StageResult,
     is_part_file,
+    part_file_block_error,
     stage_copy,
 )
 
@@ -312,6 +313,13 @@ class TestAtomicPartFiles:
         assert PART_SUFFIX == ".part"
         assert is_part_file(Path("/x/Episode.mkv.part"))
         assert not is_part_file(Path("/x/Episode.mkv"))
+
+    def test_part_block_error_names_file_and_remediation(self) -> None:
+        message = part_file_block_error(Path("nested/Show - 02.mkv.part"))
+
+        assert "nested/Show - 02.mkv.part" in message
+        assert "interrupted staging transfer" in message
+        assert "delete" in message and "rename" in message
 
     def test_copy_leaves_no_part_file(self, tmp_path: Path) -> None:
         src = tmp_path / "Episode.01.mkv"

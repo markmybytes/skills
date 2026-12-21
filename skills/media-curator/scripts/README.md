@@ -95,6 +95,8 @@ uv run media-curator task bind --job-root <job-root> --staging-root <staging-roo
 
 uv run media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> --dry-run
 
+uv run media-curator task split <staging_root> --plan <split-plan.json> [--copy] --dry-run
+
 uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--no-nfo]
 uv run media-curator task organize movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json> --dry-run
 
@@ -121,6 +123,7 @@ subtitle placement. Missing subtitles never block the standard workflow.
 ```bash
 uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --job <job.json>
 uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json>
+uv run media-curator task subtitles resolve <staging_root> --plan <rename-plan.json> --dry-run
 ```
 
 `unpaired` subtitles are a review list and block the `task subtitles` command

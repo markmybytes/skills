@@ -294,7 +294,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 | M | Torrent 內容 (A) | 判定 |
 |---|---|---|
 | M12 | A4 on-air／未完結季 | Blocked — 等季完結 |
-| M16 | A6 多電影 | Row 建立流程（決定 #10）：agent 呈現逐項事實＋建議開 row，批准後逐部戲行正常 M01 流程〔CLI 待辦：`notion row-create`＋job disambiguator〕 |
+| M16 | A6 多電影 | Row 建立流程（決定 #10）：agent 呈現逐項事實＋建議開 row，批准後逐部戲行正常 M01 流程。已實現：`notion row-create`＋`task bind --job-suffix` 拆 job＋`task split`（agent 寫 split-plan，CLI 驗證後搬入 `<staging>/_items/<name>/`，M16/M17 staging 鏈閂埋） |
 | M18 | A8 電影＋劇集混合 | Blocked — 先拆（T4 同 Q 題一齊深入行） |
 | M19 | A9 只有 extras／字幕，冇主影片 | Blocked — 唔係媒體 release |
 
@@ -302,7 +302,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 
 | M | Torrent 內容 (A) | 判定 |
 |---|---|---|
-| M17 | A7 多劇集 collection | Row 建立流程（決定 #10）：呈現逐 show 事實＋建議開 row，批准後建立；拆開或逐劇審批〔CLI 待辦〕 |
+| M17 | A7 多劇集 collection | Row 建立流程（決定 #10）：呈現逐 show 事實＋建議開 row，批准後建立；拆開或逐劇審批。已實現：同 M16（`task split`＋`--job-suffix`） |
 | M20 | A11 單一集／部分季（任何 B） | Manual — A10 家族：問用戶意圖，意圖記入 `Context`（決定 #4/#5） |
 
 ## 2.4 Agent 檢查（每次都做，deploy 規劃之前）

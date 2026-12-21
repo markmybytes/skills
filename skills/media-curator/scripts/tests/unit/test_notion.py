@@ -369,6 +369,26 @@ def test_create_file_upload_post_is_not_retried(monkeypatch: pytest.MonkeyPatch)
     assert sleeps == []
 
 
+def test_query_data_source_post_is_retried_then_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = NotionClient(NotionConfig("secret"))
+    opener = Mock()
+    opener.open.side_effect = [
+        _http_error_notion(503, b"busy"),
+        _Response(b'{"object":"list","results":[]}'),
+    ]
+    monkeypatch.setattr(client, "_opener", opener)
+    sleeps: list[float] = []
+    monkeypatch.setattr("media_curator.services.http.time.sleep", sleeps.append)
+
+    response = client.query_data_source("source-1")
+
+    assert response["object"] == "list"
+    assert opener.open.call_count == 2
+    assert sleeps == [0.5]
+
+
 def test_get_5xx_is_retried_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
     client = NotionClient(NotionConfig("secret"))
     opener = Mock()

@@ -7,8 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
+import media_curator.features.organize.mapped as mapped_module
 import media_curator.features.organize.movie as movie_module
 from media_curator.features.organize.mapped import organize_mapped_series
+from media_curator.features.subtitles.mapped import MappedSubtitleResult
 from media_curator.mapping import from_dict
 
 
@@ -123,9 +125,9 @@ def test_organizer_places_paired_subtitle(tmp_path: Path) -> None:
 
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02"
     assert result.errors == []
-    assert result.subtitles.placed == [(subtitle, destination / "Show - 01.zh-Hant.srt")]
+    assert result.subtitles.placed == [(subtitle, destination / "Show - 01.zh-hant.srt")]
     assert not subtitle.exists()
-    assert (destination / "Show - 01.zh-Hant.srt").is_file()
+    assert (destination / "Show - 01.zh-hant.srt").is_file()
 
 
 def test_extras_archived_and_artwork_stays_at_series_root(tmp_path: Path) -> None:
@@ -215,7 +217,7 @@ def test_generate_nfo_false_skips_only_nfo(tmp_path: Path) -> None:
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02" / video.name
     assert result.errors == []
     assert result.files_placed == [(video, destination)]
-    assert result.subtitles.placed == [(subtitle, destination.parent / "Show - 01.zh-Hant.srt")]
+    assert result.subtitles.placed == [(subtitle, destination.parent / "Show - 01.zh-hant.srt")]
     assert not destination.with_suffix(".nfo").exists()
     assert result.nfos.created == []
     assert result.nfos.updated == []
@@ -269,7 +271,7 @@ def test_default_places_sidecar_subtitle(tmp_path: Path) -> None:
     )
 
     destination = library_root / "Show (2026) [tmdbid-123]" / "Season 02" / video.name
-    normalized = destination.parent / "Show - 01.zh-Hant.srt"
+    normalized = destination.parent / "Show - 01.zh-hant.srt"
     assert result.errors == []
     assert result.files_placed == [(video, destination)]
     assert result.subtitles.placed == [(sidecar, normalized)]
@@ -311,7 +313,13 @@ def test_part_file_blocks_organize_before_any_move(tmp_path: Path) -> None:
     result = organize_mapped_series(source_root, library_root, from_dict(_episode_map()))
 
     assert result.files_placed == []
-    assert result.errors == ["Partial staging file blocks organize: nested/Show - 02.mkv.part"]
+    assert result.errors == [
+        (
+            "Partial staging file blocks organize: nested/Show - 02.mkv.part. "
+            "Treated as an interrupted staging transfer; inspect it, then delete it "
+            "or rename it explicitly if it is a legitimately named file."
+        )
+    ]
     assert not library_root.exists()
     assert video.exists() and part.exists()
 
@@ -326,7 +334,13 @@ def test_part_preflight_runs_before_planning(tmp_path: Path) -> None:
     result = organize_mapped_series(source_root, library_root, from_dict(_episode_map()))
 
     assert result.files_placed == []
-    assert result.errors == ["Partial staging file blocks organize: Show - 01.mkv.part"]
+    assert result.errors == [
+        (
+            "Partial staging file blocks organize: Show - 01.mkv.part. Treated as an interrupted "
+            "staging transfer; inspect it, then delete it or rename it explicitly if it is "
+            "a legitimately named file."
+        )
+    ]
     assert part.exists()
 
 
@@ -359,7 +373,7 @@ def test_already_placed_repairs_nfo_and_subtitles_from_staging(tmp_path: Path) -
     assert result.already_placed == [(source_root / "Show - 01.mkv", destination)]
     assert destination.with_suffix(".nfo").exists()
     assert result.nfos.created == [destination.with_suffix(".nfo")]
-    normalized = destination.parent / "Show - 01.zh-Hant.srt"
+    normalized = destination.parent / "Show - 01.zh-hant.srt"
     assert result.subtitles.placed == [(sidecar, normalized)]
     assert not sidecar.exists()
     assert normalized.is_file()
@@ -402,7 +416,7 @@ def test_already_placed_dry_run_reports_without_writing(tmp_path: Path) -> None:
     assert result.errors == []
     assert result.files_placed == []
     assert result.already_placed == [(source_root / "Show - 01.mkv", destination)]
-    assert result.subtitles.placed == [(sidecar, destination.parent / "Show - 01.zh-Hant.srt")]
+    assert result.subtitles.placed == [(sidecar, destination.parent / "Show - 01.zh-hant.srt")]
     assert result.nfos.created == [destination.with_suffix(".nfo")]
     assert result.extras == []
     assert sidecar.exists()
@@ -561,3 +575,152 @@ def test_sidecar_subtitles_force_verified_label(
     destination = _series_season(library_root) / "Show - 01.mkv"
     assert result.errors == []
     assert result.subtitle_states == [(destination, "verified")]
+
+
+@pytest.mark.parametrize(
+    ("series_extra", "expected_language"),
+    [
+        pytest.param({}, None, id="absent"),
+        pytest.param({"original_language": "ja"}, "ja", id="present"),
+    ],
+)
+def test_series_passes_original_language_to_subtitle_placement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    series_extra: dict[str, str],
+    expected_language: str | None,
+) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Show - 01.mkv").write_bytes(b"media")
+    seen: list[str | None] = []
+    collision = {"video": "v", "sources": ["a", "b"], "normalized": "n"}
+
+    def _fake(
+        source_video: Path,
+        destination_video: Path,
+        *,
+        dry_run: bool = False,
+        transfer_mode: str = "move",
+        original_language: str | None = None,
+    ) -> MappedSubtitleResult:
+        seen.append(original_language)
+        return MappedSubtitleResult(placed=[], errors=[], subtitle_collisions=[collision])
+
+    monkeypatch.setattr(mapped_module, "place_episode_subtitles", _fake)
+    episode_map = {
+        "series": {"title": "Show", "year": 2026, "tmdb_id": 123, **series_extra},
+        "episodes": [{"file": "Show - 01.mkv", "season": 2, "episode": 3, "title": "Episode"}],
+    }
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(episode_map), transfer_mode="move"
+    )
+
+    assert result.errors == []
+    assert seen == [expected_language]
+    assert result.subtitle_collisions == [collision]
+
+
+def test_zh_original_series_resolves_bilingual_subtitles_to_english(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Show - 01.mkv").write_bytes(b"media")
+    subtitle = source_root / "Show - 01.cht&eng.srt"
+    subtitle.write_text("sub", encoding="utf-8")
+    episode_map = {
+        "series": {
+            "title": "Show",
+            "year": 2026,
+            "tmdb_id": 123,
+            "original_language": "zh",
+        },
+        "episodes": [{"file": "Show - 01.mkv", "season": 2, "episode": 3, "title": "Episode"}],
+    }
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(episode_map), transfer_mode="move"
+    )
+
+    destination = _series_season(library_root) / "Show - 01.en.srt"
+    assert result.errors == []
+    assert result.subtitles.placed == [(subtitle, destination)]
+    assert destination.is_file()
+
+
+def test_series_surfaces_subtitle_collisions(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Show - 01.mkv").write_bytes(b"media")
+    traditional = source_root / "Show - 01.cht.srt"
+    traditional.write_text("trad", encoding="utf-8")
+    canonical = source_root / "Show - 01.zh-hant.srt"
+    canonical.write_text("canonical", encoding="utf-8")
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(_episode_map()), transfer_mode="move"
+    )
+
+    assert len(result.subtitle_collisions) == 1
+    collision = result.subtitle_collisions[0]
+    assert str(collision["normalized"]).endswith("Show - 01.zh-hant.srt")
+    sources = collision["sources"]
+    assert isinstance(sources, list)
+    assert {Path(str(source)).name for source in sources} == {
+        "Show - 01.cht.srt",
+        "Show - 01.zh-hant.srt",
+    }
+
+
+def test_lone_vobsub_half_reported_unpaired_and_not_swept_to_extra(
+    tmp_path: Path,
+) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Show - 01.mkv").write_bytes(b"media")
+    lone = source_root / "Show - 01.chs.idx"
+    lone.write_text("idx", encoding="utf-8")
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(_episode_map()), transfer_mode="move"
+    )
+
+    series_dir = library_root / "Show (2026) [tmdbid-123]"
+    assert result.errors == []
+    assert result.subtitles.placed == []
+    assert result.subtitles.unpaired == [lone]
+    assert result.extras == []
+    assert lone.exists()
+    assert not (series_dir / "EXTRA").exists()
+
+
+def test_series_aggregates_subtitle_locale_notes(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Show - 01.mkv").write_bytes(b"media")
+    (source_root / "Show - 01.jpn.srt").write_text("sub", encoding="utf-8")
+    episode_map = {
+        "series": {
+            "title": "Show",
+            "year": 2026,
+            "tmdb_id": 123,
+            "original_language": "ja",
+        },
+        "episodes": [{"file": "Show - 01.mkv", "season": 2, "episode": 3, "title": "Episode"}],
+    }
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(episode_map), transfer_mode="move"
+    )
+
+    destination = _series_season(library_root) / "Show - 01.mkv"
+    assert result.errors == []
+    assert result.subtitle_locale_notes == [
+        {"video": destination, "note": "native_only_possible_sdh"}
+    ]
+    assert (destination.parent / "Show - 01.ja.srt").is_file()

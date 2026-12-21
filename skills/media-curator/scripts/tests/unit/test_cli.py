@@ -623,6 +623,114 @@ def test_subtitles_command_reports_unpaired(
     assert [Path(path).name for path in payload["unpaired"]] == ["orphan.srt"]
 
 
+def test_subtitles_command_reports_collisions_and_notes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "staging" / "subs" / "Show - 01.cht.srt"
+    result = MappedSubtitleResult(
+        placed=[],
+        errors=[],
+        subtitle_collisions=[
+            {
+                "video": tmp_path / "candidate" / "Show - 01.mkv",
+                "sources": [source],
+                "normalized": "Show - 01.zh-hant.srt",
+            }
+        ],
+        subtitle_locale_notes=[
+            {"video": tmp_path / "candidate" / "Show - 01.mkv", "note": "native_only_possible_sdh"}
+        ],
+    )
+    monkeypatch.setattr(cli, "place_staged_subtitles", lambda *_a, **_kw: result)
+    mapping = tmp_path / "episode-map.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "series": {"title": "Show", "year": 2026, "tmdb_id": 123},
+                "episodes": [{"file": "Show - 01.mkv", "season": 1, "episode": 1, "title": "One"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        main(
+            [
+                "task",
+                "subtitles",
+                "series",
+                str(tmp_path / "staging"),
+                str(tmp_path / "candidate"),
+                "--mapping",
+                str(mapping),
+                "--job",
+                str(_job_file(tmp_path)),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["subtitle_collisions"] == [
+        {
+            "video": str(tmp_path / "candidate" / "Show - 01.mkv"),
+            "sources": [str(source)],
+            "normalized": "Show - 01.zh-hant.srt",
+        }
+    ]
+    assert payload["subtitle_locale_notes"] == [
+        {
+            "video": str(tmp_path / "candidate" / "Show - 01.mkv"),
+            "note": "native_only_possible_sdh",
+        }
+    ]
+
+
+def test_subtitles_movie_reports_collisions_and_notes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "Movie.cht.srt"
+    result = MappedSubtitleResult(
+        placed=[],
+        errors=[],
+        subtitle_collisions=[
+            {
+                "video": tmp_path / "library" / "Movie (2026)" / "Movie.mkv",
+                "sources": [source],
+                "normalized": "Movie.zh-hant.srt",
+            }
+        ],
+        subtitle_locale_notes=[
+            {
+                "video": tmp_path / "library" / "Movie (2026)" / "Movie.mkv",
+                "note": "ambiguous_multi_language",
+            }
+        ],
+    )
+    _patch_movie_subtitles(monkeypatch, result)
+
+    assert (
+        main(
+            [
+                "task",
+                "subtitles",
+                "movie",
+                str(tmp_path / "staging"),
+                str(tmp_path / "library"),
+                "--folder-name",
+                "Movie (2026)",
+                "--job",
+                str(_job_file(tmp_path)),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["subtitle_collisions"][0]["normalized"] == "Movie.zh-hant.srt"
+    assert payload["subtitle_locale_notes"][0]["note"] == "ambiguous_multi_language"
+
+
 def _patch_status_api(
     monkeypatch: pytest.MonkeyPatch,
     *,

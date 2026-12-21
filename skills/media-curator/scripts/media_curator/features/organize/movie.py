@@ -7,11 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from media_curator.core.fileops import FileOps
-from media_curator.core.media import is_subtitle, is_video
+from media_curator.core.media import is_subtitle_candidate, is_video
 from media_curator.features.inspect import SubtitleState, subtitle_track_state
 from media_curator.features.replace import ARTWORK_STEMS, IMAGE_SUFFIXES
-from media_curator.features.staging import is_part_file
-from media_curator.features.subtitles.naming import normalized_subtitle_name, pairs_with_stem
+from media_curator.features.staging import is_part_file, part_file_block_error
+from media_curator.features.subtitles.naming import (
+    normalized_subtitle_name_with_notes,
+    pairs_with_stem,
+)
 
 SUBS_DIR = "subs"
 EXTRA_DIR = "EXTRA"
@@ -42,6 +45,9 @@ class MovieOrganizeResult:
     subtitle_errors: list[str] = field(default_factory=list)
     movie_root: Path | None = None
     subtitle_states: list[tuple[Path, str]] = field(default_factory=list)
+    subtitle_collisions: list[dict[str, object]] = field(default_factory=list)
+    subtitle_locale_notes: list[dict[str, object]] = field(default_factory=list)
+    extra_videos: list[str] = field(default_factory=list)
 
 
 def is_artwork(path: Path) -> bool:
@@ -90,7 +96,7 @@ def existing_destination(destination: Path) -> Path | None:
 def partial_staging_errors(source_root: Path) -> list[str]:
     """Organize pre-flight errors for partial staging files left in the tree."""
     return [
-        f"Partial staging file blocks organize: {path.relative_to(source_root).as_posix()}"
+        part_file_block_error(path.relative_to(source_root))
         for path in _files(source_root)
         if is_part_file(path)
     ]
@@ -106,7 +112,7 @@ def has_subtitle_sidecar(video: Path, subtitle_destinations: Sequence[Path] = ()
     if not video.parent.is_dir():
         return False
     return any(
-        entry.is_file() and is_subtitle(entry) and pairs_with_stem(entry, video.stem)
+        entry.is_file() and is_subtitle_candidate(entry) and pairs_with_stem(entry, video.stem)
         for entry in video.parent.iterdir()
     )
 
@@ -152,7 +158,9 @@ def _provided_subtitles(video: Path) -> list[Path]:
     """Torrent-native subtitles beside the main video; the ``subs`` tree is ignored."""
     if not video.parent.is_dir():
         return []
-    return sorted(path for path in video.parent.iterdir() if path.is_file() and is_subtitle(path))
+    return sorted(
+        path for path in video.parent.iterdir() if path.is_file() and is_subtitle_candidate(path)
+    )
 
 
 def organize_movie(
@@ -188,16 +196,52 @@ def organize_movie(
 
     files = _files(source_root)
     videos = [path for path in files if is_video(path)]
-    if len(videos) != 1:
-        detail = "no main video found" if not videos else f"{len(videos)} videos found"
+    if not videos:
         return MovieOrganizeResult(
-            files_placed=[], extras=[], errors=[f"Expected exactly one video, {detail}"]
+            files_placed=[],
+            extras=[],
+            errors=["Expected exactly one video, no main video found"],
         )
 
+    extra_videos: list[Path] = []
+    if len(videos) == 1:
+        video = videos[0]
+    else:
+        sizes: dict[Path, int] = {}
+        for path in videos:
+            try:
+                sizes[path] = path.stat().st_size
+            except OSError as exc:
+                return MovieOrganizeResult(
+                    files_placed=[], extras=[], errors=[f"{path.name}: {exc}"]
+                )
+        video = max(videos, key=lambda path: sizes[path])
+        main_size = sizes[video]
+        blocked: list[Path] = []
+        for path in videos:
+            if path == video:
+                continue
+            if sizes[path] * 100 < main_size * 40:
+                extra_videos.append(path)
+            else:
+                blocked.append(path)
+        if blocked:
+            detail = ", ".join(f"{path.name} ({sizes[path]} bytes)" for path in videos)
+            return MovieOrganizeResult(
+                files_placed=[],
+                extras=[],
+                errors=[f"Multiple videos found with comparable sizes: {detail}"],
+            )
+
     movie_dir = library_root / folder_name
-    video = videos[0]
     destination_video = movie_dir / video.name
-    result = MovieOrganizeResult(files_placed=[], extras=[], errors=[], movie_root=movie_dir)
+    result = MovieOrganizeResult(
+        files_placed=[],
+        extras=[],
+        errors=[],
+        movie_root=movie_dir,
+        extra_videos=[path.name for path in extra_videos],
+    )
     existing_video = existing_destination(destination_video)
     if existing_video is not None and not video.samefile(existing_video):
         result.errors.append(f"Destination conflict: {existing_video}")
@@ -213,11 +257,38 @@ def organize_movie(
     result.files_placed.append((video, destination_video))
 
     subtitles = _provided_subtitles(video) if place_subtitles else []
+    paired: list[tuple[Path, str]] = []
     for subtitle in subtitles:
         if not pairs_with_stem(subtitle, video.stem):
             result.subtitles_unpaired.append(subtitle)
             continue
-        destination = movie_dir / normalized_subtitle_name(subtitle, video.stem)
+        name, notes = normalized_subtitle_name_with_notes(
+            subtitle, video.stem, original_language=None
+        )
+        paired.append((subtitle, name))
+        for note in notes:
+            entry = {"video": destination_video, "note": note}
+            if entry not in result.subtitle_locale_notes:
+                result.subtitle_locale_notes.append(entry)
+    sources_by_name: dict[str, list[Path]] = {}
+    for subtitle, name in paired:
+        sources_by_name.setdefault(name, []).append(subtitle)
+    result.subtitle_collisions.extend(
+        {
+            "video": destination_video,
+            "sources": list(sources),
+            "normalized": name,
+        }
+        for name, sources in sorted(sources_by_name.items())
+        if len(sources) > 1
+    )
+    claimed: set[str] = set()
+    for subtitle, name in paired:
+        if name in claimed:
+            result.skipped.append(subtitle)
+            continue
+        claimed.add(name)
+        destination = movie_dir / name
         if destination.exists() and not subtitle.samefile(destination):
             result.subtitle_errors.append(f"Subtitle destination conflict: {destination}")
             continue
@@ -231,7 +302,7 @@ def organize_movie(
     for path in files:
         if path == video or path in subtitles:
             continue
-        if not place_subtitles and is_subtitle(path):
+        if not place_subtitles and is_subtitle_candidate(path):
             continue
         relative = path.relative_to(source_root)
         if under_subs(relative):

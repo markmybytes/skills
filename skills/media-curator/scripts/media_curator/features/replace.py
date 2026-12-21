@@ -254,6 +254,8 @@ def replace_candidate(
         result.notes.append(PURE_ADD_NOTE)
     else:
         _inherit(destination, source, result, dry_run=dry_run)
+        if result.errors:
+            return result
 
     if dry_run:
         if scope == "season":

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from media_curator.features.subtitles.naming import VOBSUB_EXTENSIONS
+
 VIDEO_EXTS: set[str] = {".mkv", ".mp4", ".avi", ".mov", ".ts", ".m2ts", ".wmv"}
 
 AUDIO_EXTS: set[str] = {".mka", ".aac", ".flac", ".dts", ".ac3", ".eac3", ".mp3", ".ogg", ".opus"}
@@ -45,6 +47,11 @@ def is_subtitle(p: Path) -> bool:
         True if file has a subtitle extension
     """
     return p.suffix.lower() in SUB_EXTS
+
+
+def is_subtitle_candidate(p: Path) -> bool:
+    """Check if path is a subtitle or vobsub half."""
+    return is_subtitle(p) or p.suffix.lower() in VOBSUB_EXTENSIONS
 
 
 def list_files_and_dirs(path: Path) -> tuple[list[Path], list[Path]]:

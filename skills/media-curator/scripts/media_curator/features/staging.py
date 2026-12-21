@@ -23,6 +23,16 @@ def is_part_file(path: Path) -> bool:
     return Path(path).name.endswith(PART_SUFFIX)
 
 
+def part_file_block_error(relative: Path) -> str:
+    """Explain why a leftover ``*.part`` blocks organize and how to unblock it."""
+    name = relative.as_posix()
+    return (
+        f"Partial staging file blocks organize: {name}. Treated as an interrupted "
+        "staging transfer; inspect it, then delete it or rename it explicitly if it is "
+        "a legitimately named file."
+    )
+
+
 @dataclass
 class StageResult:
     """Outcome of a staging copy.

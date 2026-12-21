@@ -9,7 +9,7 @@ from typing import Literal
 
 from media_curator.classification import MediaRole, classify_extension, probe_role
 from media_curator.core.fileops import FileOps
-from media_curator.core.media import is_subtitle
+from media_curator.core.media import is_subtitle_candidate
 from media_curator.features.nfo.api import MappedNFOResult, write_episode_nfo
 from media_curator.features.organize.movie import (
     EXTRA_DIR,
@@ -47,6 +47,8 @@ class MappedOrganizeResult:
     series_root: Path | None = None
     already_placed: list[tuple[Path, Path]] = field(default_factory=list)
     subtitle_states: list[tuple[Path, str]] = field(default_factory=list)
+    subtitle_collisions: list[dict[str, object]] = field(default_factory=list)
+    subtitle_locale_notes: list[dict[str, object]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,11 @@ def _safe_component(value: str) -> str:
     if not cleaned:
         raise ValueError("series title produces an empty path component")
     return cleaned
+
+
+def _series_original_language(episode_map: EpisodeMap) -> str | None:
+    value: object = getattr(episode_map.series, "original_language", None)
+    return value if isinstance(value, str) and value else None
 
 
 def series_directory_name(series: SeriesIdentity) -> str:
@@ -210,9 +217,9 @@ def _archive_extras(
         relative = path.relative_to(source_root)
         if under_subs(relative):
             continue
-        if exclude_subtitles and is_subtitle(path):
+        if exclude_subtitles and is_subtitle_candidate(path):
             continue
-        if is_subtitle(path) and any(
+        if is_subtitle_candidate(path) and any(
             pairs_with_stem(path, stem) for stem in stems_by_parent.get(path.parent, ())
         ):
             continue
@@ -258,6 +265,7 @@ def organize_mapped_series(
     source_root = source_root.resolve()
     library_root = library_root.resolve()
     series_dir = library_root / series_directory_name(episode_map.series)
+    original_language = _series_original_language(episode_map)
     subtitles = MappedSubtitleResult(placed=[], errors=[])
     nfos = MappedNFOResult(created=[], updated=[], skipped=[], errors=[])
     part_errors = partial_staging_errors(source_root)
@@ -285,6 +293,8 @@ def organize_mapped_series(
     placed: list[_PlacedEpisode] = []
     repaired_pairs: list[tuple[Path, Path]] = []
     subtitle_states: list[tuple[Path, str]] = []
+    collisions: list[dict[str, object]] = []
+    locale_notes: list[dict[str, object]] = []
 
     for item in planned:
         try:
@@ -298,9 +308,13 @@ def organize_mapped_series(
                     item.destination,
                     dry_run=dry_run,
                     transfer_mode=transfer_mode,
+                    original_language=original_language,
                 )
                 subtitles.placed.extend(subtitle_result.placed)
                 subtitles.errors.extend(subtitle_result.errors)
+                subtitles.unpaired.extend(subtitle_result.unpaired)
+                collisions.extend(subtitle_result.subtitle_collisions)
+                locale_notes.extend(subtitle_result.subtitle_locale_notes)
                 subtitle_destinations = [
                     destination for _source, destination in subtitle_result.placed
                 ]
@@ -319,9 +333,13 @@ def organize_mapped_series(
                     item.destination,
                     dry_run=dry_run,
                     transfer_mode=transfer_mode,
+                    original_language=original_language,
                 )
                 subtitles.placed.extend(subtitle_result.placed)
                 subtitles.errors.extend(subtitle_result.errors)
+                subtitles.unpaired.extend(subtitle_result.unpaired)
+                collisions.extend(subtitle_result.subtitle_collisions)
+                locale_notes.extend(subtitle_result.subtitle_locale_notes)
                 subtitle_destinations = [
                     destination for _source, destination in subtitle_result.placed
                 ]
@@ -356,4 +374,6 @@ def organize_mapped_series(
         series_root=series_dir,
         already_placed=repaired_pairs,
         subtitle_states=subtitle_states,
+        subtitle_collisions=collisions,
+        subtitle_locale_notes=locale_notes,
     )

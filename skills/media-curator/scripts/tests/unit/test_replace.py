@@ -49,6 +49,28 @@ def test_inherits_missing_target_files(tmp_path: Path) -> None:
     assert (destination / "Season 01/old-s01e01.mkv").exists()
 
 
+def test_inherit_failure_aborts_before_backup_or_swap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed inheritance copy leaves target untouched and performs no renames."""
+    candidate = _make_show(tmp_path / "candidate", {"Season 01/new.mkv": "new"})
+    target_root = _make_show(tmp_path / "target", {"poster.jpg": "art"})
+
+    def _fail_copy(src: object, dst: object) -> None:
+        raise OSError("unreadable inherit source")
+
+    monkeypatch.setattr(replace_module.shutil, "copy2", _fail_copy)
+
+    result = replace_candidate(candidate, target_root, scope="series")
+
+    assert result.backup is None
+    assert any("Inherit failed" in error for error in result.errors)
+    assert list(tmp_path.glob("target.backup-*")) == []
+    assert (target_root / "poster.jpg").read_text(encoding="utf-8") == "art"
+    assert candidate.is_dir()
+    assert (candidate / "Season 01" / "new.mkv").exists()
+
+
 def test_does_not_overwrite_candidate_files(tmp_path: Path) -> None:
     """Candidate files win over target files at the same relative path."""
     candidate = _make_show(tmp_path / "candidate", {"tvshow.nfo": "candidate"})

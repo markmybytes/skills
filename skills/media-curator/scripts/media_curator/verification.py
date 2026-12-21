@@ -53,6 +53,30 @@ def verify_mapped_library(candidate_root: Path, episode_map: EpisodeMap) -> Veri
                     f"NFO mismatch {nfo}: {tag}={root.findtext(tag)!r}, expected {value!r}"
                 )
 
+        episode_end_text = root.findtext("episodenumberend")
+        if episode.episode_end is None:
+            if episode_end_text is not None:
+                errors.append(
+                    f"NFO mismatch {nfo}: episodenumberend={episode_end_text!r}, expected no tag"
+                )
+        elif episode_end_text is None:
+            errors.append(
+                f"NFO mismatch {nfo}: episodenumberend missing, expected {episode.episode_end!r}"
+            )
+        else:
+            try:
+                parsed_end = int(episode_end_text.strip())
+            except ValueError:
+                errors.append(
+                    f"NFO mismatch {nfo}: episodenumberend={episode_end_text!r}, expected integer"
+                )
+            else:
+                if parsed_end != episode.episode_end:
+                    errors.append(
+                        f"NFO mismatch {nfo}: episodenumberend={parsed_end!r}, "
+                        f"expected {episode.episode_end!r}"
+                    )
+
         if episode.tmdb_episode_id is not None:
             unique_id = root.find("uniqueid[@type='tmdb']")
             if unique_id is None or unique_id.text != str(episode.tmdb_episode_id):

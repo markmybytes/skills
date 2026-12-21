@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -22,9 +23,11 @@ from media_curator.features.replace import (
     promote_candidate,
     replace_candidate,
 )
+from media_curator.features.split import SplitPlanError, load_split_plan, split_staging
 from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.features.subtitles.movie import place_movie_subtitles
+from media_curator.features.subtitles.resolve import apply_subtitle_renames
 from media_curator.mapping import MappingError, load
 from media_curator.services.notion import (
     NotionClient,
@@ -204,6 +207,19 @@ def _add_bind_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true")
 
 
+def _add_split_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("staging_root", type=Path)
+    parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--copy", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+
+
+def _add_subtitles_resolve_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("staging_root", type=Path)
+    parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+
+
 def _add_subtitles_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("staging_root", type=Path)
     parser.add_argument("candidate_root", type=Path)
@@ -369,6 +385,13 @@ def build_parser() -> argparse.ArgumentParser:
     _leaf(task_sub, "stage", "Copy qBit content to media staging", _add_stage_args, _run_stage)
     _leaf(task_sub, "bind", "Bind a job to its sources and roots", _add_bind_args, _run_bind)
     _leaf(task_sub, "nfo", "Generate NFO files from an episode map", _add_nfo_args, _run_nfo)
+    _leaf(
+        task_sub,
+        "split",
+        "Split a multi-item staging root into per-item directories",
+        _add_split_args,
+        _run_split,
+    )
 
     organize = task_sub.add_parser(
         "organize", help="Place a release into a library", allow_abbrev=False
@@ -400,6 +423,13 @@ def build_parser() -> argparse.ArgumentParser:
         "Place staged movie subtitle sidecars",
         _add_subtitles_movie_args,
         _run_subtitles_movie,
+    )
+    _leaf(
+        subtitles_sub,
+        "resolve",
+        "Apply a subtitle rename plan under staging",
+        _add_subtitles_resolve_args,
+        _run_subtitles_resolve,
     )
 
     verify = task_sub.add_parser("verify", help="Verify library contents", allow_abbrev=False)
@@ -670,7 +700,11 @@ def _run_probe(args: argparse.Namespace) -> int:
 
 def _run_frames(args: argparse.Namespace) -> int:
     path: Path = args.file
-    out_dir: Path = args.out if args.out is not None else path.parent / "frames"
+    out_dir: Path = (
+        args.out
+        if args.out is not None
+        else Path(tempfile.gettempdir()) / "media-curator-frames" / path.stem
+    )
     runtime: float | None = args.runtime
     if runtime is None:
         info = probe(path)
@@ -817,6 +851,8 @@ def _run_subtitles(args: argparse.Namespace) -> int:
         ],
         "skipped": _path_list(result.skipped),
         "unpaired": _path_list(result.unpaired),
+        "subtitle_collisions": _collision_payload(result.subtitle_collisions),
+        "subtitle_locale_notes": _locale_note_payload(result.subtitle_locale_notes),
         "errors": result.errors,
     }
     _emit_job(payload, job_path)
@@ -830,6 +866,37 @@ def _run_subtitles(args: argparse.Namespace) -> int:
         )
         _record_history(job_path, "subtitles", f"{args.staging_root} -> {args.candidate_root}")
     return 0
+
+
+def _run_split(args: argparse.Namespace) -> int:
+    try:
+        plan = load_split_plan(args.plan)
+    except SplitPlanError as exc:
+        _emit({"errors": [str(exc)]})
+        return 1
+    result = split_staging(
+        args.staging_root,
+        plan,
+        dry_run=args.dry_run,
+        copy=args.copy,
+    )
+    _emit(result.to_dict())
+    return 1 if result.errors else 0
+
+
+def _run_subtitles_resolve(args: argparse.Namespace) -> int:
+    try:
+        value: object = json.loads(args.plan.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        _emit({"errors": [f"cannot read rename plan {args.plan}: {exc}"]})
+        return 1
+    renames = value.get("renames") if isinstance(value, dict) else None
+    if not isinstance(renames, list):
+        _emit({"errors": ["rename plan must be an object with a renames array"]})
+        return 1
+    result = apply_subtitle_renames(args.staging_root, renames, dry_run=args.dry_run)
+    _emit(result)
+    return 1 if result["errors"] else 0
 
 
 def _run_subtitles_movie(args: argparse.Namespace) -> int:
@@ -848,6 +915,8 @@ def _run_subtitles_movie(args: argparse.Namespace) -> int:
         ],
         "skipped": _path_list(result.skipped),
         "unpaired": _path_list(result.unpaired),
+        "subtitle_collisions": _collision_payload(result.subtitle_collisions),
+        "subtitle_locale_notes": _locale_note_payload(result.subtitle_locale_notes),
         "errors": result.errors,
     }
     _emit_job(payload, job_path)
@@ -1061,6 +1130,26 @@ def _run_nfo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _locale_note_payload(entries: Sequence[dict[str, object]]) -> list[dict[str, str]]:
+    """Make locale note entries JSON-safe by stringifying their path values."""
+    return [{"video": str(entry.get("video")), "note": str(entry.get("note"))} for entry in entries]
+
+
+def _collision_payload(entries: Sequence[dict[str, object]]) -> list[dict[str, object]]:
+    """Make collision entries JSON-safe by stringifying their path values."""
+    payload: list[dict[str, object]] = []
+    for entry in entries:
+        sources = entry.get("sources")
+        payload.append(
+            {
+                "video": str(entry.get("video")),
+                "sources": [str(source) for source in sources] if isinstance(sources, list) else [],
+                "normalized": entry.get("normalized"),
+            }
+        )
+    return payload
+
+
 def _run_organize(args: argparse.Namespace) -> int:
     job_path: Path = args.job
     state = _require_job(job_path)
@@ -1093,6 +1182,8 @@ def _run_organize(args: argparse.Namespace) -> int:
         "subtitle_states": [
             {"path": str(path), "state": label} for path, label in result.subtitle_states
         ],
+        "subtitle_collisions": _collision_payload(result.subtitle_collisions),
+        "subtitle_locale_notes": _locale_note_payload(result.subtitle_locale_notes),
         "extras": [
             {"source": str(source), "destination": str(destination)}
             for source, destination in result.extras
@@ -1156,10 +1247,14 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         "subtitle_states": [
             {"path": str(path), "state": label} for path, label in result.subtitle_states
         ],
+        "subtitle_collisions": _collision_payload(result.subtitle_collisions),
+        "subtitle_locale_notes": _locale_note_payload(result.subtitle_locale_notes),
+        "extra_videos": list(result.extra_videos),
         "skipped": _path_list(result.skipped),
         "errors": result.errors,
     }
     _emit_job(payload, job_path)
+    # Collision losers are skipped and reported, never failures.
     subtitle_failure = bool(result.subtitle_errors or result.subtitles_unpaired)
     if result.errors or subtitle_failure:
         return 1

@@ -11,9 +11,9 @@
 - **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
   差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。批次 #1 於
   2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
-- **下一步**：批次 #1 已實現（待 commit）；接着＝live canary、B 軸對表、
-  fixture 實體化。
-- State: 2026-12-21 · 決定 D1–D17 完成、Q1–Q10 全解、提案 P1–P7 全採納；
+- **下一步**：批次 #2（D18/D19＋K 債＋task split）已實現待 commit；接着＝live canary、
+  B 軸對表、fixture 實體化、property/contract tests。
+- State: 2026-12-21 · 決定 D1–D19 完成、Q1–Q10 全解、提案 P1–P7 全採納；
   B 軸對表、CLI 批次、fixture 實體化未開工。
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
   其餘一律提案／開放。
@@ -43,6 +43,8 @@
 | 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。合併檔偵測鏈見提案 P7。屬待辦代碼改動＋測試 |
 | 16 | SP0X tag 語義（2026-12-21 兩個 curated torrent 實證，用户拍板 1+3） | `[SPxx]` 標籤零語義，永遠禁止 SPxx→S0Exx。兩家族：①有 descriptor token（Moozzi2 型）＝group 類別序號，descriptor 落 junk 詞表，成組 junk；②冇 descriptor（VCB Carnival Phantasm 型）＝group 對未命名特典嘅排序，真偽混合（SP01/SP03 有敘事、SP02＝commentary），逐檔入 `analysis.md` §1.2 三分類；commentary 型即使 TMDB S0 有 listing 都標註性質；粒度衝突（Ilya's Castle split 兩 part／`[Special Season]` 三段合併）唔自動併。同步：`analysis.md` §1.1.1＋§1.2 第 9 項＋§1.7 第 16 行；FX-11 fixture 補家族②案例 |
 | 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`〔待辦〕（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`〔待辦〕（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照；幀≈正集畫面＝commentary 型佐證（SP02 case）。ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）；TMDB 冇 still → 降返 runtime 级；0-byte fixture 冇幀 → 預期歧義。信心評級表同步。屬待辦：CLI 批次 #1 加 probe／frames 命令 |
+| 18 | 字幕 locale 政策（2026-12-21 用户 lgtm；已實現） | 標準＝Jellyfin 源碼實證（ExternalPathParser＋iso6392.txt）：token 由尾倒掃、最後語言贏、任意解唔開字做 title、旗幟 default/forced/foreign/sdh/cc/hi、zh 家族原生支援。規則：① 兩層 alias — 明示區域（zh-tw/zh-hk/zh-cn）passthrough，泛用（cht/tc/chs/sc）升 script-general（zh-hant/zh-hans）；② dual-lang sub 揀非 native（episode-map 新欄 `series.original_language`，ISO 639-1，agent 由 TMDB 填）；同語系變體落規則 ①；③ native-only sub＝保留＋報告，**唔自動加 sdh 旗**（no-guess 精修，記錄偏離 lgtm 原文）；④ 同名 collision → keep-all＋agent 提 signature（内容分析）＋用户批 → `task subtitles resolve`（rename plan 驗證＋套用）；安全 token 次序 `<video>.<signature>.<lang>[.<flags>].<ext>`（語言全右，防 signature 搶語言位）；⑤ vobsub `.idx`+`.sub` pair 原子搬。字標小寫 canonical（zh-hant）對齊 iso6392.txt |
+| 19 | Movie 主片／featurette 分類（2026-12-21 agent 拍板：AFK 自主授權下，標明待用户覆核） | `organize movie` 多 video 檔時：最大 byte size 者做主片照舊保留；其他 video <主片 40% size → `EXTRA/`（trailer/featurette），列入 `extra_videos` 回報；任何其他 video ≥40% → blocked（多版本，用户揀，對齊 analysis 多版本 case）。單 video／零 video 行為不變。阈値 40% 為保守 fail-closed 選擇：明顯 bonus 先自動分流，近似並列版本一律問人 |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 

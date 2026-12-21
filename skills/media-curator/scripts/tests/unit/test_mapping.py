@@ -35,6 +35,37 @@ def test_load_json(tmp_path: Path) -> None:
     assert load(path).series.tmdb_id == 123
 
 
+def test_original_language_round_trip() -> None:
+    value = _valid_map()
+    value["series"]["original_language"] = "ja"  # type: ignore[index]
+
+    episode_map = from_dict(value)
+
+    assert episode_map.series.original_language == "ja"
+    assert to_dict(episode_map)["series"] == {
+        "title": "Show",
+        "year": 2026,
+        "tmdb_id": 123,
+        "original_language": "ja",
+    }
+
+
+def test_original_language_absent_is_valid() -> None:
+    episode_map = from_dict(_valid_map())
+
+    assert episode_map.series.original_language is None
+    assert "original_language" not in to_dict(episode_map)["series"]  # type: ignore[operator]
+
+
+@pytest.mark.parametrize("value", ["JA", "jpn", "j", "", 12])
+def test_invalid_original_language_rejected(value: object) -> None:
+    mapping = _valid_map()
+    mapping["series"]["original_language"] = value  # type: ignore[index]
+
+    with pytest.raises(MappingError, match="series.original_language"):
+        from_dict(mapping)
+
+
 def test_duplicate_episode_number_rejected() -> None:
     value = _valid_map()
     value["episodes"][1] = {  # type: ignore[index]

@@ -445,18 +445,20 @@ def test_frames_defaults_and_runtime_skip_probe(
 
     monkeypatch.setattr(cli, "frames", fake_frames)
     monkeypatch.setattr(cli, "probe", lambda _path: pytest.fail("probe requested"))
+    monkeypatch.setattr(cli.tempfile, "gettempdir", lambda: str(tmp_path))
 
     assert main(["frames", str(movie), "--runtime", "100"]) == 0
 
+    expected = tmp_path / "media-curator-frames" / movie.stem
     payload = json.loads(capsys.readouterr().out)
     assert payload == [
-        str(movie.parent / "frames" / "frame_25.jpg"),
-        str(movie.parent / "frames" / "frame_50.jpg"),
-        str(movie.parent / "frames" / "frame_75.jpg"),
+        str(expected / "frame_25.jpg"),
+        str(expected / "frame_50.jpg"),
+        str(expected / "frame_75.jpg"),
     ]
     assert captured["path"] == movie
     assert captured["positions"] == [0.25, 0.5, 0.75]
-    assert captured["out_dir"] == movie.parent / "frames"
+    assert captured["out_dir"] == expected
     assert captured["runtime"] == 100
 
 
@@ -864,6 +866,7 @@ def test_organize_series_payload_passes_through_already_placed_and_subtitle_stat
     payload = json.loads(capsys.readouterr().out)
     assert payload["already_placed"] == [{"source": str(source), "destination": str(destination)}]
     assert payload["subtitle_states"] == [{"path": str(destination), "state": "absent"}]
+    assert payload["subtitle_locale_notes"] == []
     assert _state(job_path)["history"][-1]["task"] == "organize"
 
 
@@ -899,3 +902,185 @@ def test_organize_movie_payload_passes_through_subtitle_states(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["subtitle_states"] == [{"path": str(destination), "state": "absent"}]
+    assert payload["subtitle_collisions"] == []
+    assert payload["extra_videos"] == []
+
+
+def test_organize_movie_payload_passes_through_collisions_and_extra_videos(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job_path = _job_file(tmp_path)
+    destination = tmp_path / "library" / "Movie (2026)" / "Movie.mkv"
+    subtitle = tmp_path / "staging" / "Movie.cht.srt"
+    result = MovieOrganizeResult(
+        files_placed=[],
+        extras=[],
+        errors=[],
+        subtitle_collisions=[
+            {"video": destination, "sources": [subtitle], "normalized": "Movie.zh-hant.srt"}
+        ],
+        subtitle_locale_notes=[{"video": destination, "note": "ambiguous_multi_language"}],
+        extra_videos=["trailer.mp4"],
+    )
+    monkeypatch.setattr(cli, "organize_movie", lambda *_a, **_kw: result)
+
+    assert (
+        main(
+            [
+                "task",
+                "organize",
+                "movie",
+                "s",
+                "l",
+                "--folder-name",
+                "Movie (2026)",
+                "--job",
+                str(job_path),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["extra_videos"] == ["trailer.mp4"]
+    assert payload["subtitle_collisions"] == [
+        {
+            "video": str(destination),
+            "sources": [str(subtitle)],
+            "normalized": "Movie.zh-hant.srt",
+        }
+    ]
+    assert payload["subtitle_locale_notes"] == [
+        {"video": str(destination), "note": "ambiguous_multi_language"}
+    ]
+
+
+def test_organize_series_payload_passes_through_subtitle_collisions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job_path = _job_file(tmp_path)
+    destination = tmp_path / "library" / "Show" / "Season 01" / "Show - 01.mkv"
+    subtitle = tmp_path / "staging" / "Show - 01.cht.srt"
+    result = MappedOrganizeResult(
+        files_placed=[],
+        subtitles=MappedSubtitleResult(placed=[], errors=[]),
+        nfos=MappedNFOResult(created=[], updated=[], skipped=[], errors=[]),
+        errors=[],
+        subtitle_collisions=[
+            {"video": destination, "sources": [subtitle], "normalized": "Show - 01.zh-hant.srt"}
+        ],
+    )
+    monkeypatch.setattr(cli, "organize_mapped_series", lambda *_a, **_kw: result)
+    mapping = tmp_path / "episode-map.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "series": {"title": "Show", "year": 2026, "tmdb_id": 123},
+                "episodes": [{"file": "Show - 01.mkv", "season": 1, "episode": 1, "title": "One"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        main(
+            [
+                "task",
+                "organize",
+                "series",
+                "s",
+                "o",
+                "--mapping",
+                str(mapping),
+                "--job",
+                str(job_path),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["subtitle_collisions"] == [
+        {
+            "video": str(destination),
+            "sources": [str(subtitle)],
+            "normalized": "Show - 01.zh-hant.srt",
+        }
+    ]
+
+
+def _split_plan_file(tmp_path: Path, plan: Any) -> Path:
+    path = tmp_path / "split-plan.json"
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    return path
+
+
+def test_split_happy_path_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    (staging / "a.mkv").write_bytes(b"video")
+    plan = _split_plan_file(tmp_path, {"items": [{"name": "Movie A", "files": ["a.mkv"]}]})
+
+    assert main(["task", "split", str(staging), "--plan", str(plan)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    expected_dest = staging / "_items" / "Movie A" / "a.mkv"
+    assert payload["errors"] == []
+    assert payload["planned"] == 1
+    assert payload["items"] == [
+        {
+            "name": "Movie A",
+            "destination": str(staging / "_items" / "Movie A"),
+            "files_moved": [str(expected_dest)],
+            "files_skipped": [],
+        }
+    ]
+    assert expected_dest.is_file()
+    assert not (staging / "a.mkv").exists()
+
+
+def test_split_dry_run_reports_without_moving(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    (staging / "a.mkv").write_bytes(b"video")
+    plan = _split_plan_file(tmp_path, {"items": [{"name": "Movie A", "files": ["a.mkv"]}]})
+
+    assert main(["task", "split", str(staging), "--plan", str(plan), "--dry-run"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["items"][0]["files_moved"] == [str(staging / "_items" / "Movie A" / "a.mkv")]
+    assert (staging / "a.mkv").is_file()
+    assert not (staging / "_items").exists()
+
+
+def test_split_plan_error_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    plan = _split_plan_file(tmp_path, {"items": []})
+
+    assert main(["task", "split", str(staging), "--plan", str(plan)]) == 1
+    assert json.loads(capsys.readouterr().out)["errors"]
+
+
+def test_split_missing_plan_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    assert main(["task", "split", str(staging), "--plan", str(tmp_path / "absent.json")]) == 1
+    assert json.loads(capsys.readouterr().out)["errors"]
+
+
+def test_split_result_errors_exit_one_with_payload(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    plan = _split_plan_file(tmp_path, {"items": [{"name": "Movie A", "files": ["missing.mkv"]}]})
+
+    assert main(["task", "split", str(staging), "--plan", str(plan)]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["planned"] == 1
+    assert payload["items"] == []
+    assert payload["errors"]

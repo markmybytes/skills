@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ class SeriesIdentity:
     tmdb_id: int | None = None
     tvdb_id: int | None = None
     anilist_id: int | None = None
+    original_language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,14 @@ def _optional_nonnegative_int(value: object, field: str) -> int | None:
     return value
 
 
+def _optional_language(value: object, field: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z]{2}", value):
+        raise MappingError(f"{field} must be a two-letter lowercase ISO 639-1 code or null")
+    return value
+
+
 def _relative_file(value: object) -> str:
     file_name = _nonempty_string(value, "episode.file")
     path = Path(file_name)
@@ -95,6 +105,9 @@ def _series_from_dict(value: object) -> SeriesIdentity:
         tmdb_id=_optional_positive_int(value.get("tmdb_id"), "series.tmdb_id"),
         tvdb_id=_optional_positive_int(value.get("tvdb_id"), "series.tvdb_id"),
         anilist_id=_optional_positive_int(value.get("anilist_id"), "series.anilist_id"),
+        original_language=_optional_language(
+            value.get("original_language"), "series.original_language"
+        ),
     )
 
 
@@ -178,6 +191,7 @@ def to_dict(episode_map: EpisodeMap) -> dict[str, object]:
         ("tmdb_id", series.tmdb_id),
         ("tvdb_id", series.tvdb_id),
         ("anilist_id", series.anilist_id),
+        ("original_language", series.original_language),
     ):
         if value is not None:
             series_dict[key] = value

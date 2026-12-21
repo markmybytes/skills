@@ -49,6 +49,7 @@ class NotionClient:
         *,
         method: str = "GET",
         payload: dict[str, Any] | None = None,
+        retry: bool | None = None,
     ) -> dict[str, Any]:
         body = json.dumps(payload).encode("utf-8") if payload is not None else None
         request = Request(
@@ -62,7 +63,8 @@ class NotionClient:
             },
             method=method,
         )
-        return self._send(request, retry=is_retryable_method(method))
+        should_retry = is_retryable_method(method) if retry is None else retry
+        return self._send(request, retry=should_retry)
 
     def _request_multipart(
         self,
@@ -256,10 +258,13 @@ class NotionClient:
             payload["sorts"] = sorts
         if start_cursor is not None:
             payload["start_cursor"] = start_cursor
+        # Notion queries use POST but are read-only, so this POST is safe to retry.
+        # Every other POST (create, upload) stays non-retryable.
         return self._request(
             f"/v1/data_sources/{data_source_id}/query",
             method="POST",
             payload=payload,
+            retry=True,
         )
 
 

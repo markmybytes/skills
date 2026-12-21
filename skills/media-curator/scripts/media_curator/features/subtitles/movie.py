@@ -5,10 +5,17 @@ from __future__ import annotations
 from pathlib import Path
 
 from media_curator.core.fileops import FileOps
-from media_curator.core.media import is_subtitle, is_video
+from media_curator.core.media import is_subtitle_candidate, is_video
 from media_curator.features.organize.movie import folder_name_error, under_subs
-from media_curator.features.subtitles.mapped import MappedSubtitleResult
-from media_curator.features.subtitles.naming import normalized_subtitle_name, pairs_with_stem
+from media_curator.features.subtitles.mapped import (
+    MappedSubtitleResult,
+    _group_units,
+    _normalized_unit_names,
+    _place_unit,
+    _record_collision,
+    _record_locale_notes,
+)
+from media_curator.features.subtitles.naming import pairs_with_stem
 
 
 def place_movie_subtitles(
@@ -44,32 +51,36 @@ def place_movie_subtitles(
     file_ops = FileOps(dry_run=dry_run, transfer_mode="move", logger=lambda _line: None)
     result = MappedSubtitleResult(placed=[], errors=[])
     subtitles = sorted(
-        path for path in staging_root.rglob("*") if path.is_file() and is_subtitle(path)
+        path for path in staging_root.rglob("*") if path.is_file() and is_subtitle_candidate(path)
     )
     subtitles.sort(key=lambda path: not under_subs(path.relative_to(staging_root)))
-    claimed: set[str] = set()
-    for subtitle in subtitles:
-        if not pairs_with_stem(subtitle, video.stem):
+    units, _lone = _group_units(subtitles)
+    handled: set[Path] = set()
+    claimed: dict[tuple[str, ...], tuple[Path, ...]] = {}
+    for unit in units:
+        if not pairs_with_stem(unit.paths[0], video.stem):
             continue
-        name = normalized_subtitle_name(subtitle, video.stem)
-        if name in claimed:
-            result.skipped.append(subtitle)
+        names, notes = _normalized_unit_names(unit, video.stem, None)
+        _record_locale_notes(result, video, notes)
+        handled.update(unit.paths)
+        if names in claimed:
+            _record_collision(
+                result,
+                video=video,
+                previous=claimed[names],
+                current=unit,
+                normalized=names[0],
+            )
+            result.skipped.extend(unit.paths)
             continue
-        claimed.add(name)
-        destination = movie_dir / name
-        try:
-            if destination.exists() and not subtitle.samefile(destination):
-                result.errors.append(f"Subtitle destination conflict: {destination}")
-                continue
-            if destination.exists():
-                result.skipped.append(destination)
-                continue
-            file_ops.move_file(subtitle, destination)
-            result.placed.append((subtitle, destination))
-        except OSError as exc:
-            result.errors.append(f"{subtitle.name}: {exc}")
+        claimed[names] = unit.paths
+        _place_unit(
+            file_ops,
+            unit,
+            destination_dir=movie_dir,
+            names=names,
+            result=result,
+        )
 
-    result.unpaired = [
-        subtitle for subtitle in subtitles if not pairs_with_stem(subtitle, video.stem)
-    ]
+    result.unpaired = [subtitle for subtitle in subtitles if subtitle not in handled]
     return result
