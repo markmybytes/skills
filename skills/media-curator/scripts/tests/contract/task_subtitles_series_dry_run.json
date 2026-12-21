@@ -1,0 +1,30 @@
+{
+  "placed": [
+    {
+      "source": "<PATH>/staging/Show - 01.cht.srt",
+      "destination": "<PATH>/candidate/Show (2026) [tmdbid-123]/Season 01/Show - 01.zh-hant.srt"
+    }
+  ],
+  "skipped": [
+    "<PATH>/staging/Show - 01.zh-hant.srt"
+  ],
+  "unpaired": [],
+  "subtitle_collisions": [
+    {
+      "video": "<PATH>/candidate/Show (2026) [tmdbid-123]/Season 01/Show - 01.mkv",
+      "sources": [
+        "<PATH>/staging/Show - 01.cht.srt",
+        "<PATH>/staging/Show - 01.zh-hant.srt"
+      ],
+      "normalized": "Show - 01.zh-hant.srt"
+    }
+  ],
+  "subtitle_locale_notes": [
+    {
+      "video": "<PATH>/candidate/Show (2026) [tmdbid-123]/Season 01/Show - 01.mkv",
+      "note": "native_only_possible_sdh"
+    }
+  ],
+  "errors": [],
+  "job": "<PATH>/job.json"
+}

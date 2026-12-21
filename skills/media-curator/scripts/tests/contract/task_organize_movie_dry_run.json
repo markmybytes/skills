@@ -1,0 +1,58 @@
+{
+  "files_placed": [
+    {
+      "source": "<PATH>/staging/Movie.mkv",
+      "destination": "<PATH>/library/Movie (2026)/Movie.mkv"
+    }
+  ],
+  "extras": [
+    {
+      "source": "<PATH>/staging/poster.jpg",
+      "destination": "<PATH>/library/Movie (2026)/poster.jpg"
+    },
+    {
+      "source": "<PATH>/staging/trailer.mkv",
+      "destination": "<PATH>/library/Movie (2026)/EXTRA/trailer.mkv"
+    }
+  ],
+  "subtitles": {
+    "placed": [
+      {
+        "source": "<PATH>/staging/Movie.en.zh.srt",
+        "destination": "<PATH>/library/Movie (2026)/Movie.en.srt"
+      }
+    ],
+    "unpaired": [],
+    "errors": []
+  },
+  "subtitle_states": [
+    {
+      "path": "<PATH>/library/Movie (2026)/Movie.mkv",
+      "state": "verified"
+    }
+  ],
+  "subtitle_collisions": [
+    {
+      "video": "<PATH>/library/Movie (2026)/Movie.mkv",
+      "sources": [
+        "<PATH>/staging/Movie.en.zh.srt",
+        "<PATH>/staging/Movie.eng.zh.srt"
+      ],
+      "normalized": "Movie.en.srt"
+    }
+  ],
+  "subtitle_locale_notes": [
+    {
+      "video": "<PATH>/library/Movie (2026)/Movie.mkv",
+      "note": "ambiguous_multi_language"
+    }
+  ],
+  "extra_videos": [
+    "trailer.mkv"
+  ],
+  "skipped": [
+    "<PATH>/staging/Movie.eng.zh.srt"
+  ],
+  "errors": [],
+  "job": "<PATH>/job.json"
+}

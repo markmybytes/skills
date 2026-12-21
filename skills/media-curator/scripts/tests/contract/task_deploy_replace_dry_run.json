@@ -1,0 +1,21 @@
+{
+  "inherited": [
+    {
+      "source": "<PATH>/library/Show/Season 02/poster.jpg",
+      "destination": "<PATH>/candidate/Season 02/poster.jpg"
+    }
+  ],
+  "backup": "<PATH>/library/Show/Season 02.backup-<TS>",
+  "destination": "<PATH>/library/Show/Season 02",
+  "missing_files": [
+    "<PATH>/library/Show/Season 02/extra.txt"
+  ],
+  "notes": [
+    "<PATH>/candidate/Season 01 stays in place (not moved)"
+  ],
+  "stays_in_place": [
+    "<PATH>/candidate/Season 01"
+  ],
+  "errors": [],
+  "job": "<PATH>/job.json"
+}

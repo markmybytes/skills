@@ -120,9 +120,17 @@ errors.
 1. Read `notion list` rows and `qbittorrent list`.
 2. Normalize torrent names and match `名稱`＋`季度`.
 3. Auto-link only one high-confidence match.
-4. Never create a Notion row automatically. When a torrent has no matching row,
-   report the unmatched torrent, attempt normalized title + season matching
-   against candidate rows, and stop on zero matches.
+4. Never create a Notion row silently. When a torrent has no matching row,
+   report the unmatched torrent with per-item facts, propose row creation,
+   and apply `notion row-create` only after user approval (decision #10).
+   Multi-item releases (multiple movies or series in one torrent) get one row
+   per item:
+
+   ```bash
+   uv run --project scripts media-curator notion row-create \
+     --title <name> --type 電影|劇集 [--season <n>] [--year <y>] \
+     [--tmdb-id <id>] --dry-run
+   ```
 5. Ask the user when multiple rows match; stop rather than guess.
 6. Export:
 
@@ -150,8 +158,11 @@ errors.
      --notion-page <page-id> \
      --source-path <source-path> \
      --qbit-name <torrent-name> \
+     [--job-suffix <slug>] \
      --job <job.json>
    ```
+
+   Multi-item releases bind one job per item with a distinct `--job-suffix`
 
 9. Set `狀態 = 下載中` after approval:
 
@@ -201,6 +212,19 @@ The full status↔stage↔task table is in `references/workflow.md`.
 3. Apply without `--dry-run` after review.
 4. Run `task sync`.
 5. Skip this task when the user already moved the files.
+6. Multi-item releases: after staging, split the tree so each item organizes
+   on its own. Write the split plan (`references/formats.md` §Split plan),
+   preview, apply, then run one bind/organize per item:
+
+   ```bash
+   uv run --project scripts media-curator task split <staging_root> \
+     --plan <split-plan.json> --dry-run
+   ```
+
+7. Partial-download detection: `qbittorrent files <hash>` lists per-file
+   priority with a selected/total summary. Record the partial facts in
+   `Context` and ask the user for intent; `task sync` still writes
+   `下載完成` for a completed selection.
 
 ## 5. Map episodes
 
@@ -211,10 +235,17 @@ The full status↔stage↔task table is in `references/workflow.md`.
    ```
 
 2. Build `episode-map.json` using `references/formats.md` (§Episode map).
+   Fill `series.original_language` (ISO 639-1) from the provider; it drives
+   the dual-language subtitle rule.
 3. Attach source URLs, title, release date, sequence, and confidence for specials.
-4. Ask the user to approve Season 00, absolute conversions, merged episodes, and
+4. Use `probe <file>` and `frames <file>` as evidence for the specials
+   matching ladder (`references/analysis.md` §1.5): probe gives runtime,
+   resolution, audio, and embedded-subtitle facts; frames extracts fixed
+   positions for visual cross-check against TMDB stills. Both need
+   ffmpeg/ffprobe binaries and degrade gracefully when absent.
+5. Ask the user to approve Season 00, absolute conversions, merged episodes, and
    low-confidence mappings.
-5. Set `狀態 = 整理中` after approval:
+6. Set `狀態 = 整理中` after approval:
 
    ```bash
    uv run --project scripts media-curator notion set-status \
@@ -251,10 +282,17 @@ uv run --project scripts media-curator task organize series <staging_root> <orga
    videos; move only unknown files to `EXTRA/`.
 7. Organize moves video, NFO, subtitles shipped in the torrent, `EXTRA/`,
    and artwork. Torrent-native subtitle files are placed beside their matched
-   videos with the video basename and locale tag. Media with no subtitles at
-   all — neither external nor embedded soft subs — is flagged in the report
-   and recorded in `Context` (never a `Done` blocker). 〔CLI 待辦：organize
-   字幕搬運同 embedded-sub 探測〕
+   videos with the video basename and a normalized locale tag
+   (`references/formats.md` §Subtitles): explicit regional tags pass through,
+   generic tags promote to the script-general form, dual-language subs keep
+   the non-native language, and vobsub `.idx`+`.sub` pairs move as one unit.
+   Same-name collisions are reported in `subtitle_collisions`, never
+   auto-suffixed. Media with no subtitles at all — neither external nor
+   embedded soft subs — is flagged in the report (`subtitle_states`) and
+   recorded in `Context` (never a `Done` blocker).
+8. Movies with multiple videos keep the largest as the main video; smaller
+   videos (<40% of the main) go to `EXTRA/`. Comparable sizes block for the
+   user to pick a version.
 8. Run `task sync`.
 
 For movies the positional path is the movie library parent; the resulting
@@ -319,7 +357,28 @@ Existing show:
 uv run --project scripts media-curator task deploy replace \
   --candidate-root <item> --target-root <existing-show> \
   --scope season --season <n> \
-  --job <job.json> --dry-run
+  --job <job.json> [--delete] --dry-run
+```
+
+`--delete` deletes nothing: it permits a replacement whose candidate lacks
+files the target has; those target-unique files go into the backup. A missing
+destination season folder is a pure add (no backup, dry-run says so).
+
+Crash recovery — report the deploy state, finalize only when verified:
+
+```bash
+uv run --project scripts media-curator task deploy finalize \
+  --job <job.json> --candidate-root <item> --destination-root <library-target>
+```
+
+It advances to `done` only when the state is `promoted`/`promoted_pure_add`,
+the stage is at least `verify`, and `verify_status == "passed"`; every other
+state is report-only.
+
+Release comparison for duplicate/replacement checks:
+
+```bash
+uv run --project scripts media-curator diff <a_root> <b_root>
 ```
 
 1. Require user approval for every deploy.
@@ -358,6 +417,18 @@ the full torrent-content × existing-media judgment matrix is in
 commands, but subtitles are not a standard task, not part of the required
 handoff, the stage matrix, or `Done`. Missing external subtitles are never a
 blocker, and the agent does not search for subtitles.
+
+When two subtitle files normalize to one target name, organize reports them
+in `subtitle_collisions`. After the user approves keeping both, the agent
+proposes a signature token and applies the rename with:
+
+```bash
+uv run --project scripts media-curator task subtitles resolve <staging_root> \
+  --plan <rename-plan.json> --dry-run
+```
+
+Safe token order: `<video>.<signature>.<lang>[.<flags>].<ext>` — the language
+sits rightmost so a language-named signature cannot take the language slot.
 
 ## Stop conditions
 

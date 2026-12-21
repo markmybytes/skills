@@ -31,7 +31,7 @@ def pairs_with_stem(subtitle: Path, video_stem: str) -> bool:
 
 def normalize_locale_token(token: str) -> str:
     """Normalize one locale token through the explicit-regional and generic tiers."""
-    lowered = token.lower()
+    lowered = token.lower().strip()
     if lowered in _EXPLICIT_REGIONAL or lowered in _SCRIPT_GENERAL:
         return lowered
     if _DOTTED_TAG.fullmatch(lowered):

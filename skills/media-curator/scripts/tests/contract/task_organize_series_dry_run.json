@@ -1,0 +1,74 @@
+{
+  "files_placed": [
+    {
+      "source": "<PATH>/staging/Show - 01.mkv",
+      "destination": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 01.mkv"
+    }
+  ],
+  "already_placed": [
+    {
+      "source": "<PATH>/staging/Show - 02.mkv",
+      "destination": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 02.mkv"
+    }
+  ],
+  "subtitles": {
+    "placed": [
+      {
+        "source": "<PATH>/staging/Show - 01.cht.srt",
+        "destination": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 01.zh-hant.srt"
+      },
+      {
+        "source": "<PATH>/staging/Show - 02.zh-hant.srt",
+        "destination": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 02.zh-hant.srt"
+      }
+    ],
+    "errors": []
+  },
+  "subtitle_states": [
+    {
+      "path": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 01.mkv",
+      "state": "verified"
+    },
+    {
+      "path": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 02.mkv",
+      "state": "verified"
+    }
+  ],
+  "subtitle_collisions": [
+    {
+      "video": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 01.mkv",
+      "sources": [
+        "<PATH>/staging/Show - 01.cht.srt",
+        "<PATH>/staging/Show - 01.zh-hant.srt"
+      ],
+      "normalized": "Show - 01.zh-hant.srt"
+    }
+  ],
+  "subtitle_locale_notes": [
+    {
+      "video": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 01.mkv",
+      "note": "native_only_possible_sdh"
+    },
+    {
+      "video": "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 02.mkv",
+      "note": "native_only_possible_sdh"
+    }
+  ],
+  "extras": [
+    {
+      "source": "<PATH>/staging/poster.jpg",
+      "destination": "<PATH>/library/Show (2026) [tmdbid-123]/poster.jpg"
+    }
+  ],
+  "nfos": {
+    "created": [
+      "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 01.nfo",
+      "<PATH>/library/Show (2026) [tmdbid-123]/Season 01/Show - 02.nfo"
+    ],
+    "updated": [],
+    "skipped": [],
+    "errors": []
+  },
+  "errors": [],
+  "job": "<PATH>/job.json"
+}

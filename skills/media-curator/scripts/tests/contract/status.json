@@ -1,0 +1,96 @@
+{
+  "notion_rows": [
+    {
+      "page_id": "page-1",
+      "title": "Show",
+      "type": "劇集",
+      "season": 1,
+      "release_year": 2026,
+      "status": "下載中",
+      "context": "context",
+      "tmdb_id": 123,
+      "notes": "note"
+    },
+    {
+      "page_id": "page-2",
+      "title": "Other",
+      "type": "劇集",
+      "season": 1,
+      "release_year": 2026,
+      "status": "完成",
+      "context": "context",
+      "tmdb_id": 123,
+      "notes": "note"
+    }
+  ],
+  "torrents": [
+    {
+      "hash": "abc123",
+      "name": "Release",
+      "state": "uploading",
+      "progress": 1.0,
+      "completion_on": 1766361600,
+      "content_path": "<PATH>/downloads/Release",
+      "size": 2048,
+      "complete": true
+    },
+    {
+      "hash": "def456",
+      "name": "Spare",
+      "state": "downloading",
+      "progress": 0.5,
+      "completion_on": 0,
+      "content_path": "<PATH>/downloads/Spare",
+      "size": 1024,
+      "complete": false
+    }
+  ],
+  "jobs": [
+    {
+      "job_id": "job-1",
+      "stage": "organize",
+      "job_root": "<PATH>/job",
+      "staging_root": "<PATH>/staging",
+      "library_root": "<PATH>/library",
+      "notion_page_id": "page-1",
+      "qbit_hash": "abc123",
+      "created_at": "<TS>",
+      "updated_at": "<TS>"
+    }
+  ],
+  "mismatches": [
+    {
+      "kind": "qbit_complete_notion_downloading",
+      "job_id": "job-1",
+      "notion_page_id": "page-1",
+      "qbit_hash": "abc123"
+    }
+  ],
+  "warnings": [],
+  "errors": [],
+  "unmatched_notion": [
+    {
+      "page_id": "page-2",
+      "title": "Other",
+      "type": "劇集",
+      "season": 1,
+      "release_year": 2026,
+      "status": "完成",
+      "context": "context",
+      "tmdb_id": 123,
+      "notes": "note"
+    }
+  ],
+  "unmatched_torrents": [
+    {
+      "hash": "def456",
+      "name": "Spare",
+      "state": "downloading",
+      "progress": 0.5,
+      "completion_on": 0,
+      "content_path": "<PATH>/downloads/Spare",
+      "size": 1024,
+      "complete": false
+    }
+  ]
+}

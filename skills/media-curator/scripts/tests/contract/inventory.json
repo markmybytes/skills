@@ -1,0 +1,41 @@
+{
+  "root": "<PATH>/media",
+  "files": [
+    {
+      "path": "poster.jpg",
+      "size": 5,
+      "role": "unknown",
+      "method": "extension"
+    },
+    {
+      "path": "Show - 01.mkv",
+      "size": 10,
+      "role": "video",
+      "method": "extension"
+    },
+    {
+      "path": "Show - 01.nfo",
+      "size": 17,
+      "role": "unknown",
+      "method": "extension"
+    },
+    {
+      "path": "Show - 01.zh-hant.srt",
+      "size": 8,
+      "role": "subtitle",
+      "method": "extension"
+    },
+    {
+      "path": "subs/extra.ass",
+      "size": 3,
+      "role": "subtitle",
+      "method": "extension"
+    },
+    {
+      "path": "unknown.bin",
+      "size": 6,
+      "role": "unknown",
+      "method": "extension"
+    }
+  ]
+}

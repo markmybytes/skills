@@ -1,0 +1,16 @@
+{
+  "job_id": "abc123-s01",
+  "stage": "download",
+  "notion_page_id": "page-1",
+  "qbit_hash": "abc123",
+  "job_root": "<PATH>/jobroot",
+  "staging_root": "<PATH>/staging",
+  "library_root": "<PATH>/library",
+  "qbit_name": "Release",
+  "tmdb_id": 123,
+  "source_path": "<PATH>/downloads/Release",
+  "created_at": "<TS>",
+  "updated_at": "<TS>",
+  "job_path": "<PATH>/job.json",
+  "dry_run": true
+}

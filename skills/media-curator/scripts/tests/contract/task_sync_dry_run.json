@@ -1,0 +1,49 @@
+{
+  "checked": [
+    {
+      "job_id": "job-1",
+      "notion_page_id": "page-1",
+      "qbit_hash": "abc123",
+      "stage": "organize",
+      "current": "下載中",
+      "target": "下載完成"
+    },
+    {
+      "job_id": "job-2",
+      "notion_page_id": "page-2",
+      "qbit_hash": "def456",
+      "stage": "done",
+      "current": "完成",
+      "target": null
+    }
+  ],
+  "planned": [
+    {
+      "job_id": "job-1",
+      "notion_page_id": "page-1",
+      "from": "下載中",
+      "to": "下載完成"
+    }
+  ],
+  "applied": [],
+  "skipped": [
+    {
+      "job_id": "job-2",
+      "notion_page_id": "page-2",
+      "qbit_hash": "def456",
+      "stage": "done",
+      "current": "完成",
+      "target": null,
+      "reason": "terminal"
+    }
+  ],
+  "mismatches": [
+    {
+      "kind": "qbit_complete_notion_downloading",
+      "job_id": "job-1",
+      "notion_page_id": "page-1",
+      "qbit_hash": "abc123"
+    }
+  ],
+  "errors": []
+}

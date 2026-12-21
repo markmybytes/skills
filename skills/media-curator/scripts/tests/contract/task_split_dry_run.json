@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "name": "Movie A",
+      "destination": "<PATH>/staging/_items/Movie A",
+      "files_moved": [
+        "<PATH>/staging/_items/Movie A/a.mkv",
+        "<PATH>/staging/_items/Movie A/a.en.srt"
+      ],
+      "files_skipped": []
+    }
+  ],
+  "errors": [],
+  "planned": 2
+}

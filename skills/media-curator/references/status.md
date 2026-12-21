@@ -158,8 +158,17 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
    organize 搬字幕＋embedded-sub 三態、H1–H8 hardening、`notion row-create`＋
    `--job-suffix`、`deploy finalize`）。殘餘：live canary（qBit／Notion／SMB）、
    真 ffmpeg 路徑未跑。
+1a. **批次 #2（D18/D19/split/K 債）— 已實現 2026-12-21**（commit 3c5ef65）。
+1b. **Accuracy infrastructure — 已實現 2026-12-21**：FX-01..11 實體化
+    （0-byte 樹，Windows MAX_PATH 裁定：章節 folder 前綴縮短、SPs 短名
+    token、`[Neko／Prototype]` 全形斜線——結構特徵不變）；hypothesis
+    property tests（naming total function／區域 passthrough／family
+    closure／language-rightmost／mapping 範圍不重疊／folder_name fail-closed
+    ／resolve 全有或全無）——即場捉到真 bug：`normalize_locale_token` 唔
+    strip 空白（`"zh-tw "` 原樣過關），已修；CLI contract snapshots
+    （18 個 payload 凍結，`MC_RECORD_CONTRACTS=1` 重錄）。測試 953 passed。
 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
-3. Fixture 實體化（Part 2 規格 → `scripts/tests/fixtures/synthetic/`）
+3. ~~Fixture 實體化~~（已於 1b 完成）
 4. T4 深入行（等真實例子）
 
 ---

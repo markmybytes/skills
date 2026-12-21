@@ -1,0 +1,11 @@
+{
+  "placed": [
+    {
+      "source": "<PATH>/download/episode.mkv",
+      "destination": "<PATH>/staging/episode.mkv"
+    }
+  ],
+  "skipped": [],
+  "errors": [],
+  "job": "<PATH>/job.json"
+}

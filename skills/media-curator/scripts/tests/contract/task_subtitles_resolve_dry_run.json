@@ -1,0 +1,10 @@
+{
+  "renamed": [
+    {
+      "source": "<PATH>/staging/Show - 01.cht.srt",
+      "destination": "<PATH>/staging/Show - 01.zh-hant.srt"
+    }
+  ],
+  "errors": [],
+  "planned": 1
+}

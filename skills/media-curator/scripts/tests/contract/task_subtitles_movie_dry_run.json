@@ -1,0 +1,30 @@
+{
+  "placed": [
+    {
+      "source": "<PATH>/staging/Movie.en.zh.srt",
+      "destination": "<PATH>/library/Movie (2026)/Movie.en.srt"
+    }
+  ],
+  "skipped": [
+    "<PATH>/staging/Movie.eng.zh.srt"
+  ],
+  "unpaired": [],
+  "subtitle_collisions": [
+    {
+      "video": "<PATH>/library/Movie (2026)/Movie.mkv",
+      "sources": [
+        "<PATH>/staging/Movie.en.zh.srt",
+        "<PATH>/staging/Movie.eng.zh.srt"
+      ],
+      "normalized": "Movie.en.srt"
+    }
+  ],
+  "subtitle_locale_notes": [
+    {
+      "video": "<PATH>/library/Movie (2026)/Movie.mkv",
+      "note": "ambiguous_multi_language"
+    }
+  ],
+  "errors": [],
+  "job": "<PATH>/job.json"
+}
