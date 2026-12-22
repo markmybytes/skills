@@ -41,11 +41,14 @@
 - **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
   差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。批次 #1 於
   2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
-- **下一步**：批次 #2（D18/D19＋K 債＋task split）已實現待 commit；接着＝live canary、
-  B 軸對表、fixture 實體化、property/contract tests。
-- State: 2026-12-21 · 決定 D1–D21 完成、Q1–Q10 全解、提案 P1–P7 全採納，
-  P8／P9／P11 由 agent 於 AFK 授權下拍板（D20，待用户覆核），P10 外部待辦；
-  B 軸對表、CLI 批次、fixture 實體化未開工。
+- **下一步**：live canary（`init --live`，等有效 token＋NAS 可達）、
+  live `CONTEXT.md` 改版（NAS 通咗）、B 軸對表；iteration-2 eval
+  （收 provider facts 測判斷層）與問題框架待用户拍板。
+- State: 2026-12-22 · 決定 D1–D23 完成（D19–D21 agent 於 AFK 授權下拍板，
+  D22/D23 用户拍板；agent 拍板者標明待覆核）、Q1–Q10 全解、
+  提案 P1–P7＋P8/P9/P11 全採納（P10 dmhy 補跑外部待辦）；
+  CLI 批次 #1/#2、fixture FX-01–16、eval suite＋iteration-1
+  已落地。
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
   其餘一律提案／開放。
 
