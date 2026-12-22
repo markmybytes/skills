@@ -303,3 +303,19 @@ def test_malformed_library_root_is_usage_error(
 
     assert exc_info.value.code == 2
     assert "--library-root" in capsys.readouterr().err
+
+
+def test_live_client_build_failure_reports_config_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Env present but invalid auth config surfaces the config error text."""
+    _set_env(monkeypatch)
+    monkeypatch.setenv("MC_QBIT_AUTH", "bearer")
+    monkeypatch.setenv("MC_QBIT_PROXY_USER", "proxy")
+    monkeypatch.setenv("MC_QBIT_PROXY_PASSWORD", "secret")
+    root = _job_root(tmp_path)
+
+    assert main(["init", "--job-root", str(root), "--live"]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert any("qBittorrent client not built" in e for e in payload["errors"]), payload["errors"]

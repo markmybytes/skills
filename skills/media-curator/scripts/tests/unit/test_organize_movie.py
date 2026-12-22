@@ -94,22 +94,22 @@ def test_localized_folder_name_is_used(tmp_path: Path) -> None:
     assert destination.read_bytes() == b"media"
 
 
-def test_comparable_video_versions_block_moves(tmp_path: Path) -> None:
+def test_token_video_resolves_multi_video_ambiguity(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     source_root.mkdir()
-    (source_root / "Movie A.mkv").write_bytes(b"a" * 100)
-    (source_root / "sample.mp4").write_bytes(b"b" * 100)
+    main = source_root / "Movie A.mkv"
+    main.write_bytes(b"a" * 100)
+    sample = source_root / "sample.mp4"
+    sample.write_bytes(b"b" * 100)
 
-    result = organize_movie(source_root, library_root, "Movie (2026)")
+    result = organize_movie(source_root, library_root, "Movie (2026)", main_video="Movie A.mkv")
 
-    assert result.files_placed == []
-    assert result.extra_videos == []
-    assert result.errors == [
-        "Multiple videos found with comparable sizes: "
-        "Movie A.mkv (100 bytes), sample.mp4 (100 bytes)"
-    ]
-    assert not library_root.exists()
+    movie_dir = library_root / "Movie (2026)"
+    assert result.errors == []
+    assert result.files_placed == [(main, movie_dir / "Movie A.mkv")]
+    assert result.extra_videos == ["sample.mp4"]
+    assert result.extras == [(sample, movie_dir / "EXTRA" / "sample.mp4")]
 
 
 def test_no_video_is_an_error(tmp_path: Path) -> None:
@@ -518,7 +518,7 @@ def test_small_extra_video_moves_to_extra(tmp_path: Path) -> None:
     trailer = source_root / "trailer.mp4"
     trailer.write_bytes(b"t" * 399)
 
-    result = organize_movie(source_root, library_root, "Movie (2026)")
+    result = organize_movie(source_root, library_root, "Movie (2026)", main_video="Movie.mkv")
 
     movie_dir = library_root / "Movie (2026)"
     assert result.errors == []
@@ -529,44 +529,62 @@ def test_small_extra_video_moves_to_extra(tmp_path: Path) -> None:
     assert not trailer.exists()
 
 
-def test_largest_video_is_main_regardless_of_name(tmp_path: Path) -> None:
+def test_token_extra_video_moves_to_extra_even_when_large(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     source_root.mkdir()
-    main = source_root / "z.mkv"
+    main = source_root / "Movie.mkv"
     main.write_bytes(b"m" * 1000)
-    teaser = source_root / "a.mp4"
-    teaser.write_bytes(b"t" * 100)
+    trailer = source_root / "trailer.mp4"
+    trailer.write_bytes(b"t" * 800)
 
-    result = organize_movie(source_root, library_root, "Movie (2026)")
+    result = organize_movie(source_root, library_root, "Movie (2026)", main_video="Movie.mkv")
 
     movie_dir = library_root / "Movie (2026)"
     assert result.errors == []
-    assert result.files_placed == [(main, movie_dir / "z.mkv")]
-    assert result.extra_videos == ["a.mp4"]
-    assert result.extras == [(teaser, movie_dir / "EXTRA" / "a.mp4")]
+    assert result.files_placed == [(main, movie_dir / "Movie.mkv")]
+    assert result.extra_videos == ["trailer.mp4"]
+    assert (movie_dir / "EXTRA" / "trailer.mp4").exists()
 
 
-@pytest.mark.parametrize("other_size", [400, 800, 1000])
-def test_at_or_above_forty_percent_blocks(tmp_path: Path, other_size: int) -> None:
+def test_multiple_videos_without_main_video_error_names_all(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"
     source_root.mkdir()
     main = source_root / "Movie A.mkv"
     main.write_bytes(b"a" * 1000)
     other = source_root / "Movie B.mkv"
-    other.write_bytes(b"b" * other_size)
+    other.write_bytes(b"b" * 400)
 
     result = organize_movie(source_root, library_root, "Movie (2026)")
 
     assert result.files_placed == []
     assert result.extra_videos == []
     assert result.errors == [
-        "Multiple videos found with comparable sizes: "
-        f"Movie A.mkv (1000 bytes), Movie B.mkv ({other_size} bytes)"
+        "Multiple videos found and no main video was designated: "
+        "Movie A.mkv (1000 bytes), Movie B.mkv (400 bytes) — decide which is "
+        "the main video (tokens, runtime, user preference) and pass it via "
+        "--main-video; the other videos go to EXTRA"
     ]
     assert not library_root.exists()
     assert main.exists() and other.exists()
+
+
+def test_main_video_mismatch_lists_present_videos(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Movie A.mkv").write_bytes(b"a" * 100)
+    (source_root / "Movie B.mkv").write_bytes(b"b" * 100)
+
+    result = organize_movie(source_root, library_root, "Movie (2026)", main_video="Movie C.mkv")
+
+    assert result.files_placed == []
+    assert result.errors == [
+        "--main-video 'Movie C.mkv' does not match exactly one video in the "
+        "source tree; videos present: Movie A.mkv, Movie B.mkv"
+    ]
+    assert not library_root.exists()
 
 
 def test_dry_run_reports_extra_videos_without_moving(tmp_path: Path) -> None:
@@ -577,7 +595,9 @@ def test_dry_run_reports_extra_videos_without_moving(tmp_path: Path) -> None:
     trailer = source_root / "trailer.mp4"
     trailer.write_bytes(b"t" * 100)
 
-    result = organize_movie(source_root, library_root, "Movie (2026)", dry_run=True)
+    result = organize_movie(
+        source_root, library_root, "Movie (2026)", dry_run=True, main_video="Movie.mkv"
+    )
 
     assert result.errors == []
     assert result.extra_videos == ["trailer.mp4"]

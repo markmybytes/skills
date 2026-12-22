@@ -602,7 +602,7 @@ def test_fx05_blocks_multi_version(tmp_path: Path) -> None:
     result = organize_movie(source, library, "Frontier Melon Pan", dry_run=True)
 
     assert len(result.errors) == 1
-    assert result.errors[0].startswith("Multiple videos found with comparable sizes:")
+    assert result.errors[0].startswith("Multiple videos found and no main video was designated:")
     assert result.files_placed == []
     assert result.extras == []
     assert result.movie_root is None

@@ -196,8 +196,12 @@ Organize:
   release with no subtitles at all in `subtitle_states` and records it in
   `Context` — never a `Done` blocker. Full rules:
   `references/formats.md` (§Subtitles).
-- Movies with multiple videos: largest is the main video. Others under
-  40% of the main go to `EXTRA/`. Comparable sizes block for the user.
+- Movies with multiple videos: the agent decides which is the main video
+  (junk tokens, runtime, user preference) and passes `--main-video`.
+  Every other video goes to `EXTRA/`. The CLI never guesses. Several
+  videos without `--main-video` is a stop condition. Guideline when
+  asking the user: others under 40% of the largest are plausibly extras,
+  comparable sizes are competing versions.
 - Run `task sync` after applying. For movies the positional path is the
   library parent. `candidate_root` is `<parent>/<movie-folder>`.
 

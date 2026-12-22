@@ -170,6 +170,7 @@ def organize_movie(
     *,
     dry_run: bool = False,
     place_subtitles: bool = True,
+    main_video: str | None = None,
 ) -> MovieOrganizeResult:
     """Place one movie video into ``library_root/folder_name``.
 
@@ -183,6 +184,11 @@ def organize_movie(
     untouched for the standalone ``task subtitles movie`` step. With it off no
     subtitle is touched or reported. Each placed video gets a report-only
     three-state subtitle label in ``subtitle_states``.
+
+    ``main_video`` is required when the source tree holds several videos: the
+    agent classifies the tree (tokens, runtime, user preference) and designates
+    the main video by exact filename; every other video is archived under
+    ``EXTRA``. With a single video the parameter is ignored.
     """
     error = folder_name_error(folder_name)
     if error is not None:
@@ -206,32 +212,32 @@ def organize_movie(
     extra_videos: list[Path] = []
     if len(videos) == 1:
         video = videos[0]
+    elif main_video is None:
+        detail = ", ".join(f"{path.name} ({path.stat().st_size} bytes)" for path in videos)
+        return MovieOrganizeResult(
+            files_placed=[],
+            extras=[],
+            errors=[
+                "Multiple videos found and no main video was designated: "
+                f"{detail} — decide which is the main video (tokens, runtime, "
+                "user preference) and pass it via --main-video; the other "
+                "videos go to EXTRA"
+            ],
+        )
     else:
-        sizes: dict[Path, int] = {}
-        for path in videos:
-            try:
-                sizes[path] = path.stat().st_size
-            except OSError as exc:
-                return MovieOrganizeResult(
-                    files_placed=[], extras=[], errors=[f"{path.name}: {exc}"]
-                )
-        video = max(videos, key=lambda path: sizes[path])
-        main_size = sizes[video]
-        blocked: list[Path] = []
-        for path in videos:
-            if path == video:
-                continue
-            if sizes[path] * 100 < main_size * 40:
-                extra_videos.append(path)
-            else:
-                blocked.append(path)
-        if blocked:
-            detail = ", ".join(f"{path.name} ({sizes[path]} bytes)" for path in videos)
+        matches = [path for path in videos if path.name == main_video]
+        if len(matches) != 1:
+            known = ", ".join(path.name for path in videos)
             return MovieOrganizeResult(
                 files_placed=[],
                 extras=[],
-                errors=[f"Multiple videos found with comparable sizes: {detail}"],
+                errors=[
+                    f"--main-video {main_video!r} does not match exactly one "
+                    f"video in the source tree; videos present: {known}"
+                ],
             )
+        video = matches[0]
+        extra_videos = [path for path in videos if path != video]
 
     movie_dir = library_root / folder_name
     destination_video = movie_dir / video.name

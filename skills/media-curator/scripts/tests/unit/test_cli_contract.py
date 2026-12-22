@@ -515,6 +515,8 @@ def _build_task_organize_movie_dry_run(
             str(library),
             "--folder-name",
             "Movie (2026)",
+            "--main-video",
+            "Movie.mkv",
             "--job",
             str(job),
             "--dry-run",

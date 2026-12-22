@@ -271,6 +271,12 @@ def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("candidate_root", type=Path)
     parser.add_argument("--folder-name", required=True)
     parser.add_argument("--job", type=Path, required=True)
+    parser.add_argument(
+        "--main-video",
+        default=None,
+        help="exact filename of the main video; required when the staging "
+        "tree holds several videos, ignored with a single video",
+    )
     parser.add_argument("--dry-run", action="store_true")
 
 
@@ -831,17 +837,20 @@ def _run_status(args: argparse.Namespace) -> int:
 def _run_init(args: argparse.Namespace) -> int:
     notion_client = None
     qbit_client = None
+    build_errors: list[str] = []
     if args.live:
         if os.environ.get("MC_NOTION_TOKEN"):
             try:
                 notion_client = _notion_client()
-            except ValueError:
+            except ValueError as exc:
                 notion_client = None
+                build_errors.append(f"Notion client not built: {exc}")
         if os.environ.get("MC_QBIT_URL"):
             try:
                 qbit_client = _qbit_client()
-            except ValueError:
+            except ValueError as exc:
                 qbit_client = None
+                build_errors.append(f"qBittorrent client not built: {exc}")
     report = run_init(
         args.job_root,
         dict(args.library_root),
@@ -849,6 +858,7 @@ def _run_init(args: argparse.Namespace) -> int:
         notion_client=notion_client,
         qbit_client=qbit_client,
     )
+    report.errors.extend(build_errors)
     _emit(report.to_dict())
     return 1 if report.errors else 0
 
@@ -1278,6 +1288,7 @@ def _run_organize_movie(args: argparse.Namespace) -> int:
         args.candidate_root,
         args.folder_name,
         dry_run=args.dry_run,
+        main_video=args.main_video,
     )
     payload: dict[str, Any] = {
         "files_placed": [

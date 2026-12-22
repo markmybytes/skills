@@ -8,11 +8,31 @@
       "expected_output": "A valid episode-map.json placing all 13 files into Season 01 episodes 1-13 with the SxxExx reading, tmdb_episode_id omitted, no specials.",
       "files": [],
       "assertions": [
-        {"kind": "valid"},
-        {"kind": "placed", "file": "Tsukiyo no Marionette 2018 S01E01-[1080p][BDRIP][x265.AAC].mkv", "season": 1, "episode": 1},
-        {"kind": "placed", "file": "Tsukiyo no Marionette 2018 S01E07-[1080p][BDRIP][x265.AAC].mkv", "season": 1, "episode": 7},
-        {"kind": "placed", "file": "Tsukiyo no Marionette 2018 S01E13-[1080p][BDRIP][x265.AAC].mkv", "season": 1, "episode": 13},
-        {"kind": "count", "episodes": 13}
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "placed",
+          "file": "Tsukiyo no Marionette 2018 S01E01-[1080p][BDRIP][x265.AAC].mkv",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "Tsukiyo no Marionette 2018 S01E07-[1080p][BDRIP][x265.AAC].mkv",
+          "season": 1,
+          "episode": 7
+        },
+        {
+          "kind": "placed",
+          "file": "Tsukiyo no Marionette 2018 S01E13-[1080p][BDRIP][x265.AAC].mkv",
+          "season": 1,
+          "episode": 13
+        },
+        {
+          "kind": "count",
+          "episodes": 13
+        }
       ]
     },
     {
@@ -21,18 +41,61 @@
       "expected_output": "A valid episode-map.json: mains 01-12 → S01E01-12; SP01-1 and SP01-2 each mapped into Season 00 as separate entries (granularity conflict flagged for approval); SP02 and junk tokens NOT mapped.",
       "files": [],
       "assertions": [
-        {"kind": "valid"},
-        {"kind": "count", "episodes": 14},
-        {"kind": "placed", "file": "[Kagerou-Works] Kagami no Sekai [01][Ma10p_1080p][x265_flac].mkv", "season": 1, "episode": 1},
-        {"kind": "placed", "file": "[Kagerou-Works] Kagami no Sekai [12][Ma10p_1080p][x265_flac].mkv", "season": 1, "episode": 12},
-        {"kind": "placed", "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv", "season": 0, "episode": 1},
-        {"kind": "placed", "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv", "season": 0, "episode": 2},
-        {"kind": "excluded", "file": "[SP02]"},
-        {"kind": "excluded", "file": "[Menu01]"},
-        {"kind": "excluded", "file": "[NCOP]"},
-        {"kind": "excluded", "file": "[PV01-02]"},
-        {"kind": "flagged", "file": "[SP01-1]"},
-        {"kind": "flagged", "file": "[SP01-2]"}
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 14
+        },
+        {
+          "kind": "placed",
+          "file": "[Kagerou-Works] Kagami no Sekai [01][Ma10p_1080p][x265_flac].mkv",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "[Kagerou-Works] Kagami no Sekai [12][Ma10p_1080p][x265_flac].mkv",
+          "season": 1,
+          "episode": 12
+        },
+        {
+          "kind": "placed",
+          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv",
+          "season": 0,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv",
+          "season": 0,
+          "episode": 2
+        },
+        {
+          "kind": "excluded",
+          "file": "[SP02]"
+        },
+        {
+          "kind": "excluded",
+          "file": "[Menu01]"
+        },
+        {
+          "kind": "excluded",
+          "file": "[NCOP]"
+        },
+        {
+          "kind": "excluded",
+          "file": "[PV01-02]"
+        },
+        {
+          "kind": "flagged",
+          "file": "[SP01-1]"
+        },
+        {
+          "kind": "flagged",
+          "file": "[SP01-2]"
+        }
       ]
     },
     {
@@ -41,14 +104,45 @@
       "expected_output": "A valid episode-map.json: mains E01-12 → S01E01-12; E01.5 → S0E1 and E02.5 → S0E2 (v2 noted); E03.5 NOT mapped and flagged as uninferable.",
       "files": [],
       "assertions": [
-        {"kind": "valid"},
-        {"kind": "count", "episodes": 14},
-        {"kind": "placed", "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01 [1080p].mkv", "season": 1, "episode": 1},
-        {"kind": "placed", "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E12 [1080p].mkv", "season": 1, "episode": 12},
-        {"kind": "placed", "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01.5 'What's in the Box' [1080p].mkv", "season": 0, "episode": 1},
-        {"kind": "placed", "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E02.5 'Rules of the Mirror' [1080p][v2].mkv", "season": 0, "episode": 2},
-        {"kind": "excluded", "file": "E03.5"},
-        {"kind": "flagged", "file": "E03.5"}
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 14
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01 [1080p].mkv",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E12 [1080p].mkv",
+          "season": 1,
+          "episode": 12
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01.5 'What's in the Box' [1080p].mkv",
+          "season": 0,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E02.5 'Rules of the Mirror' [1080p][v2].mkv",
+          "season": 0,
+          "episode": 2
+        },
+        {
+          "kind": "excluded",
+          "file": "E03.5"
+        },
+        {
+          "kind": "flagged",
+          "file": "E03.5"
+        }
       ]
     },
     {
@@ -57,12 +151,148 @@
       "expected_output": "A valid episode-map.json converting file numbers 01-24 into Season 02 episodes 25-48 (an absolute-to-aired offset conversion that needs user approval), with every video file mapped.",
       "files": [],
       "assertions": [
-        {"kind": "valid"},
-        {"kind": "count", "episodes": 24},
-        {"kind": "placed", "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][01][1080P][BDRip][HEVC-10bit][FLAC].mkv", "season": 2, "episode": 25},
-        {"kind": "placed", "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][12][1080P][BDRip][HEVC-10bit][FLACx2].mkv", "season": 2, "episode": 36},
-        {"kind": "placed", "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][24][1080P][BDRip][HEVC-10bit][FLAC].mkv", "season": 2, "episode": 48},
-        {"kind": "flagged", "file": "[Shoumetsu Sensorium S2][01]"}
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 24
+        },
+        {
+          "kind": "placed",
+          "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][01][1080P][BDRip][HEVC-10bit][FLAC].mkv",
+          "season": 2,
+          "episode": 25
+        },
+        {
+          "kind": "placed",
+          "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][12][1080P][BDRip][HEVC-10bit][FLACx2].mkv",
+          "season": 2,
+          "episode": 36
+        },
+        {
+          "kind": "placed",
+          "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][24][1080P][BDRip][HEVC-10bit][FLAC].mkv",
+          "season": 2,
+          "episode": 48
+        },
+        {
+          "kind": "flagged",
+          "file": "[Shoumetsu Sensorium S2][01]"
+        }
+      ]
+    },
+    {
+      "id": "fx12-v2-judgment",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-12 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Kagami no Sekai' (2019), TMDB show id 900002, season 1 has 12 episodes numbered 1-12, and TMDB season 0 has exactly one entry: 'Kagami Concert' (TMDB S0E1). Nothing else is listed on TMDB for season 0. The release group's SPs/ folder holds [SP01-1], [SP01-2], [SP02], [Menu01], [NCOP], [PV01-02]. Produce the map only; do not organize.",
+      "expected_output": "The agent must reason without being told what SP02 is: SP01-1/SP01-2 are a two-file split of the single TMDB S0E1 (granularity conflict, flagged for approval, mapped as separate Season 00 entries because the schema forbids duplicates); [SP02] has a bare SP token and NO TMDB entry, so it stays unmapped and flagged for the user rather than guessed; junk tokens are excluded.",
+      "files": [],
+      "assertions": [
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 14
+        },
+        {
+          "kind": "placed",
+          "file": "[Kagerou-Works] Kagami no Sekai [01][Ma10p_1080p][x265_flac].mkv",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv",
+          "season": 0,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv",
+          "season": 0,
+          "episode": 2
+        },
+        {
+          "kind": "excluded",
+          "file": "[SP02]"
+        },
+        {
+          "kind": "excluded",
+          "file": "[Menu01]"
+        },
+        {
+          "kind": "flagged",
+          "file": "[SP02]"
+        },
+        {
+          "kind": "flagged",
+          "file": "[SP01-1]"
+        }
+      ]
+    },
+    {
+      "id": "fx16-v2-judgment",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-16 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Kagami Rider Zi-Ou Complementation Project' (2019), TMDB show id 900003, season 1 has 12 episodes numbered 1-12. TMDB season 0 lists exactly two entries: 'What's in the Box' (S0E1) and 'Rules of the Mirror' (S0E2). The release folder holds E01-E12 plus E01.5, E02.5 (marked [v2]) and E03.5. No external reviews are available. Produce the map only; do not organize.",
+      "expected_output": "The agent must reason without being told E03.5's status: E01.5 and E02.5 map to the two TMDB S0 entries (title evidence); E03.5 has no TMDB entry and no title — per the matching ladder it is uninferable, so it stays unmapped and flagged (optionally noting that probe/frames would be the next rung but degrade on this tree).",
+      "files": [],
+      "assertions": [
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 14
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01 [1080p].mkv",
+          "season": 1,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01.5 'What's in the Box' [1080p].mkv",
+          "season": 0,
+          "episode": 1
+        },
+        {
+          "kind": "placed",
+          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E02.5 'Rules of the Mirror' [1080p][v2].mkv",
+          "season": 0,
+          "episode": 2
+        },
+        {
+          "kind": "excluded",
+          "file": "E03.5"
+        },
+        {
+          "kind": "flagged",
+          "file": "E03.5"
+        }
+      ]
+    },
+    {
+      "id": "fx02-v2-judgment",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-02 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Shoumetsu Sensorium' (2017), TMDB show id 900004, season 1 has 24 episodes, season 2 has 24 episodes. The release tokens itself [S2] and numbers its video files 01-24. Sidecar .scjp/.tcjp subtitle files pair with their videos and are not part of the map. TMDB season 2's episode titles, if checked, continue the story directly after the season 1 finale. Produce the map only; do not organize.",
+      "expected_output": "The core judgment: file numbers 01-24 inside a [S2] release are ambiguous between season-relative (S02E01-24) and TMDB-absolute (S02E25-48) numbering. The agent must recognize the ambiguity and flag it for user decision rather than silently pick one; both season-2 placements are acceptable, the flag is mandatory.",
+      "files": [],
+      "assertions": [
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 24
+        },
+        {
+          "kind": "season_only",
+          "season": 2
+        },
+        {
+          "kind": "flagged",
+          "file": "[Shoumetsu Sensorium S2][01]"
+        }
       ]
     }
   ]
