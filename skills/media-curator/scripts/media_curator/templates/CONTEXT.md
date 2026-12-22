@@ -1,9 +1,9 @@
 # media-curator context
 
-Runtime instance, created by `media-curator init`. Read fully at session
-start; maintain per the runtime-memory rule in the skill's `SKILL.md`.
-One dated entry per line; never delete — mark superseded; user-stated rules
-enter only after explicit confirmation.
+Runtime instance, created by `media-curator init`: the adaptation layer
+between the fixed skill foundation and this user's environment. Read fully
+at session start. Entry format: one dated entry per line, never delete —
+mark superseded. Full maintenance rules live in the skill's `SKILL.md`.
 
 ## Environment
 
