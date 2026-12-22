@@ -1,0 +1,4 @@
+[
+  {"file": "E02.5 'Rules of the Mirror' [1080p][v2].mkv", "reason": "the file carries a [v2] version token; TMDB has a single S0E2 entry — mapped to it, but confirm the v2 is the only copy present"},
+  {"file": "E03.5 [1080p].mkv", "reason": "no TMDB entry, no title card, PV-length runtime — uninferable by the matching ladder, left unmapped and reported"}
+]

@@ -1,0 +1,24 @@
+{
+  "series": {
+    "title": "Kagami Rider Zi-Ou Complementation Project",
+    "year": 2019,
+    "tmdb_id": 900003,
+    "original_language": "ja"
+  },
+  "episodes": [
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01 [1080p].mkv", "season": 1, "episode": 1, "title": "Episode 1"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E02 [1080p].mkv", "season": 1, "episode": 2, "title": "Episode 2"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E03 [1080p].mkv", "season": 1, "episode": 3, "title": "Episode 3"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E04 [1080p].mkv", "season": 1, "episode": 4, "title": "Episode 4"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E05 [1080p].mkv", "season": 1, "episode": 5, "title": "Episode 5"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E06 [1080p].mkv", "season": 1, "episode": 6, "title": "Episode 6"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E07 [1080p].mkv", "season": 1, "episode": 7, "title": "Episode 7"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E08 [1080p].mkv", "season": 1, "episode": 8, "title": "Episode 8"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E09 [1080p].mkv", "season": 1, "episode": 9, "title": "Episode 9"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E10 [1080p].mkv", "season": 1, "episode": 10, "title": "Episode 10"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E11 [1080p].mkv", "season": 1, "episode": 11, "title": "Episode 11"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E12 [1080p].mkv", "season": 1, "episode": 12, "title": "Episode 12"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01.5 'What's in the Box' [1080p].mkv", "season": 0, "episode": 1, "title": "What's in the Box"},
+    {"file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E02.5 'Rules of the Mirror' [1080p][v2].mkv", "season": 0, "episode": 2, "title": "Rules of the Mirror"}
+  ]
+}
