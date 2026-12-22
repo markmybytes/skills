@@ -167,6 +167,17 @@ SPs 入面可以有電影、有獨立短篇系列、有母 show 特集，三種�
 目的：將非主季影片（fractional／具名 OVA／OAD folder／mini-series）映射到
 TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 
+**offset 映射兩條硬前提（2026-12-22，iteration-2 eval 教訓）**：
+
+1. offset 集數（mini-series → S0E25+ 之类）必須有 TMDB 母 show S0 listing
+   直接證實嗰組集號先准映射。冇 listing＝集號係虛構 → 唔入 map，
+   flag 等用户／等 TMDB 證據。
+2. 映射前先證明 mini-series 屬於母 show（TMDB 母 S0 有 listing 或官方
+   來源講明）。證明唔到係另一套 show → 完全唔入呢個 map——
+   episode-map 一個檔＝一個 series，跨 show 檔案係另一 release 嘅事
+   （task split／獨立 Notion row）。羊的呢喃 案：同 release group
+   唔等於同一 show。
+
 **信號階梯（優先次序）**：
 
 1. **檔名顯式標題**（最強）：`OVA - Moments`、`00 OVA` → 直接對 TMDB S0

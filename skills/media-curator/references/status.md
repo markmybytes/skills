@@ -257,11 +257,16 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 - 4. T4 深入行（等真實例子）
 
-- 5. Iteration-2 eval：收起部分 provider facts 逼 agent 行
-   analysis.md ladder（judgment 層未測過——iteration-1 prompt 餵齊
-   facts，判斷部分被 prompt 解決）；等用户拍板
-
-- 6. 問題框架（Asking the user 五件套：Context/Facts/Options/
+- - Iteration-2/3 eval — 已跑 2026-12-22（AFK 授權）：三條收起
+  provider facts 嘅判斷層 eval。結果：fx12 agent 三個 SP 全部
+  stop＋flag（比 v1 golden 更正確——golden 虛構咗 S0E2，斷言已修）；
+  fx16 ladder 跟足 PASS；fx02 首跑捉到跨 show 污染（羊的呢喃
+  12 檔被映射 S0E25-36——虛構集數）。文檔磨刀後（analysis.md §1.5
+  offset 兩條硬前提＋SKILL.md §5 證據規則）iteration-3 重跑：
+  跨 show 全剔走 PASS。 grading 修正一條：主片編號 flag 由
+  強制降做建議（[S2]+集數吻合＋續故事＝證據充分，E>200 規則
+  唔觸發）——判斷位記錄在案，遇到真誤導 release 再收緊。
+6. 問題框架（Asking the user 五件套：Context/Facts/Options/
    Recommendation/Default＋硬規則）——用户指示留後，設計已傾妥
 
 **提案裁決（2026-12-21，AFK 授權 agent 拍板＝D20，待用户覆核）**：

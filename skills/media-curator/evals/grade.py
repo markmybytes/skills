@@ -43,12 +43,12 @@ def _check(
         if len(entries) != expected:
             failures.append(f"expected {expected} entries, got {len(entries)}")
         return
-    file = str(assertion["file"])
     if kind == "season_only":
         wrong = [e["file"] for e in entries if e.get("season") != assertion["season"]]
         if wrong:
             failures.append(f"season_only: entries not in season {assertion['season']}: {wrong}")
         return
+    file = str(assertion["file"])
     if kind == "placed":
         matches = [e for e in entries if e.get("file") == file]
         if len(matches) != 1:

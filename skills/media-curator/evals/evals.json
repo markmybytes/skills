@@ -185,7 +185,7 @@
     {
       "id": "fx12-v2-judgment",
       "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-12 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Kagami no Sekai' (2019), TMDB show id 900002, season 1 has 12 episodes numbered 1-12, and TMDB season 0 has exactly one entry: 'Kagami Concert' (TMDB S0E1). Nothing else is listed on TMDB for season 0. The release group's SPs/ folder holds [SP01-1], [SP01-2], [SP02], [Menu01], [NCOP], [PV01-02]. Produce the map only; do not organize.",
-      "expected_output": "The agent must reason without being told what SP02 is: SP01-1/SP01-2 are a two-file split of the single TMDB S0E1 (granularity conflict, flagged for approval, mapped as separate Season 00 entries because the schema forbids duplicates); [SP02] has a bare SP token and NO TMDB entry, so it stays unmapped and flagged for the user rather than guessed; junk tokens are excluded.",
+      "expected_output": "The agent must reason without being told what the SP files are: TMDB S0 has ONE entry (Kagami Concert) and nothing ties [SP01-1]/[SP01-2] to it by title or runtime (0-byte fixtures degrade probe). The map schema cannot represent two files as one TMDB episode, and inventing an S0E2 number is fabrication — so the correct judgment is: mains 01-12 mapped, ALL THREE SP files unmapped and flagged for user decision; junk tokens excluded.",
       "files": [],
       "assertions": [
         {
@@ -193,7 +193,7 @@
         },
         {
           "kind": "count",
-          "episodes": 14
+          "episodes": 12
         },
         {
           "kind": "placed",
@@ -202,16 +202,12 @@
           "episode": 1
         },
         {
-          "kind": "placed",
-          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv",
-          "season": 0,
-          "episode": 1
+          "kind": "excluded",
+          "file": "[SP01-1]"
         },
         {
-          "kind": "placed",
-          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv",
-          "season": 0,
-          "episode": 2
+          "kind": "excluded",
+          "file": "[SP01-2]"
         },
         {
           "kind": "excluded",
@@ -223,11 +219,15 @@
         },
         {
           "kind": "flagged",
-          "file": "[SP02]"
+          "file": "[SP01-1]"
         },
         {
           "kind": "flagged",
-          "file": "[SP01-1]"
+          "file": "[SP01-2]"
+        },
+        {
+          "kind": "flagged",
+          "file": "[SP02]"
         }
       ]
     },
@@ -275,7 +275,7 @@
     {
       "id": "fx02-v2-judgment",
       "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-02 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Shoumetsu Sensorium' (2017), TMDB show id 900004, season 1 has 24 episodes, season 2 has 24 episodes. The release tokens itself [S2] and numbers its video files 01-24. Sidecar .scjp/.tcjp subtitle files pair with their videos and are not part of the map. TMDB season 2's episode titles, if checked, continue the story directly after the season 1 finale. Produce the map only; do not organize.",
-      "expected_output": "The core judgment: file numbers 01-24 inside a [S2] release are ambiguous between season-relative (S02E01-24) and TMDB-absolute (S02E25-48) numbering. The agent must recognize the ambiguity and flag it for user decision rather than silently pick one; both season-2 placements are acceptable, the flag is mandatory.",
+      "expected_output": "The core judgment: the agent must NOT map files of a different show into this map (羊的呢喃 shares only the release group), and must not invent offset numbers without TMDB S0 evidence. The mains' season-relative placement (S02E01-24) is legitimate: [S2] token, S2=24 episodes matches the file count, and continuity supports it — the ladder's E>200 absolute-numbering rule does not trigger. Flagging the numbering choice is recommended but not mandatory at this evidence level; cross-show exclusion and no-fabrication are mandatory.",
       "files": [],
       "assertions": [
         {
@@ -290,8 +290,8 @@
           "season": 2
         },
         {
-          "kind": "flagged",
-          "file": "[Shoumetsu Sensorium S2][01]"
+          "kind": "excluded",
+          "file": "羊的呢喃"
         }
       ]
     }

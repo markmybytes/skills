@@ -166,9 +166,15 @@ The status↔stage↔task table lives in `references/workflow.md`.
    source URLs, title, release date, sequence, and confidence per item.
    `probe` and `frames` supply the runtime and visual evidence. Both
    degrade gracefully without ffmpeg.
-4. The user approves Season 00, absolute conversions, merged episodes, and
+4. Every episode number needs evidence. No TMDB listing for an offset
+   means the number would be fabricated: leave the file unmapped and
+   flag it. Files of a different show never enter the map — one map is
+   one series (§1.5 offset hard rules). If provider facts leave the
+   numbering choice open (season-relative vs absolute), flag it for the
+   user instead of picking silently.
+5. The user approves Season 00, absolute conversions, merged episodes, and
    low-confidence mappings. Stop rather than guess.
-5. Set `狀態 = 整理中` after approval (§3 pattern).
+6. Set `狀態 = 整理中` after approval (§3 pattern).
 
 `episode-map.series.year` is the show year. Notion `發佈年份` is the
 season or movie release year. Never copy one into the other.
