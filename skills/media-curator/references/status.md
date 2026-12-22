@@ -222,8 +222,10 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
     佢自家 pdf skill 314 行、skill-creator 485——pipeline skill
     261 屬正常密度）；② >100 行 reference 補 TOC（官方要求，
     formats／analysis／status／workflow 四檔齊）；③ trigger eval set
-    授權撰寫：`evals/trigger-eval.json`（20 條，10 正／10 near-miss
-    負例）——未跑（host 觸發機制各異，待對應 host 跑 3× 觸發率）；
+    曾撰寫後於 2026-12-22 應用户裁決刪除——單用戶顯式驅動階段
+    觸發風險唔咬（undertrigger 代價＝一句話可見可補），
+    情境統計（Vercel 56% undertrigger）係 framework-knowledge
+    skill 嘅情境，唔適用；公開發佈嗰日重寫；
     ④ 驗證結論：現行結構同官方 guidance 全面對齊（progressive
     disclosure 三層、references 一層深、§級指針、單一術語、
     description 推銷式列舉）。
