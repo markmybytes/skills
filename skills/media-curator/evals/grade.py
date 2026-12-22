@@ -28,7 +28,13 @@ from media_curator.mapping import MappingError, load  # noqa: E402
 EVALS = Path(__file__).resolve().parent / "evals.json"
 
 
-def _check(assertion: dict[str, object], entries: list[dict[str, object]], failures: list[str], notes: list[dict[str, object]]) -> None:
+def _check(
+    assertion: dict[str, object],
+    entries: list[dict[str, object]],
+    failures: list[str],
+    notes: list[dict[str, object]],
+    fixture: Path | None,
+) -> None:
     kind = assertion["kind"]
     if kind == "valid":
         return
@@ -43,6 +49,8 @@ def _check(assertion: dict[str, object], entries: list[dict[str, object]], failu
         if len(matches) != 1:
             failures.append(f"placed: file not mapped exactly once: {file}")
             return
+        if fixture is not None and not (fixture / file).exists():
+            failures.append(f"placed: mapped file does not exist under fixture root: {file}")
         entry = matches[0]
         if entry.get("season") != assertion["season"]:
             failures.append(f"placed: {file}: season {entry.get('season')} != {assertion['season']}")
@@ -70,6 +78,7 @@ def main() -> int:
     parser.add_argument("map", type=Path)
     parser.add_argument("eval_id")
     parser.add_argument("--notes", type=Path, default=None, help="mapping-notes.json sidecar with approval flags")
+    parser.add_argument("--fixture", type=Path, default=None, help="staging root to verify every mapped file exists")
     args = parser.parse_args()
 
     suite = json.loads(EVALS.read_text(encoding="utf-8"))
@@ -83,6 +92,10 @@ def main() -> int:
     try:
         episode_map = load(args.map)
         entries = [dict(file=e.file, season=e.season, episode=e.episode, episode_end=e.episode_end) for e in episode_map.episodes]
+        if args.fixture is not None:
+            missing = [e.file for e in episode_map.episodes if not (args.fixture / e.file).exists()]
+            if missing:
+                failures.append(f"mapped files missing under fixture root: {missing}")
     except (MappingError, OSError, json.JSONDecodeError) as exc:
         failures.append(f"map failed CLI validation: {exc}")
 
@@ -100,7 +113,7 @@ def main() -> int:
                 failures.append(f"cannot read notes: {exc}")
 
     for assertion in spec["assertions"]:
-        _check(assertion, entries, failures, notes)  # type: ignore[arg-type]
+        _check(assertion, entries, failures, notes, args.fixture)  # type: ignore[arg-type]
 
     if failures:
         print("FAIL")
