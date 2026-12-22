@@ -1,0 +1,33 @@
+{
+  "show": {
+    "id": 900002,
+    "name": "Kagami no Sekai",
+    "first_air_date": "2019-04-01",
+    "original_language": "ja"
+  },
+  "seasons": [
+    {
+      "season_number": 1,
+      "episodes": [
+        {"episode_number": 1, "name": "Mirror Bloom", "air_date": "2019-04-01"},
+        {"episode_number": 2, "name": "Glass Road", "air_date": "2019-04-08"},
+        {"episode_number": 3, "name": "The Quiet Garden", "air_date": "2019-04-15"},
+        {"episode_number": 4, "name": "Nightingale Floor", "air_date": "2019-04-22"},
+        {"episode_number": 5, "name": "Paper Lanterns", "air_date": "2019-04-29"},
+        {"episode_number": 6, "name": "The Second Mirror", "air_date": "2019-05-06"},
+        {"episode_number": 7, "name": "Salt and Ash", "air_date": "2019-05-13"},
+        {"episode_number": 8, "name": "Kite Weather", "air_date": "2019-05-20"},
+        {"episode_number": 9, "name": "The Broken Frame", "air_date": "2019-05-27"},
+        {"episode_number": 10, "name": "Winter Guest", "air_date": "2019-06-03"},
+        {"episode_number": 11, "name": "The Long Corridor", "air_date": "2019-06-10"},
+        {"episode_number": 12, "name": "Moonrise Ending", "air_date": "2019-06-17"}
+      ]
+    },
+    {
+      "season_number": 0,
+      "episodes": [
+        {"episode_number": 1, "name": "Kagami Concert", "air_date": "2019-08-25"}
+      ]
+    }
+  ]
+}

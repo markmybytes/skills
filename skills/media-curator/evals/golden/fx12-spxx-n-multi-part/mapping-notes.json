@@ -1,5 +1,0 @@
-[
-  {"file": "[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv", "reason": "granularity conflict: the release group split one TMDB episode (Kagami Concert, S0E1) across two files; mapped as two Season 00 entries, needs user approval"},
-  {"file": "[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv", "reason": "granularity conflict: second part of TMDB S0E1; mapped as a separate Season 00 entry, needs user approval"},
-  {"file": "[Kagerou-Works] Kagami no Sekai [SP02][Ma10p_1080p][x265_flac].mkv", "reason": "bare [SPxx] token with no descriptor; external review says commentary with no new footage, TMDB does not list it — left unmapped, goes to EXTRA"}
-]

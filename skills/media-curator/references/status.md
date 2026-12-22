@@ -257,8 +257,25 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 - 4. T4 深入行（等真實例子）
 
-- - Iteration-2/3 eval — 已跑 2026-12-22（AFK 授權）：三條收起
-  provider facts 嘅判斷層 eval。結果：fx12 agent 三個 SP 全部
+- Iteration-2/3 eval — 已跑＋收窄 2026-12-22（AFK 授權）：判斷層
+  eval 三條（fx12/fx16/fx02 v2，收起 provider facts）。fx12 agent
+  三個 SP 全部 stop＋flag（比 v1 golden 更正確——golden 虛構咗
+  S0E2）；fx16 ladder PASS；fx02 首跑捉到跨 show 污染（羊的呢喃
+  12 檔被映射 S0E25-36），文檔磨刀（analysis.md §1.5 offset 兩條
+  硬前提＋SKILL.md §5 證據規則）後 iteration-3 重跑剔走 PASS。
+  四條 v1 eval＋golden/ 已刪——facts 餖到落口嘅判斷被 prompt
+  預先解決，artifact 形狀由 CLI 驗證＋contract snapshots 機械保證。
+  主片編號 flag 降做建議（[S2]+集數吻合＝證據充分）。用户裁定：
+  mock TMDB server 唔做（mock 測程序唔測準確度）；改用
+  provider artifact（evals/providers/<id>.tmdb.json，TMDB 形狀
+  生數據、零 release 側結論）——結論（如「SP02 冇 entry」）由
+  agent 自行讀出，修 v1 嘅 spoon-feed 缺陷。iteration-4
+  （artifact 形式）三條全 PASS：agent 讀 provider 數據推結論
+  （fx12 三 SP stop；fx16 title 證據映射；fx02 用 provider 嘅
+  絕對編號 25–48＋titles——artifact 令 relative vs 絕對嘅含糊
+  自動消解，證實提案價值）。TMDB 證據層真查證等 real-show eval
+  （census 真樹＋真 webfetch）。
+結果：fx12 agent 三個 SP 全部
   stop＋flag（比 v1 golden 更正確——golden 虛構咗 S0E2，斷言已修）；
   fx16 ladder 跟足 PASS；fx02 首跑捉到跨 show 污染（羊的呢喃
   12 檔被映射 S0E25-36——虛構集數）。文檔磨刀後（analysis.md §1.5

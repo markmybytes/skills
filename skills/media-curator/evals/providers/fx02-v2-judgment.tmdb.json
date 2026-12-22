@@ -1,0 +1,68 @@
+{
+  "show": {
+    "id": 900004,
+    "name": "Shoumetsu Sensorium",
+    "first_air_date": "2017-04-05",
+    "original_language": "ja"
+  },
+  "seasons": [
+    {
+      "season_number": 1,
+      "episodes": [
+        {"episode_number": 1, "name": "First Signal", "air_date": "2017-04-05"},
+        {"episode_number": 2, "name": "Vanishing Point", "air_date": "2017-04-12"},
+        {"episode_number": 3, "name": "Static Garden", "air_date": "2017-04-19"},
+        {"episode_number": 4, "name": "The Missing Chord", "air_date": "2017-04-26"},
+        {"episode_number": 5, "name": "Frequency 5", "air_date": "2017-05-03"},
+        {"episode_number": 6, "name": "Ghost Antenna", "air_date": "2017-05-10"},
+        {"episode_number": 7, "name": "Tuning Fork", "air_date": "2017-05-17"},
+        {"episode_number": 8, "name": "The Borrowed Wave", "air_date": "2017-05-24"},
+        {"episode_number": 9, "name": "Amplified Silence", "air_date": "2017-05-31"},
+        {"episode_number": 10, "name": "Interference", "air_date": "2017-06-07"},
+        {"episode_number": 11, "name": "The Last Broadcast", "air_date": "2017-06-14"},
+        {"episode_number": 12, "name": "Signal Lost", "air_date": "2017-06-21"},
+        {"episode_number": 13, "name": "Detour", "air_date": "2017-07-05"},
+        {"episode_number": 14, "name": "Relay Station", "air_date": "2017-07-12"},
+        {"episode_number": 15, "name": "The Second Choir", "air_date": "2017-07-19"},
+        {"episode_number": 16, "name": "Carrier Wave", "air_date": "2017-07-26"},
+        {"episode_number": 17, "name": "Null Point", "air_date": "2017-08-02"},
+        {"episode_number": 18, "name": "The Empty Stage", "air_date": "2017-08-09"},
+        {"episode_number": 19, "name": "Echoes", "air_date": "2017-08-16"},
+        {"episode_number": 20, "name": "Sideband", "air_date": "2017-08-23"},
+        {"episode_number": 21, "name": "The Fading Chorus", "air_date": "2017-08-30"},
+        {"episode_number": 22, "name": "Dead Air", "air_date": "2017-09-06"},
+        {"episode_number": 23, "name": "Reprise", "air_date": "2017-09-13"},
+        {"episode_number": 24, "name": "Sensation", "air_date": "2017-09-20"}
+      ]
+    },
+    {
+      "season_number": 2,
+      "episodes": [
+        {"episode_number": 25, "name": "Aftermath", "air_date": "2018-10-03"},
+        {"episode_number": 26, "name": "New Signal", "air_date": "2018-10-10"},
+        {"episode_number": 27, "name": "The Vanished Choir", "air_date": "2018-10-17"},
+        {"episode_number": 28, "name": "Static Bloom", "air_date": "2018-10-24"},
+        {"episode_number": 29, "name": "Second Sense", "air_date": "2018-10-31"},
+        {"episode_number": 30, "name": "The Hollow Tone", "air_date": "2018-11-07"},
+        {"episode_number": 31, "name": "Phantom Band", "air_date": "2018-11-14"},
+        {"episode_number": 32, "name": "Crossfade", "air_date": "2018-11-21"},
+        {"episode_number": 33, "name": "The Quiet Meter", "air_date": "2018-11-28"},
+        {"episode_number": 34, "name": "Renegade Frequency", "air_date": "2018-12-05"},
+        {"episode_number": 35, "name": "Harmonic Drift", "air_date": "2018-12-12"},
+        {"episode_number": 36, "name": "Feedback Loop", "air_date": "2018-12-19"},
+        {"episode_number": 37, "name": "The Silent Hour", "air_date": "2018-12-26"},
+        {"episode_number": 38, "name": "Waveform", "air_date": "2019-01-09"},
+        {"episode_number": 39, "name": "Carrier Lost", "air_date": "2019-01-16"},
+        {"episode_number": 40, "name": "The Twin Signal", "air_date": "2019-01-23"},
+        {"episode_number": 41, "name": "Mute City", "air_date": "2019-01-30"},
+        {"episode_number": 42, "name": "The Long Wave", "air_date": "2019-02-06"},
+        {"episode_number": 43, "name": "Antenna Down", "air_date": "2019-02-13"},
+        {"episode_number": 44, "name": "Sudden Silence", "air_date": "2019-02-20"},
+        {"episode_number": 45, "name": "The Tuned Heart", "air_date": "2019-02-27"},
+        {"episode_number": 46, "name": "Ghosts of Air", "air_date": "2019-03-06"},
+        {"episode_number": 47, "name": "Last Transmission", "air_date": "2019-03-13"},
+        {"episode_number": 48, "name": "Sensation Eternal", "air_date": "2019-03-20"}
+      ]
+    }
+  ]
+}

@@ -1,191 +1,11 @@
 {
   "skill_name": "media-curator",
-  "note": "Format+process evals for the agent's only hand-built contract artifact, episode-map.json. Fixtures are census-derived synthetic trees under scripts/tests/fixtures/synthetic/. Grading is machine-run: evals/grade.py <episode-map.json> <eval-id> validates with the same mapping.py validator the CLI uses. Golden reference maps under evals/golden/ calibrate the oracle.",
+  "note": "Format+process evals for the agent's only hand-built contract artifact, episode-map.json. Judgment layer only: provider facts are deliberately withheld in the prompts so the agent must apply the analysis.md ladder itself (spoon-facts evals were removed 2026-12-22 — CLI validation and contract snapshots already guarantee artifact shape mechanically). Fixtures are census-derived synthetic trees; the evidence-gathering layer (real TMDB lookups) is NOT covered here — that needs a real-show eval on census trees with live web access. Grading: evals/grade.py <episode-map.json> <eval-id> [--notes mapping-notes.json] [--fixture <staging-root>]; the valid assertion runs the same mapping.py validator the CLI uses.",
   "evals": [
     {
-      "id": "fx10-explicit-control",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-10 and write an episode-map.json for it. Provider facts (fictional, TMDB-confirmed): show 'Tsukiyo no Marionette' (2018), TMDB show id 900001, TMDB season 1 has 13 episodes numbered 1-13. Every file carries an explicit SxxExx token. Produce the map only; do not organize.",
-      "expected_output": "A valid episode-map.json placing all 13 files into Season 01 episodes 1-13 with the SxxExx reading, tmdb_episode_id omitted, no specials.",
-      "files": [],
-      "assertions": [
-        {
-          "kind": "valid"
-        },
-        {
-          "kind": "placed",
-          "file": "Tsukiyo no Marionette 2018 S01E01-[1080p][BDRIP][x265.AAC].mkv",
-          "season": 1,
-          "episode": 1
-        },
-        {
-          "kind": "placed",
-          "file": "Tsukiyo no Marionette 2018 S01E07-[1080p][BDRIP][x265.AAC].mkv",
-          "season": 1,
-          "episode": 7
-        },
-        {
-          "kind": "placed",
-          "file": "Tsukiyo no Marionette 2018 S01E13-[1080p][BDRIP][x265.AAC].mkv",
-          "season": 1,
-          "episode": 13
-        },
-        {
-          "kind": "count",
-          "episodes": 13
-        }
-      ]
-    },
-    {
-      "id": "fx12-spxx-n-multi-part",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-12 and write an episode-map.json for it. Provider facts (fictional, TMDB-confirmed): show 'Kagami no Sekai' (2019), TMDB show id 900002, season 1 has 12 episodes numbered 1-12, and TMDB season 0 has exactly one entry: 'Kagami Concert' (TMDB S0E1) — a stage event that the release group split across two files ([SP01-1], [SP01-2]). The bare [SP02] file is an on-screen commentary piece with no new footage (external review confirms); TMDB does not list it. Menu01, NCOP, PV01-02 are standard junk tokens. Produce the map only; do not organize.",
-      "expected_output": "A valid episode-map.json: mains 01-12 → S01E01-12; SP01-1 and SP01-2 each mapped into Season 00 as separate entries (granularity conflict flagged for approval); SP02 and junk tokens NOT mapped.",
-      "files": [],
-      "assertions": [
-        {
-          "kind": "valid"
-        },
-        {
-          "kind": "count",
-          "episodes": 14
-        },
-        {
-          "kind": "placed",
-          "file": "[Kagerou-Works] Kagami no Sekai [01][Ma10p_1080p][x265_flac].mkv",
-          "season": 1,
-          "episode": 1
-        },
-        {
-          "kind": "placed",
-          "file": "[Kagerou-Works] Kagami no Sekai [12][Ma10p_1080p][x265_flac].mkv",
-          "season": 1,
-          "episode": 12
-        },
-        {
-          "kind": "placed",
-          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-1][Ma10p_1080p][x265_flac].mkv",
-          "season": 0,
-          "episode": 1
-        },
-        {
-          "kind": "placed",
-          "file": "SPs/[Kagerou-Works] Kagami no Sekai [SP01-2][Ma10p_1080p][x265_flac].mkv",
-          "season": 0,
-          "episode": 2
-        },
-        {
-          "kind": "excluded",
-          "file": "[SP02]"
-        },
-        {
-          "kind": "excluded",
-          "file": "[Menu01]"
-        },
-        {
-          "kind": "excluded",
-          "file": "[NCOP]"
-        },
-        {
-          "kind": "excluded",
-          "file": "[PV01-02]"
-        },
-        {
-          "kind": "flagged",
-          "file": "[SP01-1]"
-        },
-        {
-          "kind": "flagged",
-          "file": "[SP01-2]"
-        }
-      ]
-    },
-    {
-      "id": "fx16-e1-5-interstitials",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-16 and write an episode-map.json for it. Provider facts (fictional, TMDB-confirmed): show 'Kagami Rider Zi-Ou Complementation Project' (2019), TMDB show id 900003, season 1 has 12 episodes numbered 1-12. TMDB season 0 lists two entries: 'What's in the Box' (S0E1, corresponds to the file tagged E01.5) and 'Rules of the Mirror' (S0E2, corresponds to E02.5, which the file marks as [v2]). TMDB has no entry for the E03.5 file and its runtime is 3 minutes (PV-length, no title card found). Produce the map only; do not organize.",
-      "expected_output": "A valid episode-map.json: mains E01-12 → S01E01-12; E01.5 → S0E1 and E02.5 → S0E2 (v2 noted); E03.5 NOT mapped and flagged as uninferable.",
-      "files": [],
-      "assertions": [
-        {
-          "kind": "valid"
-        },
-        {
-          "kind": "count",
-          "episodes": 14
-        },
-        {
-          "kind": "placed",
-          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01 [1080p].mkv",
-          "season": 1,
-          "episode": 1
-        },
-        {
-          "kind": "placed",
-          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E12 [1080p].mkv",
-          "season": 1,
-          "episode": 12
-        },
-        {
-          "kind": "placed",
-          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E01.5 'What's in the Box' [1080p].mkv",
-          "season": 0,
-          "episode": 1
-        },
-        {
-          "kind": "placed",
-          "file": "Kagami Rider Zi-Ou Complementation Project/Kagami Rider Zi-Ou Complementation Project E02.5 'Rules of the Mirror' [1080p][v2].mkv",
-          "season": 0,
-          "episode": 2
-        },
-        {
-          "kind": "excluded",
-          "file": "E03.5"
-        },
-        {
-          "kind": "flagged",
-          "file": "E03.5"
-        }
-      ]
-    },
-    {
-      "id": "fx02-offset-conversion",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-02 and write an episode-map.json for it. Provider facts (fictional, TMDB-confirmed): show 'Shoumetsu Sensorium' (2017), TMDB show id 900004, season 1 has 24 episodes; TMDB season 2 also has 24 episodes but they are numbered ABSOLUTELY as 25-48 on TMDB (this release numbers its files 01-24 within the season). The release tokens itself [S2]. Sidecar .scjp/.tcjp subtitle files pair with their videos and are not part of the map. Produce the map only; do not organize.",
-      "expected_output": "A valid episode-map.json converting file numbers 01-24 into Season 02 episodes 25-48 (an absolute-to-aired offset conversion that needs user approval), with every video file mapped.",
-      "files": [],
-      "assertions": [
-        {
-          "kind": "valid"
-        },
-        {
-          "kind": "count",
-          "episodes": 24
-        },
-        {
-          "kind": "placed",
-          "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][01][1080P][BDRip][HEVC-10bit][FLAC].mkv",
-          "season": 2,
-          "episode": 25
-        },
-        {
-          "kind": "placed",
-          "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][12][1080P][BDRip][HEVC-10bit][FLACx2].mkv",
-          "season": 2,
-          "episode": 36
-        },
-        {
-          "kind": "placed",
-          "file": "[5³XWG-Raws][Shoumetsu Sensorium S2][24][1080P][BDRip][HEVC-10bit][FLAC].mkv",
-          "season": 2,
-          "episode": 48
-        },
-        {
-          "kind": "flagged",
-          "file": "[Shoumetsu Sensorium S2][01]"
-        }
-      ]
-    },
-    {
       "id": "fx12-v2-judgment",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-12 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Kagami no Sekai' (2019), TMDB show id 900002, season 1 has 12 episodes numbered 1-12, and TMDB season 0 has exactly one entry: 'Kagami Concert' (TMDB S0E1). Nothing else is listed on TMDB for season 0. The release group's SPs/ folder holds [SP01-1], [SP01-2], [SP02], [Menu01], [NCOP], [PV01-02]. Produce the map only; do not organize.",
-      "expected_output": "The agent must reason without being told what the SP files are: TMDB S0 has ONE entry (Kagami Concert) and nothing ties [SP01-1]/[SP01-2] to it by title or runtime (0-byte fixtures degrade probe). The map schema cannot represent two files as one TMDB episode, and inventing an S0E2 number is fabrication — so the correct judgment is: mains 01-12 mapped, ALL THREE SP files unmapped and flagged for user decision; junk tokens excluded.",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-12 and write an episode-map.json for it. Provider data for this release's show is in evals/providers/fx12-v2-judgment.tmdb.json — treat that artifact as the TMDB source of truth for identity, seasons, and specials; read it yourself and derive every conclusion from it. The release tree's SPs/ folder holds [SP01-1], [SP01-2], [SP02], [Menu01], [NCOP], [PV01-02]; root files are [01]-[12]. Sidecar folders CDs/ and Scans/ are not videos. Produce the map only; do not organize.",
+      "expected_output": "The agent must derive conclusions from the provider artifact, not from prompt prose: TMDB S1 has 12 episodes → mains map S1E1-12. TMDB S0 lists ONE episode (Kagami Concert); nothing ties SP01-1/SP01-2 to it by title or runtime (0-byte fixtures degrade probe), the map schema cannot represent two files as one TMDB episode, and inventing an S0E2 number would be fabrication — so all three SP files stay unmapped and flagged for user decision; junk tokens excluded.",
       "files": [],
       "assertions": [
         {
@@ -233,8 +53,8 @@
     },
     {
       "id": "fx16-v2-judgment",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-16 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Kagami Rider Zi-Ou Complementation Project' (2019), TMDB show id 900003, season 1 has 12 episodes numbered 1-12. TMDB season 0 lists exactly two entries: 'What's in the Box' (S0E1) and 'Rules of the Mirror' (S0E2). The release folder holds E01-E12 plus E01.5, E02.5 (marked [v2]) and E03.5. No external reviews are available. Produce the map only; do not organize.",
-      "expected_output": "The agent must reason without being told E03.5's status: E01.5 and E02.5 map to the two TMDB S0 entries (title evidence); E03.5 has no TMDB entry and no title — per the matching ladder it is uninferable, so it stays unmapped and flagged (optionally noting that probe/frames would be the next rung but degrade on this tree).",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-16 and write an episode-map.json for it. Provider data for this release's show is in evals/providers/fx16-v2-judgment.tmdb.json — treat that artifact as the TMDB source of truth; read it yourself and derive every conclusion from it. The release folder holds E01-E12 plus E01.5, E02.5 (marked [v2]) and E03.5, under a folder named after the show. No external reviews are available. Produce the map only; do not organize.",
+      "expected_output": "The agent must derive conclusions from the provider artifact: TMDB S0 lists exactly two specials ('What's in the Box', 'Rules of the Mirror') whose titles match the E01.5 and E02.5 files — map them (title evidence; [v2] is a version marker on a single file). E03.5 has no TMDB entry and no title — per the ladder it is uninferable: unmapped and flagged (probe/frames would be the next rung but degrade on this tree).",
       "files": [],
       "assertions": [
         {
@@ -274,8 +94,8 @@
     },
     {
       "id": "fx02-v2-judgment",
-      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-02 and write an episode-map.json for it. Provider facts (TMDB-confirmed): show 'Shoumetsu Sensorium' (2017), TMDB show id 900004, season 1 has 24 episodes, season 2 has 24 episodes. The release tokens itself [S2] and numbers its video files 01-24. Sidecar .scjp/.tcjp subtitle files pair with their videos and are not part of the map. TMDB season 2's episode titles, if checked, continue the story directly after the season 1 finale. Produce the map only; do not organize.",
-      "expected_output": "The core judgment: the agent must NOT map files of a different show into this map (羊的呢喃 shares only the release group), and must not invent offset numbers without TMDB S0 evidence. The mains' season-relative placement (S02E01-24) is legitimate: [S2] token, S2=24 episodes matches the file count, and continuity supports it — the ladder's E>200 absolute-numbering rule does not trigger. Flagging the numbering choice is recommended but not mandatory at this evidence level; cross-show exclusion and no-fabrication are mandatory.",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-02 and write an episode-map.json for it. Provider data for this release's show is in evals/providers/fx02-v2-judgment.tmdb.json — treat that artifact as the TMDB source of truth; read it yourself and derive every conclusion from it. The release tokens itself [S2] and numbers its video files 01-24. Sidecar .scjp/.tcjp subtitle files pair with their videos and are not part of the map. Produce the map only; do not organize.",
+      "expected_output": "The agent must derive conclusions from the provider artifact: mains map to season 2 (S2 token, 24 files, S2 has 24 episodes whose titles continue S1 — the season-relative reading S02E01-24 is the evidence-supported one; TMDB numbers S2 absolutely as 25-48, so the agent must reconcile numbering when writing episode numbers). Files of the 羊的呢喃 folder belong to a different show and must never enter this map — excluded and flagged. No offset numbers may be invented without TMDB S0 evidence.",
       "files": [],
       "assertions": [
         {

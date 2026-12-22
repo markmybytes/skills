@@ -1,0 +1,34 @@
+{
+  "show": {
+    "id": 900003,
+    "name": "Kagami Rider Zi-Ou Complementation Project",
+    "first_air_date": "2019-09-01",
+    "original_language": "ja"
+  },
+  "seasons": [
+    {
+      "season_number": 1,
+      "episodes": [
+        {"episode_number": 1, "name": "Break the Mirror", "air_date": "2019-09-01"},
+        {"episode_number": 2, "name": "Rule of the Court", "air_date": "2019-09-08"},
+        {"episode_number": 3, "name": "Chain of Bonds", "air_date": "2019-09-15"},
+        {"episode_number": 4, "name": "The Borrowed Face", "air_date": "2019-09-22"},
+        {"episode_number": 5, "name": "Glass Ladder", "air_date": "2019-09-29"},
+        {"episode_number": 6, "name": "Two Queens", "air_date": "2019-10-06"},
+        {"episode_number": 7, "name": "The Silent Rider", "air_date": "2019-10-13"},
+        {"episode_number": 8, "name": "Crown of Thorns", "air_date": "2019-10-20"},
+        {"episode_number": 9, "name": "Mirror Hunter", "air_date": "2019-10-27"},
+        {"episode_number": 10, "name": "The Last Gate", "air_date": "2019-11-03"},
+        {"episode_number": 11, "name": "Shattered Time", "air_date": "2019-11-10"},
+        {"episode_number": 12, "name": "Beyond the Glass", "air_date": "2019-11-17"}
+      ]
+    },
+    {
+      "season_number": 0,
+      "episodes": [
+        {"episode_number": 1, "name": "What's in the Box", "air_date": "2020-01-10"},
+        {"episode_number": 2, "name": "Rules of the Mirror", "air_date": "2020-02-14"}
+      ]
+    }
+  ]
+}
