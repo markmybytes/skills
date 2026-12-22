@@ -33,8 +33,11 @@ Collect only missing values:
 - `source_path`: the release path this host can open. qBit reports its own
   view. Map it to the CLI view. The qBit-side path never enters job state.
 - `job_root` (the share root) and `library_root`, resolved from the row's
-  `類型` via the `library_roots` map in `config.example.jsonc`. Never the
-  bare share root. An unmapped `類型` is a stop condition.
+  `類型` through the `library_roots` entries in the runtime
+  `CONTEXT.md` Environment block. A 類型 may span several roots: the
+  first is the default destination for new deployments, all are the
+  search space for locating existing items. Never the bare share root.
+  An unmapped `類型` is a stop condition.
 - TMDB ID when known — for `劇集` the show id, never a season id.
   Provider research before staging. Local NFO matching applies only
   after organize or for replace verification.

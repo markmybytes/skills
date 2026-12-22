@@ -348,7 +348,7 @@ active Jellyfin library), `library_root`, `job_root` — see `formats.md`.
 
 Notion setup: REST per §Services; share database
 `428494c3-1912-81c9-bc35-000b5d0b5b22` with the integration or reads and
-writes fail. Nothing Notion-related goes in `config.example.jsonc`. Tokens stay
+writes fail. Tokens stay
 in `.env`; never in prompts, job state, or `Context`.
 
 Transfer rules:
