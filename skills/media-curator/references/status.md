@@ -82,6 +82,7 @@
 | 20 | Live census 覆蓋＋新 scheme 規則＋fixture 擴充（2026-12-21，AFK 授權 agent 拍板，待覆核） | 供給面 1935 個真 .torrent（nyaa 歷史 strata＋acg.rip，年份 2010–2026）＋需求面用戶媒體庫 213,019 檔 census → analysis.md §1.7.1 覆蓋矩陣；§1.1 新 scheme 規則：EpNN／ENN、第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 一律 flag 逐項審）；§1.2 junk 詞表補 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED；FX-12..16 fixture（P8／P9／P11 採納）；P10 dmhy 補跑留外部待辦 |
 | 21 | Docs lane：runtime memory＋config library_roots＋init 指令（2026-12-21，standing AFK 授權 agent 拍板，待用户覆核） | ① Runtime memory：SKILL.md 指示 executing agent 讀寫 `<job_root>/.media-curator/CONTEXT.md`（agent 首用自建，repo 唔載該檔）——記 lesson learnt：用户糾正／偏好、執行時發現嘅庫怪位、非顯然 field context；一行一條帶日期、唔刪只 supersede、用户明示規則先入、~150 行以上摺去 `CONTEXT.archive.md`。② `config.example.jsonc`：`paths.library_roots` 做 Notion 類型→library parent map（plan A：agent resolve，CLI 照舊 flag-driven；unmapped 類型＝stop）；`staging_root` 唔再配置，改 derived default `<job_root>/.media-curator/staging/<job_id>/`。③ 新 `init` 指令：idempotent 環境設定＋job root 檢查＋建 `.media-curator/jobs`／`staging`＋library root 驗證＋env var 檢查＋optional `--live` canary＋ffmpeg 缺＝report-only |
 | 22 | Init instruction ownership＋CONTEXT template paradigm（2026-12-22，用户拍板） | ① 新 `references/init.md` 完全擁有 init 指令（CLI vs agent 責任表、逐 check 補救、CONTEXT.md 填寫流程、init stop conditions）；SKILL.md 淨低一行指針。② Paradigm 2A：CLI `init` 種 `CONTEXT.template.md` 骨架（帶 `STATUS: template` marker），agent 行 init 時填 Environment／Host notes、刪 marker、用户批准先算真；重跑 init 冇覆寫（已有測試釘住）。③ Template 改名 `templates/CONTEXT.template.md`；`Show notes` 段刪——per-show 怪位改用普通 entry＋`show: <title>:` tag（段＝生命周期唔同先配有；title key 域唔構成生命周期）。④ Environment 段機制推導：淨 share_root 標識符＋library_root/<類型>（share-relative、逗號有序：第一個＝預設 deploy、全部＝search space）；inventory 數字／top-level 盤點唔入檔。⑤ absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md；Notion schema 參數化明確押後（用户決定，單用戶階段） |
+| 23 | Episode-map format＋process eval suite（2026-12-22，AFK 授權 agent 拍板，待覆核） | `evals/evals.json`（4 eval：FX-10 顯式對照／FX-12 SPxx-N 多 part＋junk 剔除／FX-16 E1.5 插集＋uninferable／FX-02 offset 轉換）＋`evals/grade.py` 機器 grader（`valid` 斷言直接行 CLI 同一個 mapping.py 驗證器；`--fixture` 強制每個 mapped file 喺 staging root 存在）＋`evals/golden/` 參考答案＋mapping-notes.json。約定：approval flag 走 mapping-notes sidecar（approval 流程喺對話，唔喺 map schema）。Iteration-1：with-skill 4/4、baseline 3/4（fx02/fx16 baseline 自己行 grader＝污染，乾淨證據只 fx10/fx12）；iteration-2（收起部分 provider facts 測判斷層）待用户拍板 |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 
@@ -189,52 +190,77 @@ size verification」已經漂移（fileops copy mode 實際有 size 驗證）—
 violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 ## 1.7 待辦批次
+## 1.7 待辦批次
 
-1. **CLI 批次 #1 — 已實現 2026-12-21**（probe／frames、diff、qbittorrent
+- 1. **CLI 批次 #1 — 已實現 2026-12-21**（probe／frames、diff、qbittorrent
    files、episode_end／`<episodenumberend>`、pure-add、`--delete`、繼承刪除、
    organize 搬字幕＋embedded-sub 三態、H1–H8 hardening、`notion row-create`＋
    `--job-suffix`、`deploy finalize`）。殘餘：live canary（qBit／Notion／SMB）、
    真 ffmpeg 路徑未跑。
-1a. **批次 #2（D18/D19/split/K 債）— 已實現 2026-12-21**（commit 3c5ef65）。
-1b. **Accuracy infrastructure — 已實現 2026-12-21**：FX-01..11 實體化
-    （0-byte 樹，Windows MAX_PATH 裁定：章節 folder 前綴縮短、SPs 短名
-    token、`[Neko／Prototype]` 全形斜線——結構特徵不變）；hypothesis
-    property tests（naming total function／區域 passthrough／family
-    closure／language-rightmost／mapping 範圍不重疊／folder_name fail-closed
-    ／resolve 全有或全無）——即場捉到真 bug：`normalize_locale_token` 唔
-    strip 空白（`"zh-tw "` 原樣過關），已修；CLI contract snapshots
-    （18 個 payload 凍結，`MC_RECORD_CONTRACTS=1` 重錄）。測試 953 passed。
-1c. **Live census 2026-12-21 — 已記錄**：1935 個真 .torrent（nyaa 三類
-    recent＋pack＋歷史 strata＋acg.rip 深頁；dmhy 由 dev PC 網絡攔截，
-    待可達主機重跑）＋用戶媒體庫 213,019 檔（animations 636 套／
-    movies 433／dramas 9／lives 18）→ analysis.md §1.7.1 覆蓋矩陣。
-    供給年份 2010–2026 全覆蓋。新 scheme 已入 §1.1：EpNN／ENN、
-    第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 flag）；
-    新 junk 詞已入 §1.2（IV／Teaser／MV／Digest／Drama／Menu_N／
-    EPxx_NCED）。證據存 `torrents/census-20261221/`（gitignored）。
-1d. **Docs lane（D21）— 已實現 2026-12-21**：SKILL.md runtime memory
-    指示（讀寫 `<job_root>/.media-curator/CONTEXT.md`，agent 首用自建，
-    repo 唔載 user 資料）；`config.example.jsonc` 新形狀（`job_root`＋
-    `library_roots` 類型→parent map、`staging_root` 移除）；`SKILL.md`
-    加 `init` 指令、bind `--staging-root` optional；`formats.md` 路徑詞彙
-    對齊。
-1e. **Skill-construction research applied — 2026-12-21**（來源：
-    Anthropic skill authoring best practices／agentskills.io spec／
-    OpenAI skill-creator FAQ／Vercel skill evals，引證存 session）：
-    ① SKILL.md 壓到 261 行／1260 詞（Anthropic 官方 cap＝500 行；
-    佢自家 pdf skill 314 行、skill-creator 485——pipeline skill
-    261 屬正常密度）；② >100 行 reference 補 TOC（官方要求，
-    formats／analysis／status／workflow 四檔齊）；③ trigger eval set
-    曾撰寫後於 2026-12-22 應用户裁決刪除——單用戶顯式驅動階段
-    觸發風險唔咬（undertrigger 代價＝一句話可見可補），
-    情境統計（Vercel 56% undertrigger）係 framework-knowledge
-    skill 嘅情境，唔適用；公開發佈嗰日重寫；
-    ④ 驗證結論：現行結構同官方 guidance 全面對齊（progressive
-    disclosure 三層、references 一層深、§級指針、單一術語、
-    description 推銷式列舉）。
-2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
-3. ~~Fixture 實體化~~（已於 1b 完成）
-4. T4 深入行（等真實例子）
+
+- 1a. **批次 #2（D18/D19/split/K 債）— 已實現 2026-12-21**（commit 3c5ef65）。
+
+- 1b. **Accuracy infrastructure — 已實現 2026-12-21**：FX-01..11 實體化
+  （0-byte 樹，Windows MAX_PATH 裁定：章節 folder 前綴縮短、SPs 短名
+  token、`[Neko／Prototype]` 全形斜線——結構特徵不變）；hypothesis
+  property tests（naming total function／區域 passthrough／family
+  closure／language-rightmost／mapping 範圍不重疊／folder_name fail-closed
+  ／resolve 全有或全無）——即場捉到真 bug：`normalize_locale_token` 唔
+  strip 空白（`"zh-tw "` 原樣過關），已修；CLI contract snapshots
+  （18 個 payload 凍結，`MC_RECORD_CONTRACTS=1` 重錄）。測試 953 passed。
+
+- 1c. **Live census 2026-12-21 — 已記錄**：1935 個真 .torrent（nyaa 三類
+  recent＋pack＋歷史 strata＋acg.rip 深頁；dmhy 由 dev PC 網絡攔截，
+  待可達主機重跑）＋用戶媒體庫 213,019 檔（animations 636 套／
+  movies 433／dramas 9／lives 18）→ analysis.md §1.7.1 覆蓋矩陣。
+  供給年份 2010–2026 全覆蓋。新 scheme 已入 §1.1：EpNN／ENN、
+  第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 flag）；
+  新 junk 詞已入 §1.2（IV／Teaser／MV／Digest／Drama／Menu_N／
+  EPxx_NCED）。證據存 `torrents/census-20261221/`（gitignored）。
+
+- 1d. **Docs lane（D21）— 已實現 2026-12-21**：SKILL.md runtime memory
+  指示（讀寫 `<job_root>/.media-curator/CONTEXT.md`，agent 首用自建，
+  repo 唔載 user 資料）；`config.example.jsonc` 新形狀（`job_root`＋
+  `library_roots` 類型→parent map、`staging_root` 移除）；`SKILL.md`
+  加 `init` 指令、bind `--staging-root` optional；`formats.md` 路徑詞彙
+  對齊。
+
+- 1e. **Skill-construction research applied — 2026-12-21**（來源：
+  Anthropic skill authoring best practices／agentskills.io spec／
+  OpenAI skill-creator FAQ／Vercel skill evals，引證存 session）：
+  ① SKILL.md 壓到 261 行／1260 詞（Anthropic 官方 cap＝500 行；
+  佢自家 pdf skill 314 行、skill-creator 485——pipeline skill
+  261 屬正常密度）；② >100 行 reference 補 TOC（官方要求，
+  formats／analysis／status／workflow 四檔齊）；③ trigger eval set
+  曾撰寫後於 2026-12-22 應用户裁決刪除——單用戶顯式驅動階段
+  觸發風險唔咬（undertrigger 代價＝一句話可見可補），
+  情境統計（Vercel 56% undertrigger）係 framework-knowledge
+  skill 嘅情境，唔適用；公開發佈嗰日重寫；
+  ④ 驗證結論：現行結構同官方 guidance 全面對齊（progressive
+  disclosure 三層、references 一層深、§級指針、單一術語、
+  description 推銷式列舉）。
+
+- 1f. **Runtime context 收編（2026-12-22）— 已實現**：`config.example.jsonc`
+  刪除（library_roots 單一家＝runtime `CONTEXT.md` Environment 段；
+  類型可跨多 root：第一個＝預設 deploy、全部＝search space，
+  值形 string | [string]）；Environment 段機制推導（淨 share_root
+  標識符＋library_root/<類型>，inventory 數字／top-level 盤點唔入檔）；
+  absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md；
+  CONTEXT.md 目的語句入 SKILL.md read order（adaptation layer）；
+  trigger eval set 刪除（單用戶顯式驅動，觸發風險唔咬）。
+
+- 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
+
+- 3. ~~Fixture 實體化~~（已於 1b 完成）
+
+- 4. T4 深入行（等真實例子）
+
+- 5. Iteration-2 eval：收起部分 provider facts 逼 agent 行
+   analysis.md ladder（judgment 層未測過——iteration-1 prompt 餵齊
+   facts，判斷部分被 prompt 解決）；等用户拍板
+
+- 6. 問題框架（Asking the user 五件套：Context/Facts/Options/
+   Recommendation/Default＋硬規則）——用户指示留後，設計已傾妥
 
 **提案裁決（2026-12-21，AFK 授權 agent 拍板＝D20，待用户覆核）**：
 - P8／P9／P11 **採納**：FX-12（SPxx-N 多 part，Bakuon!! 形）、FX-13
@@ -243,20 +269,15 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
   檔）、FX-16（tokusatsu E1.5 插集，OZC 形，含 v2 檔）——樹＋測試已建。
 - P10 **外部待辦**：dmhy census 補跑（可達主機行
   `torrents/census-20261221/census.py`）。
-
 ---
-
 ---
-
 # Part 2 — 合成 fixture 規格
-
 Skill eval 用合成 fixture：**結構骨架由 16 個真實案例＋5 個 live census
 形態（FX-12..16，D20）抽取，共 21 個 fixture**（tag 次序、
 大細楷混亂、fractional token、folder 拓撲、junk token 詞表），**身份全部
 虛構**。所有 size 經 ±5% 擾動，唔係真實 byte size；拼錯字／怪相喺唔同
 位置重新生成，唔照抄真 release 嘅指紋 — 防止由特徵 size 反查出 nyaa
 真實 release（repo 係 public）。
-
 實體化形式：`scripts/tests/fixtures/synthetic/FX-01..` 0-byte dummy 樹；
 size 唔會體現喺 dummy 檔，需要 size 嘅測試場景用本規格樹 spec 附帶。
 **0-byte 模擬世界冇 runtime** — 依賴 runtime 分辨嘅案例（`[00]` 版本、
