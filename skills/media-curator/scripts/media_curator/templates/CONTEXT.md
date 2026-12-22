@@ -7,8 +7,21 @@ enter only after explicit confirmation.
 
 ## Environment
 
-<!-- share roots, library parents, verified observations -->
-<!-- format: KEY: VALUE lines, plus a verified: YYYY-MM-DD line -->
+Skill-required environment = this host's mount (`MC_JOB_ROOT`) plus the
+類型 → library-root lookup below. Paths are share-relative; compose
+absolute at runtime: `<this host's mount of the share root> + <relative
+path>`. Never copy an absolute path out of this block. 類型 values are
+the Notion select enum — the only lookup keys this block supports.
+
+```
+share_root:        <identifier of the media share, not a mountable path>
+library_root/<類型>: <share-relative root(s), comma-ordered>
+                     (first = default deploy; all = search space)
+verified:          YYYY-MM-DD
+```
+
+<!-- Record only what the skill's mechanics need. Inventory counts and
+     top-level listings rot — discover them live instead. -->
 
 ## Host notes
 
