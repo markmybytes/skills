@@ -69,6 +69,7 @@ create.
 ## Commands
 
 ```bash
+uv run media-curator init --job-root <job-root> [--library-root 劇集=<path>] [--live]
 uv run media-curator status
 uv run media-curator status --source job --job-root <job-root>
 uv run media-curator inventory <path>

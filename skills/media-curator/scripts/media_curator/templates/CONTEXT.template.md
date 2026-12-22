@@ -1,9 +1,13 @@
 # media-curator context
 
+STATUS: template — fill the Environment block before first use, then remove this marker.
+
 Runtime instance, created by `media-curator init`: the adaptation layer
 between the fixed skill foundation and this user's environment. Read fully
 at session start. Entry format: one dated entry per line, never delete —
-mark superseded. Full maintenance rules live in the skill's `SKILL.md`.
+mark superseded. Per-show lessons are ordinary entries tagged
+`show: <title>: <fact> (date)`. Full maintenance rules live in the skill's
+`SKILL.md`.
 
 ## Environment
 
@@ -30,10 +34,6 @@ verified:          YYYY-MM-DD
 ## Rulings
 
 <!-- user-signed rules: R1 (signed: YYYY-MM-DD, source: ...): ... -->
-
-## Show notes
-
-<!-- per-title quirks, keyed by title with (active|done) status -->
 
 ## Pending
 

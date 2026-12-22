@@ -18,7 +18,7 @@ from media_curator.services.notion import NotionClient
 from media_curator.services.qbittorrent import QBitClient
 
 REQUIRED_ENV = ("MC_NOTION_TOKEN", "MC_NOTION_DATA_SOURCE_ID", "MC_QBIT_URL")
-_CONTEXT_TEMPLATE = Path(__file__).parent / "templates" / "CONTEXT.md"
+_CONTEXT_TEMPLATE = Path(__file__).parent / "templates" / "CONTEXT.template.md"
 
 
 @dataclass
@@ -77,7 +77,7 @@ def _ping(
 
 
 def _ensure_context_file(target: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
-    """Copy the packaged CONTEXT.md template when the runtime memory is absent."""
+    """Copy the packaged CONTEXT.template.md skeleton when absent."""
     if target.exists():
         checks.append(_check("context_file", True, f"already present {target}"))
         return
@@ -87,7 +87,13 @@ def _ensure_context_file(target: Path, checks: list[dict[str, Any]], errors: lis
         checks.append(_check("context_file", False, f"cannot create {target}: {exc}"))
         errors.append(f"Failed to create context file {target}: {exc}")
         return
-    checks.append(_check("context_file", True, f"created {target}"))
+    checks.append(
+        _check(
+            "context_file",
+            True,
+            f"created {target} (unfilled skeleton: complete Environment before first use)",
+        )
+    )
 
 
 def run_init(

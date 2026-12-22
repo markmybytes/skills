@@ -9,18 +9,16 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 
 1. This file: the task loop, command shapes, and decision gates.
 2. `<job_root>/.media-curator/CONTEXT.md`: the adaptation layer between
-   the fixed skill/CLI foundation and this user's environment — the
-   library layout, schema quirks, and preferences no one can foresee.
+   the fixed skill/CLI foundation and this user's environment. It records
+   the library layout, schema quirks, and preferences no one can foresee.
    The skill carries none of it. `init` creates it. Read it fully before
-   any task. Maintain it while working: append user corrections and
+   any task. Maintain it while working. Append user corrections and
    preferences, library quirks discovered while executing, and
    non-obvious context. One dated entry per line. Never delete — mark it
    superseded. User-stated rules land only after explicit confirmation.
    Fold old entries into `CONTEXT.archive.md` past ~150 lines.
-3. References on demand: `README.md` (map), `formats.md` (path vocabulary,
-   job file, episode map, split plan, subtitles), `workflow.md` (status
-   table, deploy semantics, service contracts), `analysis.md` (structure
-   identification, specials ladder, judgment matrix).
+3. References on demand. Roles and read order live in `README.md`:
+   `init.md`, `formats.md`, `workflow.md`, `analysis.md`.
 
 ## Invocation
 
@@ -95,10 +93,8 @@ notion list --status 待下載 --type 劇集
 inventory <path>
 ```
 
-`init` is idempotent: it verifies the job root, creates
-`.media-curator/jobs|staging` and `CONTEXT.md`, verifies library roots
-and env vars, and with `--live` pings Notion and qBit. ffmpeg absence is
-report-only. `status --source` selects a source (`all`, `notion`,
+Before running `init`, read `references/init.md` — it fully owns the init
+instruction. `status --source` selects a source (`all`, `notion`,
 `qbittorrent`, `job`), never a path. Mismatches are review data, not
 errors.
 

@@ -27,7 +27,7 @@
     {
       "name": "context_file",
       "ok": true,
-      "detail": "created <PATH>/media/.media-curator/CONTEXT.md"
+      "detail": "created <PATH>/media/.media-curator/CONTEXT.md (unfilled skeleton: complete Environment before first use)"
     },
     {
       "name": "library_root:電影",

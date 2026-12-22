@@ -11,7 +11,11 @@
 2. `analysis.md` — 結構識別指令（Part 1）＋判定矩陣 M01–M20（Part 2）。
 3. `workflow.md` — 流程行為：狀態表、流程圖、服務契約、deploy 語義。
 4. `formats.md` — 數據形狀：路徑詞彙、job file、episode map、media layout。
-5. Runtime memory `<job_root>/.media-curator/CONTEXT.md` — 唔喺 repo；executing agent 首用自建，SKILL.md 指示讀寫。
+5. Runtime memory `<job_root>/.media-curator/CONTEXT.md` — 唔喺 repo；
+   `init` 種骨架（`STATUS: template` marker），agent 行 init 時填，
+   SKILL.md 載維護規則。
+6. `init.md` — init 完全擁有者：CLI vs agent 責任表、逐 check 補救、
+   填 CONTEXT.md 流程。SKILL.md 指針指住，行 init 前必讀。
 
 ## 檔案角色
 
@@ -21,6 +25,7 @@
 | `workflow.md` | EN（流程圖節中文） | 凍結契約（同上；未實裝項標〔CLI 待辦〕） | 狀態↔stage↔task＋參與者／流程圖／入口出口＋qBit／Notion／TMM／Jellyfin 服務契約＋deploy 語義＋案例摘要 |
 | `analysis.md` | zh | 決策知識（已拍板，agent 執行用） | 編號 scheme／特集 taxonomy／匹配階梯／junk 詞表／TMDB 陷阱＋16 案例附錄；判定矩陣 M01–M20 |
 | `status.md` | zh | 進行中記錄（living log） | 決定／提案／開放問題／背景事實／待辦＋合成 fixture 規格（FX-01–16） |
+| `init.md` | EN | 凍結契約（改動連 CLI 批次） | init 完全擁有者：CLI vs agent 責任表＋逐 check 補救＋CONTEXT.md 填寫流程＋init stop conditions |
 
 ## 語言政策
 
