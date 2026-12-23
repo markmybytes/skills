@@ -286,6 +286,22 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 6. 問題框架（Asking the user 五件套：Context/Facts/Options/
    Recommendation/Default＋硬規則）——用户指示留後，設計已傾妥
 
+- Eval suite 重寫 — 2026-12-22（用户指示全盤重做，AFK 授權）：
+  ① framework：`evals/run.py`（doctor 不變式自檢：id 唯一／
+  斷言 kind 已知／fixture 樹＋provider artifact 存在／prompt
+  必須指向 artifact；list；grade <iteration-dir> 掃描全部
+  run 目錄出 summary.json 做可對比 baseline）；
+  ② suite 3→6 條：新 fx13（場景式絕對 SxxEyy，E>200 一律
+  flag——provider 係長壽 show 真集數）、fx14（第N話 CJK
+  含空格／無空格變體）、fx15（EpNN 前綴＋Ep05v2 並存——
+  v2＝版本重複唔係新集數，S1E5 只可以佔一個，對 flag 等你揀
+  權威副本）——census 每個 scheme family 一條 judgment eval；
+  ③ 失敗→迴歸案例正式化：fx02（跨 show）／fx12（SP 虛構）
+  標 covers 記明來源；④ `test_eval_suite.py` 將 doctor 不變式
+  入 pytest（CI 釘住，987 passed）；⑤ eval 哲學入 PROJECT_RULES
+  （#689：mock 放工具邊界、評最終狀態、保守比斷言行先審
+  斷言／虛構比斷象行先審文檔）。
+
 **提案裁決（2026-12-21，AFK 授權 agent 拍板＝D20，待用户覆核）**：
 - P8／P9／P11 **採納**：FX-12（SPxx-N 多 part，Bakuon!! 形）、FX-13
   （場景式 SxxEyy 絕對集數，Conan S01E1284 形）、FX-14（第N話 CJK 編號，

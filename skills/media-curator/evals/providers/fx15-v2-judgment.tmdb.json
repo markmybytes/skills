@@ -1,0 +1,27 @@
+{
+  "show": {
+    "id": 900007,
+    "name": "Kagami no Yuki",
+    "first_air_date": "2009-04-04",
+    "original_language": "ja"
+  },
+  "seasons": [
+    {
+      "season_number": 1,
+      "episodes": [
+        {"episode_number": 1, "name": "First Snowfall", "air_date": "2009-04-04"},
+        {"episode_number": 2, "name": "The Melting Hour", "air_date": "2009-04-11"},
+        {"episode_number": 3, "name": "Icicle Garden", "air_date": "2009-04-18"},
+        {"episode_number": 4, "name": "Two Coats", "air_date": "2009-04-25"},
+        {"episode_number": 5, "name": "The Fifth Flake", "air_date": "2009-05-02"},
+        {"episode_number": 6, "name": "Snowblind", "air_date": "2009-05-09"},
+        {"episode_number": 7, "name": "The Quiet Roof", "air_date": "2009-05-16"},
+        {"episode_number": 8, "name": "Frozen Post", "air_date": "2009-05-23"},
+        {"episode_number": 9, "name": "Windchime", "air_date": "2009-05-30"},
+        {"episode_number": 10, "name": "The Last Drift", "air_date": "2009-06-06"},
+        {"episode_number": 11, "name": "Thaw", "air_date": "2009-06-13"},
+        {"episode_number": 12, "name": "Mirror of Snow", "air_date": "2009-06-20"}
+      ]
+    }
+  ]
+}

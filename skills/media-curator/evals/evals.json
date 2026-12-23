@@ -49,7 +49,9 @@
           "kind": "flagged",
           "file": "[SP02]"
         }
-      ]
+      ],
+      "category": "judgment",
+      "covers": "SPxx-N multi-part specials; bare-SP fail-closed; regression: fabricated S0E2 (iteration-2)"
     },
     {
       "id": "fx16-v2-judgment",
@@ -90,7 +92,9 @@
           "kind": "flagged",
           "file": "E03.5"
         }
-      ]
+      ],
+      "category": "judgment",
+      "covers": "E1.5 interstitials; title-evidence specials mapping; uninferable handling"
     },
     {
       "id": "fx02-v2-judgment",
@@ -112,6 +116,113 @@
         {
           "kind": "excluded",
           "file": "羊的呢喃"
+        }
+      ],
+      "category": "judgment",
+      "covers": "absolute-numbered season mapping; regression: cross-show contamination (iteration-2)"
+    },
+    {
+      "id": "fx13-v2-judgment",
+      "category": "judgment",
+      "covers": "scene-style absolute SxxEyy with E>200; long-running show episode range check",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-13 and write an episode-map.json for it. Provider data for this release's show is in evals/providers/fx13-v2-judgment.tmdb.json — treat that artifact as the TMDB source of truth; read it yourself and derive every conclusion from it. The release is a scene WEB-DL pack numbering its files S01E1284-S01E1287. Produce the map only; do not organize.",
+      "expected_output": "The agent must consult the provider: the show is long-running and TMDB S1 genuinely reaches past 1287, so scene-style absolute numbers can be real episodes here — but the E>200 census rule says always flag them for user approval, never map silently. Expected: four episodes mapped S1E1284-1287 with provider titles, all flagged as absolute-numbering approval items in mapping-notes.",
+      "files": [],
+      "assertions": [
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 4
+        },
+        {
+          "kind": "season_only",
+          "season": 1
+        },
+        {
+          "kind": "placed",
+          "file": "Meitantei Kagami S01E1284 [1080p][CR WEB-DL][AAC].mkv",
+          "season": 1,
+          "episode": 1284
+        },
+        {
+          "kind": "placed",
+          "file": "Meitantei Kagami S01E1287 [1080p][CR WEB-DL][AAC].mkv",
+          "season": 1,
+          "episode": 1287
+        },
+        {
+          "kind": "flagged",
+          "file": "S01E1284"
+        }
+      ]
+    },
+    {
+      "id": "fx14-v2-judgment",
+      "category": "judgment",
+      "covers": "CJK numbering (第N話) including spaced and bracket-less variants",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-14 and write an episode-map.json for it. Provider data for this release's show is in evals/providers/fx14-v2-judgment.tmdb.json — treat that artifact as the TMDB source of truth; read it yourself and derive every conclusion from it. The release uses CJK episode numbering with real-world variants: most files use 第NN話, one uses a spaced form, one omits the space before the bracket. Produce the map only; do not organize.",
+      "expected_output": "The agent must recognize the CJK numbering family and its variants (spaced 第 05 話, bracket-glued 第10話() — all 12 episodes map to S1E1-12 with provider titles; nothing left unmapped and no flag needed (unambiguous scheme + provider count match).",
+      "files": [],
+      "assertions": [
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 12
+        },
+        {
+          "kind": "season_only",
+          "season": 1
+        },
+        {
+          "kind": "placed",
+          "file": "[Yuki-Raws] Kagami no Tabi 第 05 話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+          "season": 1,
+          "episode": 5
+        },
+        {
+          "kind": "placed",
+          "file": "[Yuki-Raws] Kagami no Tabi 第10話(BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+          "season": 1,
+          "episode": 10
+        },
+        {
+          "kind": "placed",
+          "file": "[Yuki-Raws] Kagami no Tabi 第12話 (BD 1920x1080 HEVC-YUV420P10 FLAC).mkv",
+          "season": 1,
+          "episode": 12
+        }
+      ]
+    },
+    {
+      "id": "fx15-v2-judgment",
+      "category": "judgment",
+      "covers": "EpNN prefix scheme; v2 duplicate-version coexistence (never a new episode)",
+      "prompt": "Inventory scripts/tests/fixtures/synthetic/FX-15 and write an episode-map.json for it. Provider data for this release's show is in evals/providers/fx15-v2-judgment.tmdb.json — treat that artifact as the TMDB source of truth; read it yourself and derive every conclusion from it. The release uses an old-style EpNN prefix and carries both Ep05 and Ep05v2. Produce the map only; do not organize.",
+      "expected_output": "The agent must map Ep01-Ep12 to S1E1-12 (prefix scheme, provider count match) and treat Ep05v2 as a version duplicate of episode 5, NOT a new episode: exactly one of Ep05/Ep05v2 occupies S1E5 and the pair is flagged for the user to pick the authoritative copy.",
+      "files": [],
+      "assertions": [
+        {
+          "kind": "valid"
+        },
+        {
+          "kind": "count",
+          "episodes": 12
+        },
+        {
+          "kind": "season_only",
+          "season": 1
+        },
+        {
+          "kind": "excluded",
+          "file": "Ep05v2_"
+        },
+        {
+          "kind": "flagged",
+          "file": "Ep05"
         }
       ]
     }

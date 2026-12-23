@@ -1,0 +1,27 @@
+{
+  "show": {
+    "id": 900006,
+    "name": "Kagami no Tabi",
+    "first_air_date": "2020-10-02",
+    "original_language": "ja"
+  },
+  "seasons": [
+    {
+      "season_number": 1,
+      "episodes": [
+        {"episode_number": 1, "name": "Departure at Dusk", "air_date": "2020-10-02"},
+        {"episode_number": 2, "name": "The Paper Bridge", "air_date": "2020-10-09"},
+        {"episode_number": 3, "name": "Rain Inn", "air_date": "2020-10-16"},
+        {"episode_number": 4, "name": "Two Lanterns", "air_date": "2020-10-23"},
+        {"episode_number": 5, "name": "The Sixth Milestone", "air_date": "2020-10-30"},
+        {"episode_number": 6, "name": "Fox Wedding", "air_date": "2020-11-06"},
+        {"episode_number": 7, "name": "Salt Road", "air_date": "2020-11-13"},
+        {"episode_number": 8, "name": "The Borrowed Umbrella", "air_date": "2020-11-20"},
+        {"episode_number": 9, "name": "Bell Crickets", "air_date": "2020-11-27"},
+        {"episode_number": 10, "name": "Frost Ferry", "air_date": "2020-12-04"},
+        {"episode_number": 11, "name": "The Long Slope", "air_date": "2020-12-11"},
+        {"episode_number": 12, "name": "Journey's Mirror", "air_date": "2020-12-18"}
+      ]
+    }
+  ]
+}

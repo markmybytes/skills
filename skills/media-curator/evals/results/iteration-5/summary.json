@@ -1,0 +1,35 @@
+{
+  "evals": {
+    "fx12-v2-judgment": {
+      "status": "pass",
+      "exit": 0,
+      "output": "PASS fx12-v2-judgment: 10 assertions"
+    },
+    "fx16-v2-judgment": {
+      "status": "pass",
+      "exit": 0,
+      "output": "PASS fx16-v2-judgment: 7 assertions"
+    },
+    "fx02-v2-judgment": {
+      "status": "pass",
+      "exit": 0,
+      "output": "PASS fx02-v2-judgment: 4 assertions"
+    },
+    "fx13-v2-judgment": {
+      "status": "pass",
+      "exit": 0,
+      "output": "PASS fx13-v2-judgment: 6 assertions"
+    },
+    "fx14-v2-judgment": {
+      "status": "pass",
+      "exit": 0,
+      "output": "PASS fx14-v2-judgment: 6 assertions"
+    },
+    "fx15-v2-judgment": {
+      "status": "pass",
+      "exit": 0,
+      "output": "PASS fx15-v2-judgment: 5 assertions"
+    }
+  },
+  "all_passed": true
+}

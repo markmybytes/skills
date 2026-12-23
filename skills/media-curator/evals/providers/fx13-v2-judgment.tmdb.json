@@ -1,0 +1,20 @@
+{
+  "show": {
+    "id": 900005,
+    "name": "Meitantei Kagami",
+    "first_air_date": "2004-01-19",
+    "original_language": "ja"
+  },
+  "seasons": [
+    {
+      "season_number": 1,
+      "episodes": "range 1..1290, weekly since 2004-01-19; episode 1284 aired 2026-11-07, 1285 aired 2026-11-14, 1286 aired 2026-11-21, 1287 aired 2026-11-28",
+      "recent_episodes": [
+        {"episode_number": 1284, "name": "The Mirror Alibi", "air_date": "2026-11-07"},
+        {"episode_number": 1285, "name": "Cold Case Kettle", "air_date": "2026-11-14"},
+        {"episode_number": 1286, "name": "The Silent Witness Stand", "air_date": "2026-11-21"},
+        {"episode_number": 1287, "name": "Fingerprint of the Past", "air_date": "2026-11-28"}
+      ]
+    }
+  ]
+}
