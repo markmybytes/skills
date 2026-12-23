@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 import media_curator.cli as cli
+import media_curator.init as init
 import media_curator.init as init_mod
 from media_curator.cli import main
 from media_curator.init import _CONTEXT_TEMPLATE as _context_template
@@ -319,3 +321,75 @@ def test_live_client_build_failure_reports_config_error(
 
     payload = json.loads(capsys.readouterr().out)
     assert any("qBittorrent client not built" in e for e in payload["errors"]), payload["errors"]
+
+
+def test_env_location_home_seeds_and_reports(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "appdata"
+    monkeypatch.setattr(os, "environ", {**os.environ, "APPDATA": str(home)})
+    monkeypatch.setattr(init, "home_env_path", lambda: home / "media-curator" / ".env")
+    monkeypatch.chdir(tmp_path)
+    _set_env(monkeypatch)
+    root = _job_root(tmp_path)
+
+    assert main(["init", "--job-root", str(root), "--env-location", "home"]) == 0
+
+    seeded = home / "media-curator" / ".env"
+    assert seeded.is_file()
+    assert "MC_NOTION_TOKEN=" in seeded.read_text(encoding="utf-8")
+    payload = json.loads(capsys.readouterr().out)
+    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
+    assert env_check["ok"] and str(seeded) in env_check["detail"]
+
+
+def test_env_location_job_root_seeds_under_share(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _set_env(monkeypatch)
+    root = _job_root(tmp_path)
+
+    assert main(["init", "--job-root", str(root), "--env-location", "job-root"]) == 0
+
+    seeded = root / ".media-curator" / ".env"
+    assert seeded.is_file()
+    payload = json.loads(capsys.readouterr().out)
+    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
+    assert env_check["ok"] and str(seeded) in env_check["detail"]
+
+
+def test_env_existing_file_is_never_overwritten(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / "media-curator" / ".env")
+    (tmp_path / "home" / "media-curator").mkdir(parents=True)
+    existing = tmp_path / "home" / "media-curator" / ".env"
+    existing.write_text("MC_NOTION_TOKEN=keep\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    _set_env(monkeypatch)
+    root = _job_root(tmp_path)
+
+    assert main(["init", "--job-root", str(root), "--env-location", "job-root"]) == 0
+
+    assert existing.read_text(encoding="utf-8") == "MC_NOTION_TOKEN=keep\n"
+    assert not (root / ".media-curator" / ".env").exists()
+    payload = json.loads(capsys.readouterr().out)
+    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
+    assert env_check["ok"] and str(existing) in env_check["detail"]
+
+
+def test_env_missing_without_location_reports_choice(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "nowhere" / ".env")
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+    root = _job_root(tmp_path)
+
+    assert main(["init", "--job-root", str(root)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
+    assert not env_check["ok"]
+    assert "--env-location" in env_check["detail"]

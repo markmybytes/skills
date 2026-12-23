@@ -8,6 +8,7 @@ creates the missing ``.media-curator`` directories. Hard failures land in
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +20,18 @@ from media_curator.services.qbittorrent import QBitClient
 
 REQUIRED_ENV = ("MC_NOTION_TOKEN", "MC_NOTION_DATA_SOURCE_ID", "MC_QBIT_URL")
 _CONTEXT_TEMPLATE = Path(__file__).parent / "templates" / "CONTEXT.template.md"
+_ENV_TEMPLATE = Path(__file__).parent / "templates" / "env.sample"
+
+
+def home_env_path() -> Path:
+    """Per-user env location: APPDATA on Windows, XDG config elsewhere."""
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            return Path(appdata) / "media-curator" / ".env"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".config"
+    return base / "media-curator" / ".env"
 
 
 @dataclass
@@ -96,6 +109,56 @@ def _ensure_context_file(target: Path, checks: list[dict[str, Any]], errors: lis
     )
 
 
+def _ensure_env_file(
+    location: str | None,
+    resolved_root: Path,
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    """Seed the env file at the user-chosen location, never overwriting.
+
+    Precedence for the CLI loader: MC_ENV_FILE > CWD .env >
+    job-root ``.media-curator/.env`` > home config. An env file found at
+    any candidate is reported; seeding only happens into the chosen
+    location when nothing exists there yet (D25).
+    """
+    job_env = resolved_root / ".media-curator" / ".env"
+    home_env = home_env_path()
+    candidates: list[Path] = []
+    explicit = os.environ.get("MC_ENV_FILE")
+    if explicit:
+        candidates.append(Path(explicit))
+    candidates.extend([Path(".env"), job_env, home_env])
+    found = [str(p) for p in candidates if p.is_file()]
+    if found:
+        checks.append(_check("env_file", True, f"found {'; '.join(found)}"))
+        return
+    if location is None:
+        checks.append(
+            _check(
+                "env_file",
+                False,
+                "not seeded: choose a location with --env-location home|job-root",
+            )
+        )
+        return
+    target = job_env if location == "job-root" else home_env
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(_ENV_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    except OSError as exc:
+        checks.append(_check("env_file", False, f"cannot create {target}: {exc}"))
+        errors.append(f"Failed to create env file {target}: {exc}")
+        return
+    checks.append(
+        _check(
+            "env_file",
+            True,
+            f"created {target} (unfilled sample: fill secrets, then re-run init)",
+        )
+    )
+
+
 def run_init(
     job_root: Path,
     library_roots: dict[str, Path],
@@ -104,6 +167,7 @@ def run_init(
     notion_client: NotionClient | None = None,
     qbit_client: QBitClient | None = None,
     ffmpeg_check: bool = True,
+    env_location: str | None = None,
 ) -> InitReport:
     """Validate the workspace and create its ``.media-curator`` directories."""
     job_root = Path(job_root)
@@ -121,6 +185,7 @@ def run_init(
         _ensure_dir("jobs_dir", jobs_dir, checks, errors)
         _ensure_dir("staging_dir", staging_dir, checks, errors)
         _ensure_context_file(resolved_root / ".media-curator" / "CONTEXT.md", checks, errors)
+        _ensure_env_file(env_location, resolved_root, checks, errors)
 
     resolved_libraries: dict[str, str] = {}
     for key, path in library_roots.items():

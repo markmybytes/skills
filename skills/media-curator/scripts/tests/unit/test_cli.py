@@ -20,6 +20,8 @@ from media_curator.features.subtitles.mapped import MappedSubtitleResult
 from media_curator.services.qbittorrent import TorrentStatus
 from media_curator.verification import VerificationResult
 
+_REAL_DOTENV_PATHS = cli._dotenv_paths
+
 _MC_ENV = (
     "MC_QBIT_URL",
     "MC_QBIT_API_KEY",
@@ -118,6 +120,54 @@ def test_env_file_falls_back_to_project_root(
     capsys.readouterr()
 
     assert os.environ["MC_QBIT_URL"] == "http://fallback:8080"
+
+
+def test_env_candidates_never_touch_the_skill_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D25: upgrades replace the package, so no fixed-path candidate lives in it."""
+    monkeypatch.setattr(os, "environ", {"MC_JOB_ROOT": "Z:/media"})
+    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
+    package_root = Path(cli.__file__).resolve().parent.parent
+    fixed = [p for p in cli._dotenv_paths() if p.is_absolute()]
+    for path in fixed:
+        assert not path.resolve().is_relative_to(package_root), path
+
+
+def test_env_precedence_mc_env_file_wins(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    explicit = tmp_path / "explicit.env"
+    explicit.write_text("MC_QBIT_URL=http://explicit:8080\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
+    monkeypatch.setattr(os, "environ", {"MC_ENV_FILE": str(explicit)})
+    monkeypatch.chdir(tmp_path)
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_QBIT_URL"] == "http://explicit:8080"
+
+
+def test_env_precedence_job_root_after_cwd(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    share = tmp_path / "share"
+    (share / ".media-curator").mkdir(parents=True)
+    (share / ".media-curator" / ".env").write_text(
+        "MC_QBIT_URL=http://share:8080\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert "MC_QBIT_URL" not in os.environ
+
+    monkeypatch.setattr(os, "environ", {"MC_JOB_ROOT": str(share)})
+    assert main([]) == 0
+    capsys.readouterr()
+    assert os.environ["MC_QBIT_URL"] == "http://share:8080"
 
 
 def test_env_file_parses_quoted_values(

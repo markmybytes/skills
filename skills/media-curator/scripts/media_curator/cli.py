@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -138,6 +139,12 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
         help="Library parent as KEY=VALUE (repeatable)",
     )
     parser.add_argument("--live", action="store_true")
+    parser.add_argument(
+        "--env-location",
+        choices=("home", "job-root"),
+        default=None,
+        help="where to seed the env file when none exists; see .env.sample for the load order",
+    )
 
 
 def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
@@ -494,9 +501,43 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _home_env_path() -> Path | None:
+    """Per-user env location: APPDATA on Windows, XDG config elsewhere.
+
+    Returns None when no home directory can be determined (a stripped
+    test environment); the loader then simply omits this candidate.
+    """
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            return Path(appdata) / "media-curator" / ".env"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg:
+        return Path(xdg) / "media-curator" / ".env"
+    userhome = os.environ.get("USERPROFILE") or os.environ.get("HOME")
+    if not userhome:
+        return None
+    return Path(userhome) / ".config" / "media-curator" / ".env"
+
+
 def _dotenv_paths() -> list[Path]:
-    """Return ``.env`` candidates: current directory, then the project root."""
-    return [Path(".env"), Path(__file__).resolve().parent.parent / ".env"]
+    """Env file candidates in precedence order (first existing file wins).
+
+    Never a path inside the skill package: upgrades replace the package, so
+    user-owned config must live outside it (D25).
+    """
+    explicit = os.environ.get("MC_ENV_FILE")
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit))
+    candidates.append(Path(".env"))
+    job_root = os.environ.get("MC_JOB_ROOT")
+    if job_root:
+        candidates.append(Path(job_root) / ".media-curator" / ".env")
+    home_env = _home_env_path()
+    if home_env is not None:
+        candidates.append(home_env)
+    return candidates
 
 
 def _load_dotenv() -> None:
@@ -857,6 +898,7 @@ def _run_init(args: argparse.Namespace) -> int:
         live=args.live,
         notion_client=notion_client,
         qbit_client=qbit_client,
+        env_location=args.env_location,
     )
     report.errors.extend(build_errors)
     _emit(report.to_dict())

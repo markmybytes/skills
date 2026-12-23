@@ -27,7 +27,7 @@ where = ["."]
 include = ["media_curator*"]
 
 [tool.setuptools.package-data]
-media_curator = ["templates/*.md"]
+media_curator = ["templates/*.md", "templates/env.sample"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

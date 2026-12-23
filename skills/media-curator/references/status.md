@@ -44,7 +44,7 @@
 - **下一步**：live canary（`init --live`，等有效 token＋NAS 可達）、
   live `CONTEXT.md` 改版（NAS 通咗）、B 軸對表；iteration-2 eval
   （收 provider facts 測判斷層）與問題框架待用户拍板。
-- State: 2026-12-22 · 決定 D1–D24 完成（D19–D21 agent 於 AFK 授權下拍板；
+- State: 2026-12-22 · 決定 D1–D25 完成（D19–D21 agent 於 AFK 授權下拍板；
   用户覆核 2026-12-22：D20/D23 批准、D19 經 40%＝最大 video byte size
   確認後批准、D21 經 D22 supersede 視為通過）、Q1–Q10 全解、
   提案 P1–P7＋P8/P9/P11 全採納（P10 dmhy 補跑外部待辦）；
@@ -85,6 +85,7 @@
 | 22 | Init instruction ownership＋CONTEXT template paradigm（2026-12-22，用户拍板） | ① 新 `references/init.md` 完全擁有 init 指令（CLI vs agent 責任表、逐 check 補救、CONTEXT.md 填寫流程、init stop conditions）；SKILL.md 淨低一行指針。② Paradigm 2A：CLI `init` 種 `CONTEXT.template.md` 骨架（帶 `STATUS: template` marker），agent 行 init 時填 Environment／Host notes、刪 marker、用户批准先算真；重跑 init 冇覆寫（已有測試釘住）。③ Template 改名 `templates/CONTEXT.template.md`；`Show notes` 段刪——per-show 怪位改用普通 entry＋`show: <title>:` tag（段＝生命周期唔同先配有；title key 域唔構成生命周期）。④ Environment 段機制推導：淨 share_root 標識符＋library_root/<類型>（share-relative、逗號有序：第一個＝預設 deploy、全部＝search space）；inventory 數字／top-level 盤點唔入檔。⑤ absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md；Notion schema 參數化明確押後（用户決定，單用戶階段） |
 | 23 | Episode-map format＋process eval suite（2026-12-22，AFK 授權 agent 拍板，待覆核） | `evals/evals.json`（4 eval：FX-10 顯式對照／FX-12 SPxx-N 多 part＋junk 剔除／FX-16 E1.5 插集＋uninferable／FX-02 offset 轉換）＋`evals/grade.py` 機器 grader（`valid` 斷言直接行 CLI 同一個 mapping.py 驗證器；`--fixture` 強制每個 mapped file 喺 staging root 存在）＋`evals/golden/` 參考答案＋mapping-notes.json。約定：approval flag 走 mapping-notes sidecar（approval 流程喺對話，唔喺 map schema）。Iteration-1：with-skill 4/4、baseline 3/4（fx02/fx16 baseline 自己行 grader＝污染，乾淨證據只 fx10/fx12）；iteration-2（收起部分 provider facts 測判斷層）待用户拍板 |
 | 24 | Movie 多 video 分類 v3——判斷歸 agent，CLI 執行（2026-12-22，用户拍板） | D19 v1 嘅 40% 自動分流撤回；CLI 唔載任何 token 詞彙（v2 嘅 token 表亦撤——token 判斷＝判斷＝agent，歷史佐證：media-witch 嘅 episode-pattern auto 規則對電影係錯嘅，實際分類一直靠 TUI 人手）。新行為：單 video＝CLI 自動；多 video＝CLI 拒絕估（列名＋size），agent 判斷後用 `--main-video <名>` 指定主片，其餘全入 `EXTRA/`；mismatch／缺失＝錯誤列出現有 videos。40% 降級做 agent 問用户嘅建議準則（<40% plausibly extras；comparable＝競爭版本），落 SKILL.md organize 段。Contract snapshot `task_organize_movie_dry_run` 重錄（加 `--main-video`） |
+| 25 | env 檔搬離 skill 包——upgrade 安全＋用户揀位（2026-12-23，用户拍板） | scripts/.env 與包內 fallback 刪除：upgrade 會成包替換，秘密唔可以住喺包入面。init 新增 --env-location home|job-root（agent 先問用户揀邊位，唔揀唔種檔）；home＝per-user config dir（%APPDATA%／~/.config），job-root＝share 上 CONTEXT.md 隔籬（前提：share 禁匿名讀）。載入鏈：真實環境變數 > MC_ENV_FILE > CWD .env > <job_root>/.media-curator/.env > home；home 喺 stripped 環境下測唔到就自動略過該 candidate。env.sample 由 scripts/ 搬入 templates/（隨 wheel 出貨），init 種檔永不 overwrite。init.md 記錄責任表新增 Env file 行＋问位流程 |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 

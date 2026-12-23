@@ -7,8 +7,24 @@ is responsible for what, and what to do with each result.
 ## Run
 
 ```bash
-init --job-root <job-root> [--library-root 劇集=<path>] [--library-root 電影=<path>] [--live]
+init --job-root <job-root> [--library-root 劇集=<path>] [--library-root 電影=<path>] [--env-location home|job-root] [--live]
 ```
+
+`--env-location` seeds the env file when none exists anywhere. Ask the
+user which location they want before the first init:
+
+- `home` — per-user config dir. Survives skill upgrades. Per host.
+- `job-root` — the media share, next to `CONTEXT.md`. Every host that
+  mounts the share shares it. The share must not allow anonymous read,
+  because the file holds the Notion token.
+
+Never seed without the user's answer. The env file is never
+overwritten once it exists. No env location ever lives inside the
+skill package — upgrades replace the package (D25).
+
+The CLI loads the first existing candidate in this order:
+`MC_ENV_FILE` > CWD `.env` > `<job_root>/.media-curator/.env` > the
+home config dir. Real environment variables always win over every file.
 
 ## Division of responsibility
 
@@ -17,7 +33,8 @@ init --job-root <job-root> [--library-root 劇集=<path>] [--library-root 電影
 | Job root | Verify it exists and is a directory. Fail loudly if not. | Interpret the failure: wrong mount, wrong path style, or the share is not mounted on this host. |
 | `.media-curator/jobs` and `.media-curator/staging` | Create when missing. Report created vs already present. | Nothing to judge — but note a stale tree from a previous attempt. |
 | Library roots | Verify each `--library-root` value exists. Fail per key. | Derive the values: read the `library_roots` entries in `CONTEXT.md`, compose `<MC_JOB_ROOT> + <relative path>`, verify each composite with a live listing, and pass them as flags. |
-| Env vars | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence. | Missing ones mean `.env` is not set up on this host — tell the user which to fill, never invent values. |
+| Env vars | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence. Report every env file found and the seeded path. | Missing vars mean the env file lacks values on this host. Tell the user which keys to fill, never invent values. |
+| Env file (`--env-location`) | Seed the packaged `env.sample` skeleton at the chosen location when no env file exists anywhere. Never overwrite. | Ask the user home or job-root first. After seeding, fill the secrets with the user (same flow as CONTEXT.md). Re-run init to verify. |
 | Live ping (`--live`) | Query Notion (1 page) and qBit (torrent list). Report ok or the error text. | Interpret: 401 = bad token. DNS failure = wrong host. Refused = service down. Report to the user. Do not retry blindly. |
 | ffmpeg | Report presence only. Never an error. | If absent: fine for v1 (probe/frames degrade). Say so once. |
 | CONTEXT.md | Copy the packaged skeleton when absent. | If the skeleton carries the `STATUS: template` marker, complete it before the first task (below). |

@@ -15,9 +15,12 @@ uv sync --extra dev
 
 ## Environment
 
-Copy `.env.sample` to `.env` in this directory and fill in the secrets. The CLI
-auto-loads `.env` from the current working directory at startup; variables
-already set in the real environment take precedence.
+The env file never lives inside the skill package (upgrades replace the
+package). `init --env-location home|job-root` seeds a skeleton from the
+packaged template; fill in the secrets. The CLI loads the first existing
+candidate: `MC_ENV_FILE` > CWD `.env` > `<job_root>/.media-curator/.env` >
+the home config dir; variables already set in the real environment take
+precedence.
 
 ```text
 MC_QBIT_URL

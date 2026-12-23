@@ -30,6 +30,11 @@
       "detail": "created <PATH>/media/.media-curator/CONTEXT.md (unfilled skeleton: complete Environment before first use)"
     },
     {
+      "name": "env_file",
+      "ok": true,
+      "detail": "found .env"
+    },
+    {
       "name": "library_root:電影",
       "ok": true,
       "detail": "<PATH>/movies"

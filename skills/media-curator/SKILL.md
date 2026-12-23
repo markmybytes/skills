@@ -53,11 +53,14 @@ Collect only missing values:
 
 ## Environment
 
-Copy `scripts/.env.sample` to `scripts/.env`. The CLI auto-loads it.
-Real environment variables win. Notion is REST only, called by the CLI
-with `Notion-Version: 2026-12-01` — agents never build REST payloads or
-pass tokens elsewhere. Variable names and the qBit auth layering live in
-`references/workflow.md` (§Services).
+The env file never lives inside the skill package — upgrades replace
+the package. Run `init --env-location home|job-root` once (ask the user
+which location). The CLI loads the first existing candidate:
+`MC_ENV_FILE` > CWD `.env` > `<job_root>/.media-curator/.env` > the
+home config dir. Real environment variables win. Notion is REST only,
+called by the CLI with `Notion-Version: 2026-12-01` — agents never build
+REST payloads or pass tokens elsewhere. Variable names and the qBit
+auth layering live in `references/workflow.md` (§Services).
 
 ## Job ownership
 
