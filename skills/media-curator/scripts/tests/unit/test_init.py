@@ -332,10 +332,10 @@ def test_env_location_home_seeds_and_reports(
     monkeypatch.chdir(tmp_path)
     _set_env(monkeypatch)
     root = _job_root(tmp_path)
-
-    assert main(["init", "--job-root", str(root), "--env-location", "home"]) == 0
-
     seeded = home / "media-curator" / ".env"
+
+    assert main(["init", "--job-root", str(root), "--env-location", str(seeded)]) == 0
+
     assert seeded.is_file()
     assert "MC_NOTION_TOKEN=" in seeded.read_text(encoding="utf-8")
     payload = json.loads(capsys.readouterr().out)
@@ -350,9 +350,9 @@ def test_env_location_job_root_seeds_under_share(
     _set_env(monkeypatch)
     root = _job_root(tmp_path)
 
-    assert main(["init", "--job-root", str(root), "--env-location", "job-root"]) == 0
-
     seeded = root / ".media-curator" / ".env"
+
+    assert main(["init", "--job-root", str(root), "--env-location", str(seeded)]) == 0
     assert seeded.is_file()
     payload = json.loads(capsys.readouterr().out)
     env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
@@ -370,7 +370,7 @@ def test_env_existing_file_is_never_overwritten(
     _set_env(monkeypatch)
     root = _job_root(tmp_path)
 
-    assert main(["init", "--job-root", str(root), "--env-location", "job-root"]) == 0
+    assert main(["init", "--job-root", str(root), "--env-location", str(existing)]) == 0
 
     assert existing.read_text(encoding="utf-8") == "MC_NOTION_TOKEN=keep\n"
     assert not (root / ".media-curator" / ".env").exists()

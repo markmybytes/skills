@@ -110,17 +110,18 @@ def _ensure_context_file(target: Path, checks: list[dict[str, Any]], errors: lis
 
 
 def _ensure_env_file(
-    location: str | None,
+    location: Path | None,
     resolved_root: Path,
     checks: list[dict[str, Any]],
     errors: list[str],
 ) -> None:
-    """Seed the env file at the user-chosen location, never overwriting.
+    """Seed the env file at the given path, never overwriting.
 
     Precedence for the CLI loader: MC_ENV_FILE > CWD .env >
     job-root ``.media-curator/.env`` > home config. An env file found at
-    any candidate is reported; seeding only happens into the chosen
-    location when nothing exists there yet (D25).
+    any candidate is reported; seeding only happens at ``location`` when
+    no env file exists anywhere. A seeded path off the auto-load chain is
+    reported as such, because the CLI needs MC_ENV_FILE to find it (D25).
     """
     job_env = resolved_root / ".media-curator" / ".env"
     home_env = home_env_path()
@@ -128,7 +129,10 @@ def _ensure_env_file(
     explicit = os.environ.get("MC_ENV_FILE")
     if explicit:
         candidates.append(Path(explicit))
-    candidates.extend([Path(".env"), job_env, home_env])
+    candidates.append(Path(".env"))
+    candidates.append(job_env)
+    if home_env is not None:
+        candidates.append(home_env)
     found = [str(p) for p in candidates if p.is_file()]
     if found:
         checks.append(_check("env_file", True, f"found {'; '.join(found)}"))
@@ -138,11 +142,18 @@ def _ensure_env_file(
             _check(
                 "env_file",
                 False,
-                "not seeded: choose a location with --env-location home|job-root",
+                "not seeded: pass --env-location <path> (ask the user first)",
             )
         )
         return
-    target = job_env if location == "job-root" else home_env
+    target = Path(location).expanduser()
+    if target.is_dir():
+        checks.append(_check("env_file", False, f"is a directory, not a file: {target}"))
+        errors.append(f"Env location is a directory: {target}")
+        return
+    if target.exists():
+        checks.append(_check("env_file", True, f"already present {target} (not overwritten)"))
+        return
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(_ENV_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
@@ -150,11 +161,17 @@ def _ensure_env_file(
         checks.append(_check("env_file", False, f"cannot create {target}: {exc}"))
         errors.append(f"Failed to create env file {target}: {exc}")
         return
+    on_chain = any(target.resolve() == candidate.resolve() for candidate in candidates)
+    suffix = (
+        "on the auto-load chain"
+        if on_chain
+        else "NOT on the auto-load chain: set MC_ENV_FILE to this path"
+    )
     checks.append(
         _check(
             "env_file",
             True,
-            f"created {target} (unfilled sample: fill secrets, then re-run init)",
+            f"created {target} ({suffix}; fill secrets, then re-run init)",
         )
     )
 
@@ -167,7 +184,7 @@ def run_init(
     notion_client: NotionClient | None = None,
     qbit_client: QBitClient | None = None,
     ffmpeg_check: bool = True,
-    env_location: str | None = None,
+    env_location: Path | None = None,
 ) -> InitReport:
     """Validate the workspace and create its ``.media-curator`` directories."""
     job_root = Path(job_root)

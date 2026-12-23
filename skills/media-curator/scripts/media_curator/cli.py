@@ -141,9 +141,14 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--live", action="store_true")
     parser.add_argument(
         "--env-location",
-        choices=("home", "job-root"),
+        type=Path,
         default=None,
-        help="where to seed the env file when none exists; see .env.sample for the load order",
+        metavar="PATH",
+        help=(
+            "where to seed the env file when none exists, e.g. the home "
+            "config path or <job-root>/.media-curator/.env; ask the user "
+            "first. A path off the auto-load chain needs MC_ENV_FILE"
+        ),
     )
 
 
