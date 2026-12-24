@@ -45,7 +45,7 @@ metadata**，唔定義 deploy 判定。
 4. **集數對表驗證（範圍限定，決定 #14）**：folder 影片數 vs TMDB season 集數
    對得上先算高信心；對唔上 agent 內部要解釋到（絕對編號／特集混入），
    但**唔對用戶報缺**：模型有 pack 冇＝release group 取捨，無從判斷意圖
-   （決定 #13 修訂）；可見性由 mapping 審批嘅中性覆蓋摘要承擔。對表只喺
+   （決定 #13 修訂）；可見性由 mapping 審批嘅中性覆蓋摘要承擔. 對表只喺
    torrent 自我宣稱嘅覆蓋範圍內做（A 軸分類得出）；單季 pack 唔會因缺席
    嘅其他季誤報。
 
@@ -78,7 +78,7 @@ SP 號碼永遠唔係 TMDB 特集號，禁止直接映射 S0Exx。兩個實證�
 | ① `[SPxx]`＋descriptor token | Moozzi2 四月謊言：`[SP00]`＝Menu/Tokuten、`[SP01]`＝NCOP、`[SP02]`＝NCED、`[SP03]`＝Bonus CD、`[SP04]`＝BD Scans | SP 號碼＝group 自訂**特典類別**序號；身份訊號喺 descriptor（Menu/NCOP/NCED/CD/Scan） | descriptor 落 junk 詞表判，成組 junk；真正特集（OVA - Moments→S0E1）反而冇 SP tag |
 | ② `[SPxx]` 冇 descriptor | VCB Carnival Phantasm：`SPs/[SP01]`342MB、`[SP02]`293MB、`[SP03]`111MB，檔名除 SP 號碼外零線索 | SP 號碼＝group 對**未命名特典內容**嘅排序，真偽混合 | 逐檔入 §1.2 三分類程序；同 folder 嘅 junk（CM/Menu/NCOP/NCED/PV）照 token 判 |
 
-Carnival Phantasm（tv/43295）外部證據：ACGRip 字幕組只翻 SP01/SP03（有敘事內容），SP02 屬解說劇情冇新畫面；TMDB S0 六條 entry（E1 Ilya's Castle／E2 EX Season／E3 EX 秋葉／E4 Fate/Prototype／E5 HibiChika／E6 Ep5 Commentary）；Tenrai remux 指證 VCB 嘅 Ilya's Castle split 兩 part。→ SP 三檔身份要用 §1.5 信號階梯逐項釘；粒度衝突（Ilya's Castle split／`[Special Season]`＝コハエース＋ひびちか＋デート編三段合併）一律唔自動併，flag 俾用戶。
+Carnival Phantasm（tv/43295）外部證據：ACGRip 字幕組只翻 SP01/SP03（有敘事內容），SP02 屬解說劇情冇新畫面. TMDB S0 六條 entry（E1 Ilya's Castle／E2 EX Season／E3 EX 秋葉／E4 Fate/Prototype／E5 HibiChika／E6 Ep5 Commentary）. Tenrai remux 指證 VCB 嘅 Ilya's Castle split 兩 part. → SP 三檔身份要用 §1.5 信號階梯逐項釘. 粒度衝突（Ilya's Castle split／`[Special Season]`＝コハエース＋ひびちか＋デート編三段合併）一律唔自動併，flag 俾用戶。
 
 ## 1.2 特集擺位 taxonomy（全部實證）
 
@@ -103,15 +103,15 @@ Carnival Phantasm（tv/43295）外部證據：ACGRip 字幕組只翻 SP01/SP03�
    prefilter 唔准一刀切 SPxx（§1.1.1 家族②）。
 
 **Junk 判準（唔入集數表）**：NCOP／NCED／PV／CM／Menu／`Non Telop`／
-Commentary／Making；live census 2026-12-21 追加：Bonus／Creditless／
-Image／Karaoke／Next／Preview／Spot／Trailer／Yokoku／未収録；
+Commentary／Making. live census 2026-12-21 追加：Bonus／Creditless／
+Image／Karaoke／Next／Preview／Spot／Trailer／Yokoku／未収録.
 library census 同日追加：**IV**（訪談影片，動畫庫 87+79+55 個）／Teaser／
-MV／DigestNN／DramaNN／`MenuNN_N` 子序號／`EPxx_NCED` 合體 token。裁決依據＝
+MV／DigestNN／DramaNN／`MenuNN_N` 子序號／`EPxx_NCED` 合體 token. 裁決依據＝
 **TMDB S0 有冇收錄**：Hoshikuzu、Saijo、
-Welsh & Shedar 嘅 TMDB S0 都係 404 → 呢啲 torrent 所有非主季影片一律 junk。
+Welsh & Shedar 嘅 TMDB S0 都係 404 → 呢啲 torrent 所有非主季影片一律 junk.
 **陷阱**：粒度唔齊時唔好自動併 — 實證：VCB 呢啲 pack 已經逐 BD release
 打包（AoT Chimichara Theater 9 檔＝TMDB S0 chibi 9 集，S3/TFS 批同），
-同 TMDB 集數 1:1，唔需要併；真衝突只出現喺源頭打包方式同 catalog 唔同
+同 TMDB 集數 1:1，唔需要併. 真衝突只出現喺源頭打包方式同 catalog 唔同
 嘅情形 → flag 俾用戶，唔好自動併。
 
 ### 特集内容身份三分類（通用程序，2026-12-21 用戶要求）
@@ -148,7 +148,7 @@ SPs 入面可以有電影、有獨立短篇系列、有母 show 特集，三種�
   S0）。**按標題＋日期對，唔按 season index 對；同一內容只入一處。**
 - **junk token 詞表（實證）**：`Announcement`／`Game CM`／`Blu-ray CM`／
   `PV`／`NCOP`／`NCED`／`IV`／`MV`／`Web Preview`／`Transformation Sence`／
-  `On Air Ver.`＝類型桶；大細唔係内容訊號（12.3GB 嘅 IV 都係 bonus）。
+  `On Air Ver.`＝分類桶；大細唔係内容訊號（12.3GB 嘅 IV 都係 bonus）。
 - 查證次序：TMDB season 頁 → Wikipedia 集數表 → 庫內 `tvshow.nfo` tmdbid
   （唯一可信嘅庫內欄位）。
 
@@ -173,7 +173,7 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
    直接證實嗰組集號先准映射。冇 listing＝集號係虛構 → 唔入 map，
    flag 等用户／等 TMDB 證據。
 2. 映射前先證明 mini-series 屬於母 show（TMDB 母 S0 有 listing 或官方
-   來源講明）。證明唔到係另一套 show → 完全唔入呢個 map——
+   來源講明）. 證明唔到係另一套 show → 完全唔入呢個 map——
    episode-map 一個檔＝一個 series，跨 show 檔案係另一 release 嘅事
    （task split／獨立 Notion row）。羊的呢喃 案：同 release group
    唔等於同一 show。
@@ -193,10 +193,10 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
    'Digression: Hinata Sakaguchi'。雙邊對照先算驗證，單邊唔算。
 5. **內容幀對照（D17，2026-12-21 拍板）**：CLI `probe`＋`frames`
    抽定點幀＋runtime／embedded-sub 事實 → agent 對 TMDB
-   episode still／幀內 title card 做視覺對照。幀≈某正集畫面＝commentary
-   型證據（如 Carnival Phantasm SP02）；幀≈特集 still＝身份命中。ffprobe/
-   ffmpeg 係外部 binary，冇裝就照三態政策退化（filename tag／uninferable）；
-   TMDB 冇 still → 階梯自動降到下一級。0-byte fixture 冇幀 — 依賴幀嘅
+   episode still／幀內 title card 做視覺對照. 幀≈某正集畫面＝commentary
+   型證據（如 Carnival Phantasm SP02）；幀≈特集 still＝身份命中. ffprobe/
+   ffmpeg 係外部 binary，冇裝就照三態政策退化（filename tag／uninferable）.
+   TMDB 冇 still → 階梯自動降到下一級. 0-byte fixture 冇幀 — 依賴幀嘅
    eval 案標「預期歧義」。
 6. **Runtime 佐證**：分辨回顧篇（~24 min）同真特別篇；亦係拆「同名唔同
    内容」嘅工具。**fallback 次序：TMDB episode 頁 runtime →
@@ -261,13 +261,13 @@ TMDB S0 集號。單一證據唔夠，按信號階梯行，每步要引證。
 Remux／Concert／DVDRip／Tokusatsu）＋acg.rip 深頁。年份 2010–2026 全覆蓋
 （遠古佔 30%）。dmhy 由 dev PC 網絡攔截，待可達主機重跑（census.py 可重用）。
 
-**需求面（用戶媒體庫 ground truth，SMB 媒體庫）**：animations 636 套／
-189,837 檔、movies 433 部／20,530、dramas 9、lives 18——呢個先係
+**需求面（用戶媒體庫 ground truth，SMB 媒體庫）**：動畫庫 636 套／
+189,837 檔、movie 庫 433 部／20,530、series 庫 9、演唱會庫 18——呢個先係
 「會 encountered 嘅嘢」嘅真分佈。
 
 **覆蓋矩陣（scheme × 供給面檔數 × 用戶庫檔數）**：
 
-| Scheme | 供給面 | 用戶庫 animations | 結論 |
+| Scheme | 供給面 | 用戶庫 動畫 | 結論 |
 |---|---|---|---|
 | bare NN | 8,652 | 11,846（41%） | 用戶主糧，覆蓋足 |
 | EpNN／ENN 前綴 | 20,146（58%） | 少量（E-D 舊式） | 供給面最大 scheme，§1.1 新增規則 |
@@ -288,7 +288,7 @@ Remux／Concert／DVDRip／Tokusatsu）＋acg.rip 深頁。年份 2010–2026 �
    呢個生態寫，方向正確。
 2. 場景式 WEB-DL（ToonsHub／KAF／Tsundere 每集單檔）佔供給面 53%，但
    唔係用戶現行 usage；只喺 on-air RSS（A4/v2）先會掂。
-3. 內容類型面：dramas＝SxxEyy 場景式（MagicStar）；lives＝演唱會 BD
+3. 內容分類面：series＝SxxEyy 場景式（MagicStar）；演唱會＝BD
    自成結構（多碟、Documentary、舞台映像、67% EXTRA）；tokusatsu BD
    box＝E NN.5 插集。skill v1 唔處理 lives／tokusatsu，記入非目標。
 4. Folder 名完全唔可靠（live 觀測 Extra／Extras／映像特典／未収録CM集／
@@ -319,7 +319,7 @@ lib_census.py（可重跑，dmhy 補跑用）。
 
 ## 2.1 軸線
 
-- **A 軸 — torrent 內容**（organize 之前用 `inventory` 檢查 staging 得出）。
+- **A 軸 — torrent 內容**（organize 之前用 `inventory` 檢查 staging 得出）. 
   標準化 A1–A11：A1 單一電影、A2 一季完整 pack、A3 多季已完結、
   A4 on-air／未完結季、A5 只有特別篇、A6 多電影、A7 多劇集 collection、
   A8 電影＋劇集混合、A9 淨 extras／字幕、A10 partial 揀選下載、

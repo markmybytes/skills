@@ -152,7 +152,7 @@ def _page(page_id: str, *, status: str, title: str = "Show") -> dict[str, Any]:
         "id": page_id,
         "properties": {
             "名稱": {"title": [{"plain_text": title}]},
-            "類型": {"select": {"name": "劇集"}},
+            "Destination": {"select": {"name": "劇集"}},
             "季度": {"number": 1},
             "發佈年份": {"number": 2026},
             "狀態": {"select": {"name": status}},
@@ -369,10 +369,17 @@ def _build_init(
 ) -> tuple[int, dict[str, Any]]:
     job_root = tmp_path / "media"
     job_root.mkdir()
+    for name in ("alpha", "beta", ".hidden"):
+        (job_root / name).mkdir()
+    (job_root / "readme.txt").write_text("ignored", encoding="utf-8")
     movies = tmp_path / "movies"
     movies.mkdir()
     series = tmp_path / "series"
     series.mkdir()
+    monkeypatch.setattr(
+        "media_curator.init.home_env_path",
+        lambda: tmp_path / "home" / "media-curator" / ".env",
+    )
     for name, value in (
         ("MC_NOTION_TOKEN", "token"),
         ("MC_NOTION_DATA_SOURCE_ID", "data-source-1"),

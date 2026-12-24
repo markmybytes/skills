@@ -4,9 +4,17 @@
     "job_files": "<PATH>/media/.media-curator/jobs",
     "staging_pattern": "<PATH>/media/.media-curator/staging/<job_id>/",
     "library_roots": {
-      "電影": "<PATH>/movies",
-      "劇集": "<PATH>/series"
-    }
+      "電影": [
+        "<PATH>/movies"
+      ],
+      "劇集": [
+        "<PATH>/series"
+      ]
+    },
+    "top_level_dirs": [
+      "alpha",
+      "beta"
+    ]
   },
   "checks": [
     {
@@ -30,9 +38,14 @@
       "detail": "created <PATH>/media/.media-curator/CONTEXT.md (unfilled skeleton: complete Environment before first use)"
     },
     {
-      "name": "env_file",
+      "name": "env_home",
       "ok": true,
-      "detail": "found .env"
+      "detail": "created <PATH>/home/media-curator/.env"
+    },
+    {
+      "name": "env_share",
+      "ok": true,
+      "detail": "created <PATH>/media/.media-curator/.env"
     },
     {
       "name": "library_root:電影",

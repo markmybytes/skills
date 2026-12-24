@@ -15,64 +15,69 @@ uv sync --extra dev
 
 ## Environment
 
-The env file never lives inside the skill package (upgrades replace the
-package). `init --env-location home|job-root` seeds a skeleton from the
-packaged template; fill in the secrets. The CLI loads the first existing
-candidate: `MC_ENV_FILE` > CWD `.env` > `<job_root>/.media-curator/.env` >
-the home config dir; variables already set in the real environment take
-precedence.
+Env files never live inside the skill package. `init` seeds both files
+when absent and never overwrites. The per-host home file holds only
+`MC_JOB_ROOT=<this host's mount of the share root>`. On Windows it is
+`%APPDATA%\media-curator\.env`. Elsewhere it is
+`~/.config/media-curator/.env` or
+`$XDG_CONFIG_HOME/media-curator/.env`. The shared file
+`<job_root>/.media-curator/.env` holds secrets and endpoints only. Load
+order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
+share file. Earlier sources win. Fill the secret keys in the shared file.
 
 ```text
-MC_QBIT_URL
-MC_QBIT_AUTH          # auto | none | cookie | bearer; default auto
-MC_QBIT_API_KEY       # bearer mode; requires qBittorrent >= v5.2.0
-MC_QBIT_USER          # cookie mode
-MC_QBIT_PASSWORD      # cookie mode
-MC_QBIT_PROXY_USER    # optional proxy Basic auth
+MC_JOB_ROOT           # home file only: this host's mount of the share root
+
+MC_QBIT_URL           # share file
+MC_QBIT_AUTH          # share file: auto | none | cookie | bearer; default auto
+MC_QBIT_API_KEY       # share file: bearer mode; requires qBittorrent >= v5.2.0
+MC_QBIT_USER          # share file: cookie mode
+MC_QBIT_PASSWORD      # share file: cookie mode
+MC_QBIT_PROXY_USER    # share file: optional proxy Basic auth
 MC_QBIT_PROXY_PASSWORD
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
-MC_JOB_ROOT
 ```
 
-qBittorrent auth is layered: the proxy (tinyauth/nginx) may require Basic auth
-while qBittorrent itself needs none, a cookie login, or a Bearer API key.
-`MC_QBIT_AUTH=auto` picks bearer when `MC_QBIT_API_KEY` is set, otherwise cookie
-when `MC_QBIT_USER` and `MC_QBIT_PASSWORD` are set, otherwise none. Cookie mode
-POSTs to `/api/v2/auth/login` and reuses the returned `SID` cookie, which works
-on qBittorrent < v5.2; an API key requires qBittorrent >= v5.2.0.
+qBittorrent auth layers in this order. The proxy (tinyauth/nginx) may require
+Basic auth. qBittorrent itself needs none, a cookie login, or a Bearer API
+key. `MC_QBIT_AUTH=auto` picks bearer when `MC_QBIT_API_KEY` exists, otherwise
+cookie when `MC_QBIT_USER` and `MC_QBIT_PASSWORD` exist, otherwise none. Cookie
+mode POSTs to `/api/v2/auth/login` and reuses the returned `SID` cookie, which
+works on qBittorrent < v5.2. An API key requires qBittorrent >= v5.2.0.
 
-Proxy Basic and qBittorrent Bearer are refused together: one `Authorization`
-header cannot carry both schemes. Use cookie login behind the proxy, a separate
-API ingress, or a proxy API-key header instead. Proxy Basic + cookie is allowed.
+The CLI refuses Proxy Basic and qBittorrent Bearer together: one
+`Authorization` header cannot carry both schemes. Use cookie login behind the
+proxy, a separate API ingress, or a proxy API-key header instead. The CLI
+allows Proxy Basic + cookie.
 
 ## Notion
 
 REST only, base `https://api.notion.com`, `Notion-Version: 2026-12-01`.
 Credentials come from `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` in
-`.env`; the CLI makes every call.
+the shared env file. The CLI makes every call.
 
 | Command | Effect |
 |---|---|
-| `notion list` | Read rows |
+| `notion list [--status <狀態>] [--destination <value>]` | Read rows. The select key is `destination`. |
 | `notion set-status <page-id> 下載中\|整理中\|驗證中` | Judgment status only |
 | `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
 | `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
-| `notion row-create --title <t> --type 電影\|劇集 [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties) |
+| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties) |
 
 Evidence statuses `下載完成`, `完成`, `阻塞` belong to `task sync` alone.
-`備注` is never written. The three write commands accept `--dry-run`; the
+The CLI never writes `備注`. The three write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
-approval. A torrent with no matching row is reported, matched on normalized
-title + season against candidate rows, and stops on zero or multiple matches;
-the CLI never creates rows silently — row creation goes through the approved
-`notion row-create` flow (decision #10): dry-run plan, user approval, then
-create.
+approval. The CLI reports a torrent with no matching row and matches it on
+normalized title + season against candidate rows. It stops on zero or
+multiple matches and never creates rows silently. Row creation goes through
+the approved `notion row-create` flow (decision #10): dry-run plan, user
+approval, then create.
 
 ## Commands
 
 ```bash
-uv run media-curator init --job-root <job-root> [--library-root 劇集=<path>] [--live]
+uv run media-curator init --job-root <job-root> [--library-root <Destination value>=<path>]... [--live]
 uv run media-curator status
 uv run media-curator status --source job --job-root <job-root>
 uv run media-curator inventory <path>
@@ -83,11 +88,11 @@ uv run media-curator qbittorrent export <hash> release.torrent
 uv run media-curator qbittorrent files <hash>
 
 uv run media-curator notion list
-uv run media-curator notion list --status 待下載 --type 劇集
+uv run media-curator notion list --status 待下載 --destination <value>
 uv run media-curator notion set-status <page-id> 下載中|整理中|驗證中 --dry-run
 uv run media-curator notion set-context <page-id> --file <context-file> --dry-run
 uv run media-curator notion attach-torrent <page-id> <torrent-file> --dry-run
-uv run media-curator notion row-create --title <name> --type 電影|劇集 [--season N] [--year N] [--tmdb-id N] --dry-run
+uv run media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] --dry-run
 
 uv run media-curator diff <a_root> <b_root>
 uv run media-curator probe <video-file>
@@ -121,7 +126,7 @@ All workflow commands emit JSON. Errors return a non-zero exit status.
 
 ## Auxiliary standalone commands
 
-Outside the standard pipeline; use only when the user explicitly asks for
+Outside the standard pipeline. Use only when the user explicitly asks for
 subtitle placement. Missing subtitles never block the standard workflow.
 
 ```bash
@@ -172,11 +177,11 @@ only.
 ```
 
 Season `0` is valid for specials. File paths must be safe relative paths.
-`episode_end` is optional and must be `>= episode`; expanded ranges must not
+`episode_end` is optional and must be `>= episode`. Expanded ranges must not
 overlap any other episode in the same season (singles count as one-point
-ranges). `task nfo` writes `<episodenumberend>` when `episode_end` is set.
+ranges). `task nfo` writes `<episodenumberend>` when `episode_end` exists.
 `task nfo` resolves `episode.file` under the supplied `candidate_root`.
-`series.year` is show/movie-level; Notion `發佈年份` is the season or movie
+`series.year` is show/movie-level. Notion `發佈年份` is the season or movie
 release year.
 
 ## Verify

@@ -18,7 +18,7 @@ NOTION_DATA_SOURCE_ID = "428494c3-1912-81c9-bc35-000b5d0b5b22"
 
 _PROPERTY_MAP = {
     "名稱": "title",
-    "類型": "type",
+    "Destination": "destination",
     "季度": "season",
     "發佈年份": "release_year",
     "狀態": "status",

@@ -37,30 +37,44 @@ Collect only missing values:
 - `source_path`: the release path this host can open. qBit reports its own
   view. Map it to the CLI view. The qBit-side path never enters job state.
 - `job_root` (the share root) and `library_root`, resolved from the row's
-  `類型` through the `library_roots` entries in the runtime `CONTEXT.md`
-  Environment block. Those entries are share-relative. Compose absolute
-  paths at runtime as `<this host's mount (MC_JOB_ROOT) + <relative
-  path>` — never copy an absolute path out of CONTEXT.md. A 類型 may
-  span several roots: the first is the default destination for new
-  deployments, all are the search space for locating existing items.
-  Never the bare share root. An unmapped `類型` is a stop condition.
-- TMDB ID when known — for `劇集` the show id, never a season id.
+  `Destination` value through the `library_root/<Destination value>`
+  entries in the runtime `CONTEXT.md` Environment block. Those entries
+  are share-relative. Compose absolute paths at runtime as `<this host's
+  mount (MC_JOB_ROOT) + <relative path>` — never copy an absolute path
+  out of CONTEXT.md. A `Destination` value may span several roots only
+  when the user says so. The first is the default destination for new
+  deployments. All roots are the search space for locating existing items.
+  Never the bare share root. An unmapped `Destination` value is a stop
+  condition.
+- TMDB ID when known — show id for a series release, movie id for a
+  movie release, never a season id.
   Provider research before staging. Local NFO matching applies only
   after organize or for replace verification.
 - `發佈年份` when a provider states it — the season release year for TV.
   Never guess it.
 - Replacement scope and target folder when applicable.
 
+Jellyfin kind (series vs movie) is the agent's judgment from the release
+structure. It is not a Notion field and is not stored per row. The
+`Destination` value says where a release goes, not what Jellyfin kind it
+is.
+
 ## Environment
 
-The env file never lives inside the skill package — upgrades replace
-the package. Run `init --env-location home|job-root` once (ask the user
-which location). The CLI loads the first existing candidate:
-`MC_ENV_FILE` > CWD `.env` > `<job_root>/.media-curator/.env` > the
-home config dir. Real environment variables win. Notion is REST only,
-called by the CLI with `Notion-Version: 2026-12-01` — agents never build
-REST payloads or pass tokens elsewhere. Variable names and the qBit
-auth layering live in `references/workflow.md` (§Services).
+Env files never live inside the skill package — upgrades replace the
+package. `init` seeds both files when absent and never overwrites. The
+per-host home file holds only `MC_JOB_ROOT=<this host's mount of the
+share root>`. On Windows that file is `%APPDATA%\media-curator\.env`.
+Elsewhere it is `~/.config/media-curator/.env` or
+`$XDG_CONFIG_HOME/media-curator/.env`. The shared file
+`<job_root>/.media-curator/.env` holds secrets and endpoints only:
+`MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL`, and the
+qBittorrent auth variables. It never holds `MC_JOB_ROOT`. Load order:
+real environment > `MC_ENV_FILE` > CWD `.env` > home file > share file.
+Earlier sources win. Notion is REST only, called by the CLI with
+`Notion-Version: 2026-12-01` — agents never build REST payloads or pass
+tokens elsewhere. Variable names and the qBit auth layering live in
+`references/workflow.md` (§Services).
 
 ## Job ownership
 
@@ -88,11 +102,11 @@ auth layering live in `references/workflow.md` (§Services).
 ## 0–1. Set up and observe
 
 ```bash
-init --job-root <job-root> [--library-root 劇集=<path>] [--library-root 電影=<path>] [--live]
+init --job-root <job-root> [--library-root <Destination value>=<path>]... [--live]
 status --notion-status <狀態> --qbit-state <state>
 status --source job --job-root <job-root>
 qbittorrent list --complete
-notion list --status 待下載 --type 劇集
+notion list --status 待下載 --destination <value>
 inventory <path>
 ```
 

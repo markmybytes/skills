@@ -14,11 +14,11 @@
 - 1.6 Hardening H1–H8（oracle 修訂版；用戶 lgtm 全採）
 - 1.7 待辦批次
 - 2.1 身份池（全部虛構）
-- 2.2 FX-01 — 一季包＋純數字＋具名 OVA＋[SPxx] 類型桶
+- 2.2 FX-01 — 一季包＋純數字＋具名 OVA＋[SPxx] 分類桶
 - 2.3 FX-02 — 中文標題 S2 包＋[S2] token＋外掛字幕＋offset mini-series
-- 2.4 FX-03 — 絕對編號跨季＋fractional＋OAD token＋總集篇＋多組聯名＋獨立電影
+- 2.4 FX-03 — 絕對編號跨季＋fractional＋OAD token＋總集篇＋多組聯名＋獨立 movie
 - 2.5 FX-04 — franchise 章節包
-- 2.6 FX-05 — 多版本單電影
+- 2.6 FX-05 — 多版本單 movie
 - 2.7 FX-06 — 導演 collection（兩版本同片）
 - 2.8 FX-07 — hash 名 4K 單片＋外掛字幕
 - 2.9 FX-08 — 單集 WebRip（A11／M20）
@@ -41,15 +41,17 @@
 - **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
   差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。批次 #1 於
   2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
-- **下一步**：live canary（`init --live`，等有效 token＋NAS 可達）、
+- **下一步**：用户覆核 D26（AFK 授權 agent 拍板；docs 已改，code lane 並行）、
+  live canary（`init --live`，等有效 token＋NAS 可達）、
   live `CONTEXT.md` 改版（NAS 通咗）、B 軸對表；iteration-2 eval
   （收 provider facts 測判斷層）與問題框架待用户拍板。
-- State: 2026-12-22 · 決定 D1–D25 完成（D19–D21 agent 於 AFK 授權下拍板；
-  用户覆核 2026-12-22：D20/D23 批准、D19 經 40%＝最大 video byte size
-  確認後批准、D21 經 D22 supersede 視為通過）、Q1–Q10 全解、
-  提案 P1–P7＋P8/P9/P11 全採納（P10 dmhy 補跑外部待辦）；
-  CLI 批次 #1/#2、fixture FX-01–16、eval suite＋iteration-1
-  已落地。
+- **已落地**：CLI 批次 #1/#2、fixture FX-01–16、eval suite＋iteration-1；
+  D26 docs wave（2026-12-24，SKILL.md／references／scripts README／CONTEXT template）。
+- State: 2026-12-24 · 決定 D1–D26 完成（D26 於 AFK 授權下由 agent 拍板，待用户
+  覆核. supersede D21/D22 舊 property 措辭、D25 舊 env 位置流程、舊 type flag. 
+  D19–D21 agent 於 AFK 授權下拍板. 用户覆核 2026-12-22：D20/D23 批准、
+  D19 經 40%＝最大 video byte size 確認後批准、D21 經 D22 supersede 視為通過）
+  、Q1–Q10 全解、提案 P1–P7＋P8/P9/P11 全採納（P10 dmhy 補跑外部待辦）. 
 - 規則：〔決定〕只限用戶明確拍板（或用戶明確授權 agent 拍板，會標明）；
   其餘一律提案／開放。
 
@@ -62,30 +64,31 @@
 | # | 情境 | 決定 |
 |---|---|---|
 | 1 | A1 電影 × 相同 release 已存在（M03 duplicate） | 重複判定＝三層全吻合：release tag／group ＋ 主影片相對路徑集合 ＋ 逐檔 byte size。全吻合 → skip（唔 deploy、唔郁 Notion、報告重複）。集合唔同 → 唔同 release → **M02**／M06。多 extras → 超集 → M02 審批。歧義 → 停，附兩邊 inventory 對照問用戶。Notion `完成`／TMDB ID 係 context 唔係證據 |
-| 2 | 為現有 show 加新一季（target 嗰季 folder 冇，M05/M14） | **修 CLI 語義**：`deploy replace --scope season` 時 destination 季 folder 唔存在 → 唔做 backup，直接 promote candidate 季 folder 入 target show，目的地必用零填充 `Season {n:02d}`（`_season_dir` fallback 唔補零嘅 trap）。存在但空嘅 folder 同 backup+swap branch，顯式測試；dry-run 純新增時報 `backup=None`＋「新增，冇 backup」；candidate 多出嘅其他季 dry-run 要列出留在 organize_output_root；`_blocking_missing` 對不存在 destination 回空係意外正確 — 加顯式測試鎖住。屬待辦代碼改動＋測試 |
+| 2 | 為現有 show 加新一季（target 嗰季 folder 冇，M05/M14） | **修 CLI 語義**：`deploy replace --scope season` 時 destination 季 folder 唔存在 → 唔做 backup，直接 promote candidate 季 folder 入 target show，目的地必用零填充 `Season {n:02d}`（`_season_dir` fallback 唔補零嘅 trap）. 存在但空嘅 folder 同 backup+swap branch，顯式測試. dry-run 純新增時報 `backup=None`＋「新增，冇 backup」. candidate 多出嘅其他季 dry-run 要列出留在 organize_output_root. `_blocking_missing` 對不存在 destination 回空係意外正確 — 加顯式測試鎖住. 屬待辦代碼改動＋測試 |
 | 3 | Flag 改名（rsync 命名法） | `--allow-partial-replacement` → **`--delete`**。語義＝rsync `--delete --backup`（後者喺契約無條件開：backup 永不自動剷）。**文檔／錯誤訊息必須寫明「--delete 唔剷任何嘢，只准 target 獨有檔案入 backup」**（headline invariant 係 backup 永不刪，個名易誤讀）。舊名唔留 alias。影響：CLI＋`replace.py`＋tests＋`workflow.md` §Deploy＋`analysis.md` M07。同 CLI 批次一齊出，唔單獨漂移。屬待辦批次 |
-| 4 | 組 5（M07/M11 有損失替換） | 冇通用規則可以寫（用戶結論：唔可能為所有人寫出通用指令）。判定改 **Manual**：agent 呈現 diff 證據 → 問用戶意圖 → 用戶意圖／決定經 `set-context` 記入 `Context` row（契約唯一容許嘅 machine state 位）。唔強制 `--delete` 流程化；唔逐項 gate 自動化。Folder swap 維持現狀（用戶確認：跨 group 換 release 慣用成個 folder 換，唔做 overlay）。之前嘅 identity-reconciliation gate 提案撤回，只可做唯讀 diff 呈現 |
+| 4 | 組 5（M07/M11 有損失替換） | 冇通用規則可以寫（用戶結論：唔可能為所有人寫出通用指令）. 判定改 **Manual**：agent 呈現 diff 證據 → 問用戶意圖 → 用戶意圖／決定經 `set-context` 記入 `Context` row（契約唯一容許嘅 machine state 位）. 唔強制 `--delete` 流程化. 唔逐項 gate 自動化. Folder swap 維持現狀（用戶確認：跨 group 換 release 慣用成個 folder 換，唔做 overlay）. 之前嘅 identity-reconciliation gate 提案撤回，只可做唯讀 diff 呈現 |
 | 5 | Partial torrent 嘅發現要記錄 | Agent 偵測到 torrent 係 partial 嘅嗰一刻（任何時點：matching／bind 前／stage 前）就要經 `set-context` 記入 `Context`：partial 事實（例如 selected/total 檔案數、偵測時點），唔只記用戶意圖答覆。發現→記錄→問意圖→意圖再記錄，全程入 `Context`。**注意 `set-context` 係全塊替換：每次寫都要帶累積塊（發現事實＋意圖），唔可以寫 delta，否則第二寫沖走第一寫** |
 | 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
-| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名；重用 `features/subtitles` pairing/naming/locale 模組）。② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`；唔阻塞 Done）。③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕。**探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌；同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`；**`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）。**冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）；冇 tag → flag 做「uninferred」（無法判定）。Flag 記嘅係三態標籤（verified／inferred／uninferred，已實現：code 術語 `absent`＝probe 確認零内嵌＋零 sidecar 嘅最強缺字幕標籤），唔係 boolean。④ Agent 仍然唔主動搜尋外部字幕；`task subtitles` standalone 指令照舊做用户自供字幕。屬待辦代碼改動＋測試 |
+| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名. 重用 `features/subtitles` pairing/naming/locale 模組）. ② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`. 唔阻塞 Done）. ③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕. **探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌. 同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`. **`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）. **冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）. 冇 tag → flag 做「uninferred」（無法判定）. Flag 記嘅係三態標籤（verified／inferred／uninferred，已實現：code 術語 `absent`＝probe 確認零内嵌＋零 sidecar 嘅最強缺字幕標籤），唔係 boolean. ④ Agent 仍然唔主動搜尋外部字幕. `task subtitles` standalone 指令照舊做用户自供字幕. 屬待辦代碼改動＋測試 |
 | 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
-| 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**。流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline。**永遠唔靜靜雞開 row**；零 match 係「報告＋建議＋停」，唔係「報告＋停」。每個 item 要 job_id disambiguator；N row 各自收到 qBit 證據狀態。屬待辦：`notion row-create` 指令＋job disambiguator |
+| 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**. 流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline. **永遠唔靜靜雞開 row**. 零 match 係「報告＋建議＋停」，唔係「報告＋停」. 每個 item 要 job_id disambiguator. N row 各自收到 qBit 證據狀態. 屬待辦：`notion row-create` 指令＋job disambiguator |
 | 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
 | 12 | 同故事兩版本照收＋no-guess 政策（2026-12-21 用戶拍板） | YuYuYu Washio 章：TV S2E1–6 同三部劇場版（428293/450150/461761）**兩邊都收**（各有自己 TMDB id，catalog 無衝突）。**No-guess 政策：任何身份／版本／cut 歧義一律問用戶，永不估** |
 | 13 | 異常一律通知（2026-12-21 修訂：範圍收窄） | **異常＝流程層面失敗先算**：映射唔到嘅檔案／衝突／partial 揀選 → 通知＋記入 `Context`，永不自動補救。**模型有但 pack 冇嘅集數（尤其 S0／特集）＝release group 取捨，agent 無從判斷意圖 → 永不當異常、永不報缺**（用戶澄清：唔包含特集唔代表唔正確）。可見性由 mapping 審批時嘅中性覆蓋摘要承擔：pack 含乜 vs 模型集號有乜，只列事實唔落判語 |
 | 14 | 對表範圍限定（2026-12-21 用戶拍板） | 對表只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。配合決定 #13 修訂：範圍內嘅模型缺席同樣唔報缺，只喺 mapping 審批出中性覆蓋摘要。防 false alarm |
 | 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。合併檔偵測鏈見提案 P7。屬待辦代碼改動＋測試 |
-| 16 | SP0X tag 語義（2026-12-21 兩個 curated torrent 實證，用户拍板 1+3） | `[SPxx]` 標籤零語義，永遠禁止 SPxx→S0Exx。兩家族：①有 descriptor token（Moozzi2 型）＝group 類別序號，descriptor 落 junk 詞表，成組 junk；②冇 descriptor（VCB Carnival Phantasm 型）＝group 對未命名特典嘅排序，真偽混合（SP01/SP03 有敘事、SP02＝commentary），逐檔入 `analysis.md` §1.2 三分類；commentary 型即使 TMDB S0 有 listing 都標註性質；粒度衝突（Ilya's Castle split 兩 part／`[Special Season]` 三段合併）唔自動併。同步：`analysis.md` §1.1.1＋§1.2 第 9 項＋§1.7 第 16 行；FX-11 fixture 補家族②案例 |
-| 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`〔待辦〕（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`〔待辦〕（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照；幀≈正集畫面＝commentary 型佐證（SP02 case）。ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）；TMDB 冇 still → 降返 runtime 级；0-byte fixture 冇幀 → 預期歧義。信心評級表同步。屬待辦：CLI 批次 #1 加 probe／frames 命令 |
-| 18 | 字幕 locale 政策（2026-12-21 用户 lgtm；已實現） | 標準＝Jellyfin 源碼實證（ExternalPathParser＋iso6392.txt）：token 由尾倒掃、最後語言贏、任意解唔開字做 title、旗幟 default/forced/foreign/sdh/cc/hi、zh 家族原生支援。規則：① 兩層 alias — 明示區域（zh-tw/zh-hk/zh-cn）passthrough，泛用（cht/tc/chs/sc）升 script-general（zh-hant/zh-hans）；② dual-lang sub 揀非 native（episode-map 新欄 `series.original_language`，ISO 639-1，agent 由 TMDB 填）；同語系變體落規則 ①；③ native-only sub＝保留＋報告，**唔自動加 sdh 旗**（no-guess 精修，記錄偏離 lgtm 原文）；④ 同名 collision → keep-all＋agent 提 signature（内容分析）＋用户批 → `task subtitles resolve`（rename plan 驗證＋套用）；安全 token 次序 `<video>.<signature>.<lang>[.<flags>].<ext>`（語言全右，防 signature 搶語言位）；⑤ vobsub `.idx`+`.sub` pair 原子搬。字標小寫 canonical（zh-hant）對齊 iso6392.txt |
-| 19 | Movie 主片／featurette 分類（2026-12-21 agent 拍板：AFK 自主授權下，標明待用户覆核） | `organize movie` 多 video 檔時：最大 byte size 者做主片照舊保留；其他 video <主片 40% size → `EXTRA/`（trailer/featurette），列入 `extra_videos` 回報；任何其他 video ≥40% → blocked（多版本，用户揀，對齊 analysis 多版本 case）。單 video／零 video 行為不變。阈値 40% 為保守 fail-closed 選擇：明顯 bonus 先自動分流，近似並列版本一律問人 |
-| 20 | Live census 覆蓋＋新 scheme 規則＋fixture 擴充（2026-12-21，AFK 授權 agent 拍板，待覆核） | 供給面 1935 個真 .torrent（nyaa 歷史 strata＋acg.rip，年份 2010–2026）＋需求面用戶媒體庫 213,019 檔 census → analysis.md §1.7.1 覆蓋矩陣；§1.1 新 scheme 規則：EpNN／ENN、第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 一律 flag 逐項審）；§1.2 junk 詞表補 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED；FX-12..16 fixture（P8／P9／P11 採納）；P10 dmhy 補跑留外部待辦 |
-| 21 | Docs lane：runtime memory＋config library_roots＋init 指令（2026-12-21，standing AFK 授權 agent 拍板，待用户覆核） | ① Runtime memory：SKILL.md 指示 executing agent 讀寫 `<job_root>/.media-curator/CONTEXT.md`（agent 首用自建，repo 唔載該檔）——記 lesson learnt：用户糾正／偏好、執行時發現嘅庫怪位、非顯然 field context；一行一條帶日期、唔刪只 supersede、用户明示規則先入、~150 行以上摺去 `CONTEXT.archive.md`。② `config.example.jsonc`：`paths.library_roots` 做 Notion 類型→library parent map（plan A：agent resolve，CLI 照舊 flag-driven；unmapped 類型＝stop）；`staging_root` 唔再配置，改 derived default `<job_root>/.media-curator/staging/<job_id>/`。③ 新 `init` 指令：idempotent 環境設定＋job root 檢查＋建 `.media-curator/jobs`／`staging`＋library root 驗證＋env var 檢查＋optional `--live` canary＋ffmpeg 缺＝report-only |
-| 22 | Init instruction ownership＋CONTEXT template paradigm（2026-12-22，用户拍板） | ① 新 `references/init.md` 完全擁有 init 指令（CLI vs agent 責任表、逐 check 補救、CONTEXT.md 填寫流程、init stop conditions）；SKILL.md 淨低一行指針。② Paradigm 2A：CLI `init` 種 `CONTEXT.template.md` 骨架（帶 `STATUS: template` marker），agent 行 init 時填 Environment／Host notes、刪 marker、用户批准先算真；重跑 init 冇覆寫（已有測試釘住）。③ Template 改名 `templates/CONTEXT.template.md`；`Show notes` 段刪——per-show 怪位改用普通 entry＋`show: <title>:` tag（段＝生命周期唔同先配有；title key 域唔構成生命周期）。④ Environment 段機制推導：淨 share_root 標識符＋library_root/<類型>（share-relative、逗號有序：第一個＝預設 deploy、全部＝search space）；inventory 數字／top-level 盤點唔入檔。⑤ absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md；Notion schema 參數化明確押後（用户決定，單用戶階段） |
-| 23 | Episode-map format＋process eval suite（2026-12-22，AFK 授權 agent 拍板，待覆核） | `evals/evals.json`（4 eval：FX-10 顯式對照／FX-12 SPxx-N 多 part＋junk 剔除／FX-16 E1.5 插集＋uninferable／FX-02 offset 轉換）＋`evals/grade.py` 機器 grader（`valid` 斷言直接行 CLI 同一個 mapping.py 驗證器；`--fixture` 強制每個 mapped file 喺 staging root 存在）＋`evals/golden/` 參考答案＋mapping-notes.json。約定：approval flag 走 mapping-notes sidecar（approval 流程喺對話，唔喺 map schema）。Iteration-1：with-skill 4/4、baseline 3/4（fx02/fx16 baseline 自己行 grader＝污染，乾淨證據只 fx10/fx12）；iteration-2（收起部分 provider facts 測判斷層）待用户拍板 |
-| 24 | Movie 多 video 分類 v3——判斷歸 agent，CLI 執行（2026-12-22，用户拍板） | D19 v1 嘅 40% 自動分流撤回；CLI 唔載任何 token 詞彙（v2 嘅 token 表亦撤——token 判斷＝判斷＝agent，歷史佐證：media-witch 嘅 episode-pattern auto 規則對電影係錯嘅，實際分類一直靠 TUI 人手）。新行為：單 video＝CLI 自動；多 video＝CLI 拒絕估（列名＋size），agent 判斷後用 `--main-video <名>` 指定主片，其餘全入 `EXTRA/`；mismatch／缺失＝錯誤列出現有 videos。40% 降級做 agent 問用户嘅建議準則（<40% plausibly extras；comparable＝競爭版本），落 SKILL.md organize 段。Contract snapshot `task_organize_movie_dry_run` 重錄（加 `--main-video`） |
-| 25 | env 檔搬離 skill 包——upgrade 安全＋用户揀位（2026-12-23，用户拍板） | scripts/.env 與包內 fallback 刪除：upgrade 會成包替換，秘密唔可以住喺包入面。init 新增 --env-location home|job-root（agent 先問用户揀邊位，唔揀唔種檔）；home＝per-user config dir（%APPDATA%／~/.config），job-root＝share 上 CONTEXT.md 隔籬（前提：share 禁匿名讀）。載入鏈：真實環境變數 > MC_ENV_FILE > CWD .env > <job_root>/.media-curator/.env > home；home 喺 stripped 環境下測唔到就自動略過該 candidate。env.sample 由 scripts/ 搬入 templates/（隨 wheel 出貨），init 種檔永不 overwrite。init.md 記錄責任表新增 Env file 行＋问位流程 |
+| 16 | SP0X tag 語義（2026-12-21 兩個 curated torrent 實證，用户拍板 1+3） | `[SPxx]` 標籤零語義，永遠禁止 SPxx→S0Exx. 兩家族：①有 descriptor token（Moozzi2 型）＝group 類別序號，descriptor 落 junk 詞表，成組 junk. ②冇 descriptor（VCB Carnival Phantasm 型）＝group 對未命名特典嘅排序，真偽混合（SP01/SP03 有敘事、SP02＝commentary），逐檔入 `analysis.md` §1.2 三分類. commentary 型即使 TMDB S0 有 listing 都標註性質. 粒度衝突（Ilya's Castle split 兩 part／`[Special Season]` 三段合併）唔自動併. 同步：`analysis.md` §1.1.1＋§1.2 第 9 項＋§1.7 第 16 行. FX-11 fixture 補家族②案例 |
+| 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`〔待辦〕（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`〔待辦〕（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照. 幀≈正集畫面＝commentary 型佐證（SP02 case）. ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）. TMDB 冇 still → 降返 runtime 级. 0-byte fixture 冇幀 → 預期歧義. 信心評級表同步. 屬待辦：CLI 批次 #1 加 probe／frames 命令 |
+| 18 | 字幕 locale 政策（2026-12-21 用户 lgtm. 已實現） | 標準＝Jellyfin 源碼實證（ExternalPathParser＋iso6392.txt）：token 由尾倒掃、最後語言贏、任意解唔開字做 title、旗幟 default/forced/foreign/sdh/cc/hi、zh 家族原生支援. 規則：① 兩層 alias — 明示區域（zh-tw/zh-hk/zh-cn）passthrough，泛用（cht/tc/chs/sc）升 script-general（zh-hant/zh-hans）. ② dual-lang sub 揀非 native（episode-map 新欄 `series.original_language`，ISO 639-1，agent 由 TMDB 填）. 同語系變體落規則 ①. ③ native-only sub＝保留＋報告，**唔自動加 sdh 旗**（no-guess 精修，記錄偏離 lgtm 原文）. ④ 同名 collision → keep-all＋agent 提 signature（内容分析）＋用户批 → `task subtitles resolve`（rename plan 驗證＋套用）. 安全 token 次序 `<video>.<signature>.<lang>[.<flags>].<ext>`（語言全右，防 signature 搶語言位）. ⑤ vobsub `.idx`+`.sub` pair 原子搬. 字標小寫 canonical（zh-hant）對齊 iso6392.txt |
+| 19 | Movie 主片／featurette 分類（2026-12-21 agent 拍板：AFK 自主授權下，標明待用户覆核） | `organize movie` 多 video 檔時：最大 byte size 者做主片照舊保留. 其他 video <主片 40% size → `EXTRA/`（trailer/featurette），列入 `extra_videos` 回報. 任何其他 video ≥40% → blocked（多版本，用户揀，對齊 analysis 多版本 case）. 單 video／零 video 行為不變. 阈値 40% 為保守 fail-closed 選擇：明顯 bonus 先自動分流，近似並列版本一律問人 |
+| 20 | Live census 覆蓋＋新 scheme 規則＋fixture 擴充（2026-12-21，AFK 授權 agent 拍板，待覆核） | 供給面 1935 個真 .torrent（nyaa 歷史 strata＋acg.rip，年份 2010–2026）＋需求面用戶媒體庫 213,019 檔 census → analysis.md §1.7.1 覆蓋矩陣. §1.1 新 scheme 規則：EpNN／ENN、第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 一律 flag 逐項審）. §1.2 junk 詞表補 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED. FX-12..16 fixture（P8／P9／P11 採納）. P10 dmhy 補跑留外部待辦 |
+| 21 | Docs lane：runtime memory＋config library_roots＋init 指令（2026-12-21，standing AFK 授權 agent 拍板，待用户覆核） | ① Runtime memory：SKILL.md 指示 executing agent 讀寫 `<job_root>/.media-curator/CONTEXT.md`（agent 首用自建，repo 唔載該檔）——記 lesson learnt：用户糾正／偏好、執行時發現嘅庫怪位、非顯然 field context. 一行一條帶日期、唔刪只 supersede、用户明示規則先入、~150 行以上摺去 `CONTEXT.archive.md`. ② `config.example.jsonc`：`paths.library_roots` 做 Notion 類型→library parent map（plan A：agent resolve，CLI 照舊 flag-driven. unmapped 類型＝stop）. `staging_root` 唔再配置，改 derived default `<job_root>/.media-curator/staging/<job_id>/`. ③ 新 `init` 指令：idempotent 環境設定＋job root 檢查＋建 `.media-curator/jobs`／`staging`＋library root 驗證＋env var 檢查＋optional `--live` canary＋ffmpeg 缺＝report-only 〔D26 supersede：舊 property 措辭〕 |
+| 22 | Init instruction ownership＋CONTEXT template paradigm（2026-12-22，用户拍板） | ① 新 `references/init.md` 完全擁有 init 指令（CLI vs agent 責任表、逐項檢查補救、CONTEXT.md 填寫流程、init stop conditions）. SKILL.md 淨低一行指針. ② Paradigm 2A：CLI `init` 種 `CONTEXT.template.md` 骨架（帶 `STATUS: template` marker），agent 行 init 時填 Environment／Host notes、刪 marker、用户批准先算真. 重跑 init 冇覆寫（已有測試釘住）. ③ Template 改名 `templates/CONTEXT.template.md`. `Show notes` 段刪——per-show 怪位改用普通 entry＋`show: <title>:` tag（段＝生命周期唔同先配有. title key 域唔構成生命周期）. ④ Environment 段機制推導：淨 share_root 標識符＋library_root/<類型>（share-relative、逗號有序：第一個＝預設 deploy、全部＝search space）. inventory 數字／top-level 盤點唔入檔. ⑤ absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md. Notion schema 參數化明確押後（用户決定，單用戶階段） 〔D26 supersede：舊 property 措辭〕 |
+| 23 | Episode-map format＋process eval suite（2026-12-22，AFK 授權 agent 拍板，待覆核） | `evals/evals.json`（4 eval：FX-10 顯式對照／FX-12 SPxx-N 多 part＋junk 剔除／FX-16 E1.5 插集＋uninferable／FX-02 offset 轉換）＋`evals/grade.py` 機器 grader（`valid` 斷言直接行 CLI 同一個 mapping.py 驗證器. `--fixture` 強制每個 mapped file 喺 staging root 存在）＋`evals/golden/` 參考答案＋mapping-notes.json. 約定：approval flag 走 mapping-notes sidecar（approval 流程喺對話，唔喺 map schema）. Iteration-1：with-skill 4/4、baseline 3/4（fx02/fx16 baseline 自己行 grader＝污染，乾淨證據只 fx10/fx12）. iteration-2（收起部分 provider facts 測判斷層）待用户拍板 |
+| 24 | Movie 多 video 分類 v3——判斷歸 agent，CLI 執行（2026-12-22，用户拍板） | D19 v1 嘅 40% 自動分流撤回. CLI 唔載任何 token 詞彙（v2 嘅 token 表亦撤——token 判斷＝判斷＝agent，歷史佐證：media-witch 嘅 episode-pattern auto 規則對電影係錯嘅，實際分類一直靠 TUI 人手）. 新行為：單 video＝CLI 自動. 多 video＝CLI 拒絕估（列名＋size），agent 判斷後用 `--main-video <名>` 指定主片，其餘全入 `EXTRA/`. mismatch／缺失＝錯誤列出現有 videos. 40% 降級做 agent 問用户嘅建議準則（<40% plausibly extras. comparable＝競爭版本），落 SKILL.md organize 段. Contract snapshot `task_organize_movie_dry_run` 重錄（加 `--main-video`） |
+| 25 | env 檔搬離 skill 包——upgrade 安全＋用户揀位（2026-12-23，用户拍板） | scripts/.env 與包內 fallback 刪除：upgrade 會成包替換，秘密唔可以住喺包入面. init 新增 --env-location home|job-root（agent 先問用户揀邊位，唔揀唔種檔）. home＝per-user config dir（%APPDATA%／~/.config），job-root＝share 上 CONTEXT.md 隔籬（前提：share 禁匿名讀）. 載入鏈：真實環境變數 > MC_ENV_FILE > CWD .env > <job_root>/.media-curator/.env > home. home 喺 stripped 環境下測唔到就自動略過該 candidate. env.sample 由 scripts/ 搬入 templates/（隨 wheel 出貨），init 種檔永不 overwrite. init.md 記錄責任表新增 Env file 行＋问位流程 〔D26 supersede：env-location 位置流程〕 |
+| 26 | Notion `Destination` 改名＋library roots＋Jellyfin kind＋env 檔分工＋init top-level 目錄（2026-12-24，AFK 授權 agent 拍板，待用户覆核. supersede D21/D22 舊 property 措辭、D25 env-location 部分、`--type` flag） | ① Notion property「類型」由用户改名 `Destination`：Select，值由用户自訂，skill 永不列舉、舉例或固定值. 全部 reference 改 `Destination`. 指令改 `--destination`（`notion list --destination <value>`、`notion row-create --destination <value>`），輸出 row key＝`destination`. 原依值嘅規則改用 release 結構表述. ② Library roots：`library_root/<Destination value>: <share-relative roots, comma-ordered>` 入 CONTEXT.md Environment. 一個值多 root 只限用户話佢跨 root. `init --library-root <Destination value>=<path>` 可重複，重複按次序 append. union filesystem 呈現一個 root 就係一個 root. docs 不列任何目錄名做例子或預設. ③ Jellyfin kind（series vs movie）＝agent 按 release 結構判斷——非 Notion field、唔 per-row 儲存. `Destination` 講 release 去邊，唔講 kind. ④ Env 檔：per-host home 檔只載 `MC_JOB_ROOT=<此 host 嘅 share root mount>`（Windows `%APPDATA%\media-curator\.env`，其他 `~/.config/media-curator/.env` 或 `$XDG_CONFIG_HOME/media-curator/.env`）. 共享檔 `<job_root>/.media-curator/.env` 只載 secrets／endpoints（`MC_NOTION_TOKEN`、`MC_NOTION_DATA_SOURCE_ID`、`MC_QBIT_URL`、qBit auth vars），永不載 `MC_JOB_ROOT`. 載入次序：真實環境 > `MC_ENV_FILE` > CWD `.env` > home 檔 > share 檔（後面唔覆蓋前面）. `--env-location` 同問用户揀位流程全刪. init 缺檔時種兩檔、永不覆寫、報 mismatch. ⑤ init 報 `top_level_dirs`（job root 直下一層非 dot 目錄）. agent 逐個問用户佢服務邊個 Destination value 或唔係 library，唔准由名／內容／例子推斷.  |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 
@@ -108,10 +111,10 @@
 | T1 | 單一集（1 episode） | M20（A11） | 已覆蓋 |
 | T2 | 完整一季 | M04–M08 | 已覆蓋 |
 | T3 | 多季 | M09–M11 | 已覆蓋（row 建立流程已拍板，決定 #10） |
-| T4 | 多季／單季＋電影混合 | **缺口** — 現 M18 混合 Blocked；但 anime bundle（劇＋劇場版）係常見 case，結構同 M16 collection import 同族 | 未討論（等真實例子一齊行） |
-| T5 | 單一電影 | M01–M03 | 已覆蓋 |
-| T6 | 多電影（續集，sequel） | M16 家族 | Row 建立流程拍板（決定 #10） |
-| T7 | 多電影（無關，collection） | M16 | Row 建立流程拍板（決定 #10） |
+| T4 | 多季／單季＋movie 混合 | **缺口** — 現 M18 混合 Blocked；但 anime bundle（劇＋劇場版）係常見 case，結構同 M16 collection import 同族 | 未討論（等真實例子一齊行） |
+| T5 | 單一 movie | M01–M03 | 已覆蓋 |
+| T6 | 多 movie（續集，sequel） | M16 家族 | Row 建立流程拍板（決定 #10） |
+| T7 | 多 movie（無關，collection） | M16 | Row 建立流程拍板（決定 #10） |
 
 ### Anime 特別篇擺位（用戶實戰補充）
 
@@ -129,14 +132,14 @@
 ### 其餘開放
 
 - A4 on-air RSS（M12）— 等季完結，暫時冇嘢要做
-- T4 季＋電影混合包 — 同未來真實例子一齊深入行
+- T4 季＋movie 混合包 — 同未來真實例子一齊深入行
 
 ## 1.4 逐 torrent 拍板記錄（Q1–Q10 全部已解，2026-12-21）
 
 | # | 項目 | 結論 |
 |---|---|---|
 | Q1 | 药屋 猫猫 [23]/[24] | → S0E49/E50（TVDB＋庫 NFO 吻合：第47話“友達”2025-06-30／第48話“仮面”07-07）；USJ 特別編（5 分 YouTube ONA）佔 E47/48，BD pack 冇含 |
-| Q2 | AoT [88-90]/[91-94] | 規則獲批：S0 special 兼電影長度 → 三方對表；有獨立 movie id 做 movie entry，淨係 S0 有就認 S0 episode 無論 runtime（AoT Final Chapters 無獨立 movie id → S0E36/37） |
+| Q2 | AoT [88-90]/[91-94] | 規則獲批：S0 special 兼長片長度 → 三方對表；有獨立 movie id 做 movie entry，淨係 S0 有就認 S0 episode 無論 runtime（AoT Final Chapters 無獨立 movie id → S0E36/37） |
 | Q3 | AoT Chimichara 逐日檔 | 假設收回：檔案係逐 BD release 打包（S1 批 9 檔＝TMDB S0 chibi 9 集，S3 批 7 檔＋TFS 批 2 檔同系列後續），同 TMDB 集數 1:1；映射機械式（release 次序＋放送日＋runtime，跳過 OAD 集） |
 | Q4 | TenSura [48.5]/[65.5] | → S0E14「閒話：迪亞布羅日記」／S0E15「閒話：魯米納斯回憶錄」（庫 NFO 證實；model answer 由 TMDB/放送表推導，庫 NFO 只做核對） |
 | Q5 | TenSura S0 缺口 E02/E03/E16 | E2/E3＝OAD Series 01/02，torrent 冇 → 按決定 #13：唔報缺，mapping 審批出中性覆蓋摘要 |
@@ -178,10 +181,10 @@
 
 | # | 提案（修訂後） | 狀態 |
 |---|---|---|
-| H1 | Stage copy 入 `<name>.part`，完成先 rename（同 dir rename 喺 POSIX／SMB／NTFS 都係原子）。已有 final 同 size → skip；**唔同 size → 報錯等人手處理**（今日係靜靜雞 skip，bug）；`.part` 殘留 → 剷咗重 copy。**Organize pre-flight 拒絕 staging 入面有任何 `*.part`**（防 `.part` 被掟入 EXTRA）。staging docstring＋workflow §Transfer rules 同批次改 | 決定 |
+| H1 | Stage copy 入 `<name>.part`，完成先 rename（同 dir rename 喺 POSIX／SMB／NTFS 都係原子）. 已有 final 同 size → skip. **唔同 size → 報錯等人手處理**（今日係靜靜雞 skip，bug）. `.part` 殘留 → 剷咗重 copy. **Organize pre-flight 拒絕 staging 入面有任何 `*.part`**（防 `.part` 被掟入 EXTRA）. staging docstring＋workflow §Transfer rules 同批次改 | 決定 |
 | H2 | `_plan_episodes` 將「source 缺＋destination basename 存在」歸類做 `already_placed`（skip 唔係 error）— 今日重跑半截 organize 會成個 abort（mapped.py 嘅 plan error abort）。兩邊都存在且唔係 samefile → 照舊 conflict error。唔好單靠 inventory.json size（stage 後過時） | 決定 |
 | H3 | **Deploy-only** pre-flight：candidate 同 destination 要同 `st_dev`＋同 mount prefix，唔同 → 拒絕（今日 Path.rename 已經跨 volume hard-fail，H3 只係整明確）。Organize 豁免（shutil.move copy+delete fallback 允許，唔好撞「organize move default」契約） | 決定 |
-| H4 | Replace 三態偵測：intact／backed-up（backup 在＋target 缺＋candidate 在）／promoted（target 新＋backup 在＋candidate 唔在）＋inherit-crash（良性唔理）。**加 deploy-new／pure-add finalize window**：destination 在＋candidate 唔在＋job stage verify → 報告狀態，`--finalize` 推 job 到 done。**Flags 唔 prompt** — CLI 報 JSON，agent 問用戶 resume／rollback／finalize | 決定 |
+| H4 | Replace 三態偵測：intact／backed-up（backup 在＋target 缺＋candidate 在）／promoted（target 新＋backup 在＋candidate 唔在）＋inherit-crash（良性唔理）. **加 deploy-new／pure-add finalize window**：destination 在＋candidate 唔在＋job stage verify → 報告狀態，`--finalize` 推 job 到 done. **Flags 唔 prompt** — CLI 報 JSON，agent 問用戶 resume／rollback／finalize | 決定 |
 | H5 | 共用 retry wrapper：timeout／5xx／reset 退避重試 3 次；429 按 Retry-After；其他 4xx 唔重試；qBit 401/403 re-login 一次；exception 帶 status code（今日靠字串解析）。Retry 範圍：唯讀＋idempotent PATCH（status/context）；`add_torrent` 唔重試。**History 唔寫 per retry** | 決定 |
 | H6 | `history[]` 寫入 job.json（每 task 完成一次，UTC ts，cap 50 剝舊）。`job.save` 已係原子（mkstemp+fsync+replace），中斷寫入安全。**要同批次加 `OPTIONAL_KEYS`＋formats.md optional keys，否則 loader 逐個 load 都 raise unknown keys** | 決定 |
 | H7 | `last_host`＋`last_op_ts` 入 OPTIONAL_KEYS 同批次。可見性，唔係鎖 | 決定 |
@@ -205,21 +208,21 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 
 - 1b. **Accuracy infrastructure — 已實現 2026-12-21**：FX-01..11 實體化
   （0-byte 樹，Windows MAX_PATH 裁定：章節 folder 前綴縮短、SPs 短名
-  token、`[Neko／Prototype]` 全形斜線——結構特徵不變）；hypothesis
+  token、`[Neko／Prototype]` 全形斜線——結構特徵不變）. hypothesis
   property tests（naming total function／區域 passthrough／family
   closure／language-rightmost／mapping 範圍不重疊／folder_name fail-closed
   ／resolve 全有或全無）——即場捉到真 bug：`normalize_locale_token` 唔
-  strip 空白（`"zh-tw "` 原樣過關），已修；CLI contract snapshots
-  （18 個 payload 凍結，`MC_RECORD_CONTRACTS=1` 重錄）。測試 953 passed。
+  strip 空白（`"zh-tw "` 原樣過關），已修. CLI contract snapshots
+  （18 個 payload 凍結，`MC_RECORD_CONTRACTS=1` 重錄）. 測試 953 passed. 
 
 - 1c. **Live census 2026-12-21 — 已記錄**：1935 個真 .torrent（nyaa 三類
-  recent＋pack＋歷史 strata＋acg.rip 深頁；dmhy 由 dev PC 網絡攔截，
+  recent＋pack＋歷史 strata＋acg.rip 深頁. dmhy 由 dev PC 網絡攔截，
   待可達主機重跑）＋用戶媒體庫 213,019 檔（animations 636 套／
-  movies 433／dramas 9／lives 18）→ analysis.md §1.7.1 覆蓋矩陣。
-  供給年份 2010–2026 全覆蓋。新 scheme 已入 §1.1：EpNN／ENN、
-  第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 flag）；
+  movies 433／dramas 9／lives 18）→ analysis.md §1.7.1 覆蓋矩陣. 
+  供給年份 2010–2026 全覆蓋. 新 scheme 已入 §1.1：EpNN／ENN、
+  第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 flag）. 
   新 junk 詞已入 §1.2（IV／Teaser／MV／Digest／Drama／Menu_N／
-  EPxx_NCED）。證據存 `torrents/census-20261221/`（gitignored）。
+  EPxx_NCED）. 證據存 `torrents/census-20261221/`（gitignored）. 
 
 - 1d. **Docs lane（D21）— 已實現 2026-12-21**：SKILL.md runtime memory
   指示（讀寫 `<job_root>/.media-curator/CONTEXT.md`，agent 首用自建，
@@ -231,26 +234,32 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 - 1e. **Skill-construction research applied — 2026-12-21**（來源：
   Anthropic skill authoring best practices／agentskills.io spec／
   OpenAI skill-creator FAQ／Vercel skill evals，引證存 session）：
-  ① SKILL.md 壓到 261 行／1260 詞（Anthropic 官方 cap＝500 行；
+  ① SKILL.md 壓到 261 行／1260 詞（Anthropic 官方 cap＝500 行. 
   佢自家 pdf skill 314 行、skill-creator 485——pipeline skill
-  261 屬正常密度）；② >100 行 reference 補 TOC（官方要求，
-  formats／analysis／status／workflow 四檔齊）；③ trigger eval set
+  261 屬正常密度）. ② >100 行 reference 補 TOC（官方要求，
+  formats／analysis／status／workflow 四檔齊）. ③ trigger eval set
   曾撰寫後於 2026-12-22 應用户裁決刪除——單用戶顯式驅動階段
   觸發風險唔咬（undertrigger 代價＝一句話可見可補），
   情境統計（Vercel 56% undertrigger）係 framework-knowledge
-  skill 嘅情境，唔適用；公開發佈嗰日重寫；
+  skill 嘅情境，唔適用. 公開發佈嗰日重寫. 
   ④ 驗證結論：現行結構同官方 guidance 全面對齊（progressive
   disclosure 三層、references 一層深、§級指針、單一術語、
-  description 推銷式列舉）。
+  description 推銷式列舉）. 
 
 - 1f. **Runtime context 收編（2026-12-22）— 已實現**：`config.example.jsonc`
-  刪除（library_roots 單一家＝runtime `CONTEXT.md` Environment 段；
+  刪除（library_roots 單一家＝runtime `CONTEXT.md` Environment 段. 
   類型可跨多 root：第一個＝預設 deploy、全部＝search space，
-  值形 string | [string]）；Environment 段機制推導（淨 share_root
-  標識符＋library_root/<類型>，inventory 數字／top-level 盤點唔入檔）；
-  absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md；
-  CONTEXT.md 目的語句入 SKILL.md read order（adaptation layer）；
-  trigger eval set 刪除（單用戶顯式驅動，觸發風險唔咬）。
+  值形 string | [string]）. Environment 段機制推導（淨 share_root
+  標識符＋library_root/<類型>，inventory 數字／top-level 盤點唔入檔）. 
+  absolute＝`MC_JOB_ROOT`＋relative 合成規則入 SKILL.md. 
+  CONTEXT.md 目的語句入 SKILL.md read order（adaptation layer）. 
+  trigger eval set 刪除（單用戶顯式驅動，觸發風險唔咬）. 
+
+- 1g. **D26 docs wave — 2026-12-24**（AFK 授權 agent 拍板，待用户覆核）：
+  SKILL.md／references／scripts README／CONTEXT template 按 D26 更新
+  （`Destination` 改名、`--destination` flags、library roots 規則、
+  Jellyfin kind 歸 agent 判斷、env 檔分工＋載入次序、init `top_level_dirs`
+  逐個問用户）. code lane 並行同一批決定. 
 
 - 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 
@@ -259,49 +268,49 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 - 4. T4 深入行（等真實例子）
 
 - Iteration-2/3 eval — 已跑＋收窄 2026-12-22（AFK 授權）：判斷層
-  eval 三條（fx12/fx16/fx02 v2，收起 provider facts）。fx12 agent
+  eval 三條（fx12/fx16/fx02 v2，收起 provider facts）. fx12 agent
   三個 SP 全部 stop＋flag（比 v1 golden 更正確——golden 虛構咗
-  S0E2）；fx16 ladder PASS；fx02 首跑捉到跨 show 污染（羊的呢喃
+  S0E2）. fx16 ladder PASS. fx02 首跑捉到跨 show 污染（羊的呢喃
   12 檔被映射 S0E25-36），文檔磨刀（analysis.md §1.5 offset 兩條
-  硬前提＋SKILL.md §5 證據規則）後 iteration-3 重跑剔走 PASS。
+  硬前提＋SKILL.md §5 證據規則）後 iteration-3 重跑剔走 PASS. 
   四條 v1 eval＋golden/ 已刪——facts 餖到落口嘅判斷被 prompt
-  預先解決，artifact 形狀由 CLI 驗證＋contract snapshots 機械保證。
-  主片編號 flag 降做建議（[S2]+集數吻合＝證據充分）。用户裁定：
-  mock TMDB server 唔做（mock 測程序唔測準確度）；改用
+  預先解決，artifact 形狀由 CLI 驗證＋contract snapshots 機械保證. 
+  主片編號 flag 降做建議（[S2]+集數吻合＝證據充分）. 用户裁定：
+  mock TMDB server 唔做（mock 測程序唔測準確度）. 改用
   provider artifact（evals/providers/<id>.tmdb.json，TMDB 形狀
   生數據、零 release 側結論）——結論（如「SP02 冇 entry」）由
-  agent 自行讀出，修 v1 嘅 spoon-feed 缺陷。iteration-4
+  agent 自行讀出，修 v1 嘅 spoon-feed 缺陷. iteration-4
   （artifact 形式）三條全 PASS：agent 讀 provider 數據推結論
-  （fx12 三 SP stop；fx16 title 證據映射；fx02 用 provider 嘅
+  （fx12 三 SP stop. fx16 title 證據映射. fx02 用 provider 嘅
   絕對編號 25–48＋titles——artifact 令 relative vs 絕對嘅含糊
-  自動消解，證實提案價值）。TMDB 證據層真查證等 real-show eval
-  （census 真樹＋真 webfetch）。
+  自動消解，證實提案價值）. TMDB 證據層真查證等 real-show eval
+  （census 真樹＋真 webfetch）. 
 結果：fx12 agent 三個 SP 全部
-  stop＋flag（比 v1 golden 更正確——golden 虛構咗 S0E2，斷言已修）；
-  fx16 ladder 跟足 PASS；fx02 首跑捉到跨 show 污染（羊的呢喃
-  12 檔被映射 S0E25-36——虛構集數）。文檔磨刀後（analysis.md §1.5
+  stop＋flag（比 v1 golden 更正確——golden 虛構咗 S0E2，斷言已修）. 
+  fx16 ladder 跟足 PASS. fx02 首跑捉到跨 show 污染（羊的呢喃
+  12 檔被映射 S0E25-36——虛構集數）. 文檔磨刀後（analysis.md §1.5
   offset 兩條硬前提＋SKILL.md §5 證據規則）iteration-3 重跑：
-  跨 show 全剔走 PASS。 grading 修正一條：主片編號 flag 由
+  跨 show 全剔走 PASS.  grading 修正一條：主片編號 flag 由
   強制降做建議（[S2]+集數吻合＋續故事＝證據充分，E>200 規則
-  唔觸發）——判斷位記錄在案，遇到真誤導 release 再收緊。
+  唔觸發）——判斷位記錄在案，遇到真誤導 release 再收緊. 
 6. 問題框架（Asking the user 五件套：Context/Facts/Options/
    Recommendation/Default＋硬規則）——用户指示留後，設計已傾妥
 
 - Eval suite 重寫 — 2026-12-22（用户指示全盤重做，AFK 授權）：
   ① framework：`evals/run.py`（doctor 不變式自檢：id 唯一／
   斷言 kind 已知／fixture 樹＋provider artifact 存在／prompt
-  必須指向 artifact；list；grade <iteration-dir> 掃描全部
-  run 目錄出 summary.json 做可對比 baseline）；
+  必須指向 artifact. list. grade <iteration-dir> 掃描全部
+  run 目錄出 summary.json 做可對比 baseline）. 
   ② suite 3→6 條：新 fx13（場景式絕對 SxxEyy，E>200 一律
-  flag——provider 係長壽 show 真集數）、fx14（第N話 CJK
+  flag——provider 係長壽 show 真集數）. fx14（第N話 CJK
   含空格／無空格變體）、fx15（EpNN 前綴＋Ep05v2 並存——
   v2＝版本重複唔係新集數，S1E5 只可以佔一個，對 flag 等你揀
-  權威副本）——census 每個 scheme family 一條 judgment eval；
+  權威副本）——census 每個 scheme family 一條 judgment eval. 
   ③ 失敗→迴歸案例正式化：fx02（跨 show）／fx12（SP 虛構）
-  標 covers 記明來源；④ `test_eval_suite.py` 將 doctor 不變式
-  入 pytest（CI 釘住，987 passed）；⑤ eval 哲學入 PROJECT_RULES
+  標 covers 記明來源. ④ `test_eval_suite.py` 將 doctor 不變式
+  入 pytest（CI 釘住，987 passed）. ⑤ eval 哲學入 PROJECT_RULES
   （#689：mock 放工具邊界、評最終狀態、保守比斷言行先審
-  斷言／虛構比斷象行先審文檔）。
+  斷言／虛構比斷象行先審文檔）. 
 
 **提案裁決（2026-12-21，AFK 授權 agent 拍板＝D20，待用户覆核）**：
 - P8／P9／P11 **採納**：FX-12（SPxx-N 多 part，Bakuon!! 形）、FX-13
@@ -316,17 +325,17 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
 Skill eval 用合成 fixture：**結構骨架由 16 個真實案例＋5 個 live census
 形態（FX-12..16，D20）抽取，共 21 個 fixture**（tag 次序、
 大細楷混亂、fractional token、folder 拓撲、junk token 詞表），**身份全部
-虛構**。所有 size 經 ±5% 擾動，唔係真實 byte size；拼錯字／怪相喺唔同
+虛構**. 所有 size 經 ±5% 擾動，唔係真實 byte size. 拼錯字／怪相喺唔同
 位置重新生成，唔照抄真 release 嘅指紋 — 防止由特徵 size 反查出 nyaa
-真實 release（repo 係 public）。
-實體化形式：`scripts/tests/fixtures/synthetic/FX-01..` 0-byte dummy 樹；
-size 唔會體現喺 dummy 檔，需要 size 嘅測試場景用本規格樹 spec 附帶。
+真實 release（repo 係 public）. 
+實體化形式：`scripts/tests/fixtures/synthetic/FX-01..` 0-byte dummy 樹. 
+size 唔會體現喺 dummy 檔，需要 size 嘅測試場景用本規格樹 spec 附帶. 
 **0-byte 模擬世界冇 runtime** — 依賴 runtime 分辨嘅案例（`[00]` 版本、
-TV/DVD cut）喺 eval 標記為「預期歧義」。
+TV/DVD cut）喺 eval 標記為「預期歧義」. 
 
 ## 2.1 身份池（全部虛構）
 
-| 類型 | 假名 | 對應真實慣例（慣例非身份） |
+| 種類 | 假名 | 對應真實慣例（慣例非身份） |
 |---|---|---|
 | 假 group | `Kagerou-Works` | 單名 BD 組 |
 | 假 group | `5³XWG-Raws` | 數字+上標+縮寫＋中文 raws 風 |
@@ -350,7 +359,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 | 假 show | 幻想貓祭 `Gensou Nekosai` | 搞笑串燒型；SPs 無 descriptor 真偽混合（VCB Carnival Phantasm 慣例） |
 | 假片 | 星が降る酒場 `Hoshi Furu Sakaba (2020)` | BDMV 5 碟 |
 
-## 2.2 FX-01 — 一季包＋純數字＋具名 OVA＋[SPxx] 類型桶
+## 2.2 FX-01 — 一季包＋純數字＋具名 OVA＋[SPxx] 分類桶
 
 ```text
 [Kagerou-Works] Yoiyami Tantei Yakumo [ x265-10Bit Ver. ] - TV + OVA/
@@ -369,7 +378,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 ```
 
 覆蓋：純數字 `- NN`（無 season token）；具名 OVA→S0；`END` 後綴；
-大細楷交錯；`[SPxx]` 類型桶；散落 typo；EXTRA／ScreenShot／md5。
+大細楷交錯；`[SPxx]` 分類桶；散落 typo；EXTRA／ScreenShot／md5。
 
 ## 2.3 FX-02 — 中文標題 S2 包＋[S2] token＋外掛字幕＋offset mini-series
 
@@ -389,7 +398,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 `.scjp.ass`／`.tcjp.ass`；中文 mini-series folder（內容由 01 重編，
 要 offset）；`FLACx2`；小階 `menu/`。
 
-## 2.4 FX-03 — 絕對編號跨季＋fractional＋OAD token＋總集篇＋多組聯名＋獨立電影
+## 2.4 FX-03 — 絕對編號跨季＋fractional＋OAD token＋總集篇＋多組聯名＋獨立 movie
 
 ```text
 [NRZ&TA&KME] Ama no Jacaranda/
@@ -418,7 +427,7 @@ TV/DVD cut）喺 eval 標記為「預期歧義」。
 
 覆蓋：絕對編號跨 6 folder；`[25.9]`／`[38.5]` fractional；OAD 插入
 token（擾動後嘅值：4.5／1.5A／18.5B／？？？）；`[89-91]` 合成總集篇；
-chibi pack（檔案↔TMDB 集對表判別）；逐 folder 聯名變化；獨立電影 folder。
+chibi pack（檔案↔TMDB 集對表判別）；逐 folder 聯名變化；獨立 movie folder。
 
 ## 2.5 FX-04 — franchise 章節包
 
@@ -437,7 +446,7 @@ chibi pack（檔案↔TMDB 集對表判別）；逐 folder 聯名變化；獨立
 覆蓋：章節→season 子範圍；一季跨兩 folder；`[00]` 回顧；SPs 藏系列；
 Movie＝TV 章節劇場剪輯（重複計數決策）；Nekobu 短片；junk 詞表大全。
 
-## 2.6 FX-05 — 多版本單電影
+## 2.6 FX-05 — 多版本單 movie
 
 ```text
 [yukiware] Frontier Melon Pan Gekijouban/
@@ -450,7 +459,7 @@ Movie＝TV 章節劇場剪輯（重複計數決策）；Nekobu 短片；junk 詞
 
 覆蓋：同片三版本（版本選擇＝用戶決策）。同 FX-06 並存理由：FX-05 係
 **畫質版本抉擇**、FX-06 係**剪輯身份抉擇**（TV vs DVD cut）— 兩個唔同
-決策類型，唔係重複。
+決策種類，唔係重複。
 
 ## 2.7 FX-06 — 導演 collection（兩版本同片）
 
@@ -464,7 +473,7 @@ Movie＝TV 章節劇場剪輯（重複計數決策）；Nekobu 短片；junk 詞
   [Aozora] Tokei-jaya no Shoujo [BD x264 1920x1080 AC3(5. 1ch) Sub(BIG5,GB,en,jp)].mkv  [4062389904]
 ```
 
-覆蓋：一 torrent 多電影；同片兩 cut（runtime 分，0-byte 世界＝預期歧義）；
+覆蓋：一 torrent 多 movie；同片兩 cut（runtime 分，0-byte 世界＝預期歧義）；
 5 分鐘短片收錄抉擇；`5. 1ch` 空格怪相。
 
 ## 2.8 FX-07 — hash 名 4K 單片＋外掛字幕
@@ -482,7 +491,7 @@ Movie＝TV 章節劇場剪輯（重複計數決策）；Nekobu 短片；junk 詞
 [Pudding&InuHouse] Mochiduki Relay - 11 [WebRip 1080p HEVC-10bit AAC ASS].mkv  （單檔 torrent）
 ```
 
-覆蓋：單集＝部分季；`- 11` 係集數唔係電影。矩陣 M20（Manual）。
+覆蓋：單集＝部分季；`- 11` 係集數唔係 movie。矩陣 M20（Manual）。
 
 ## 2.10 FX-09 — BDMV raw disc
 
@@ -595,13 +604,13 @@ Kagami Rider Zio Complementation Project/
 | 合成總集篇 | | | ● | | | | | | | | | | | | |
 | offset mini-series（中文 folder） | | ● | | | | | | | | | | | | | |
 | SPs 藏獨立系列 | | | | ● | | | | | | | | | | | |
-| `[SPxx]` 類型桶 | ● | | | | | | | | | | | | | | |
+| `[SPxx]` 分類桶 | ● | | | | | | | | | | | | | | |
 | `[SPxx]` 無 descriptor 真偽混合 | | | | | | | | | | | ● | | | | |
 | junk token 詞表 | ● | ● | ● | ● | ● | | | | | | ● | | | | |
 | 多組聯名 | | | ● | | | | | | | | | | | | |
 | 外掛字幕 sidecar | | ● | | | | | ● | | | | | | | | |
-| 電影＝TV 劇場剪輯 | | | | ● | | | | | | | | | | | |
-| 獨立電影 folder | | | ● | | | | | | | | | | | | |
+| movie＝TV 劇場剪輯 | | | | ● | | | | | | | | | | | |
+| 獨立 movie folder | | | ● | | | | | | | | | | | | |
 | 多版本（畫質） | | | | | ● | | | | | | | | | | |
 | 多版本（剪輯） | | | | | | ● | | | | | | | | | |
 | 導演 collection | | | | | | ● | | | | | | | | | |

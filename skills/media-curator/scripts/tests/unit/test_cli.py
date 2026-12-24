@@ -170,6 +170,34 @@ def test_env_precedence_job_root_after_cwd(
     assert os.environ["MC_QBIT_URL"] == "http://share:8080"
 
 
+def test_env_home_file_sets_job_root_for_share_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home" / "media-curator" / ".env"
+    home.parent.mkdir(parents=True)
+    share = tmp_path / "share"
+    (share / ".media-curator").mkdir(parents=True)
+    home.write_text(
+        f"MC_JOB_ROOT={share}\nMC_QBIT_URL=http://home:8080\n",
+        encoding="utf-8",
+    )
+    (share / ".media-curator" / ".env").write_text(
+        "MC_QBIT_URL=http://share:8080\nMC_NOTION_TOKEN=share-token\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
+    monkeypatch.setattr(cli.init_mod, "home_env_path", lambda: home)
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.chdir(tmp_path)
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_JOB_ROOT"] == str(share)
+    assert os.environ["MC_QBIT_URL"] == "http://home:8080"
+    assert os.environ["MC_NOTION_TOKEN"] == "share-token"
+
+
 def test_env_file_parses_quoted_values(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -993,7 +1021,9 @@ def test_notion_list_filters_and_rows(
     monkeypatch.setattr(cli, "_notion_client", lambda: fake)
     _patch_status_api(monkeypatch)
 
-    assert main(["notion", "list", "--status", "完成", "--type", "電影", "--limit", "5"]) == 0
+    assert (
+        main(["notion", "list", "--status", "完成", "--destination", "電影", "--limit", "5"]) == 0
+    )
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["rows"] == [{"page_id": "page-1"}]
@@ -1003,8 +1033,24 @@ def test_notion_list_filters_and_rows(
     assert call["filter_value"] == {
         "and": [
             {"property": "狀態", "select": {"equals": "完成"}},
-            {"property": "類型", "select": {"equals": "電影"}},
+            {"property": "Destination", "select": {"equals": "電影"}},
         ]
+    }
+
+
+def test_notion_list_destination_accepts_free_text(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient()
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+
+    assert main(["notion", "list", "--destination", "自訂選項"]) == 0
+    capsys.readouterr()
+    assert fake.calls[0]["filter_value"] == {
+        "property": "Destination",
+        "select": {"equals": "自訂選項"},
     }
 
 

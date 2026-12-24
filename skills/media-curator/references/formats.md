@@ -2,7 +2,7 @@
 
 The single owner for every data shape the CLI and agents exchange: path
 vocabulary, job file, episode map, and media layout. Behavioral rules (statuses,
-services, deploy) live in `workflow.md`; the doc map is `README.md`.
+services, deploy) live in `workflow.md`. The doc map is `README.md`.
 
 **Contents**
 
@@ -17,11 +17,11 @@ services, deploy) live in `workflow.md`; the doc map is `README.md`.
 |---|---|
 | `job_root` | The media root that holds `.media-curator/jobs/<job_id>/job.json`. The job file is `<job_root>/.media-curator/jobs/<job_id>/job.json`. |
 | `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<job_root>/.media-curator/staging/<job_id>/`. |
-| `library_root` | Destination library parent, resolved per release from the Notion 類型 through the `library_roots` entries in the runtime `CONTEXT.md` Environment block. A 類型 may span several roots: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `job_root`. |
+| `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `job_root`. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
-| `organize_output_root` | Parent where series organize output is written. The series directory is created under it. |
+| `organize_output_root` | Parent where series organize writes output. The CLI creates the series directory under it. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie library parent>/<movie folder>` for movies. Deploy consumes this path. |
-| `destination_root` | New library path for `task deploy new`; it must not exist yet. |
+| `destination_root` | New library path for `task deploy new`. It must not exist yet. |
 | `target_root` | Existing library path for `task deploy replace`. |
 
 Composition:
@@ -75,8 +75,8 @@ commands read it, and successful task commands advance the recorded stage. Agent
 never hand-edit the file.
 
 The job file is a local execution join record, not a Notion status tracker.
-`狀態` in Notion stays the source of truth for status; the job file only records
-what the CLI has executed on this host.
+`狀態` in Notion stays the source of truth for status. The job file only records
+what the CLI executed on this host.
 
 Location:
 
@@ -127,13 +127,13 @@ last_host              # host that executed the last mutation
 last_op_ts             # UTC ISO timestamp of the last mutation
 ```
 
-Unknown keys are rejected. Deprecated aliases are read for older job files
-only; current CLI versions never write them.
+The CLI rejects unknown keys. The CLI reads deprecated aliases for older job
+files only. Current CLI versions never write them.
 
 `source_path` is the release path the CLI can open on this host, directly or
-through an SMB mount. It is recorded by `task bind --source-path` and consumed
-by `task stage --source-path`. The path qBittorrent reports on its own host is
-live qBit evidence only; it is never persisted in job state.
+through an SMB mount. `task bind --source-path` records it and `task stage
+--source-path` consumes it. The path qBittorrent reports on its own host is
+live qBit evidence only. The CLI never persists it in job state.
 
 Bind:
 
@@ -151,15 +151,15 @@ media-curator task bind \
   [--job <job.json>]
 ```
 
-`--staging-root` is optional; omitted, it derives
+`--staging-root` is optional. When omitted, it derives
 `<job_root>/.media-curator/staging/<job_id>/` (D21).
 
-The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` is given
+The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` exists
 (lowercase ascii, hyphen-separated, total ≤16 chars). Multi-item releases
 (M16/M17) bind one job per item with a distinct suffix.
 
-Rebinding to a different `notion_page_id` or `qbit_hash` is refused. Fixing a bad
-bind means deleting or renaming the job file, a visible action.
+The CLI refuses rebinding to a different `notion_page_id` or `qbit_hash`.
+Fixing a bad bind means deleting or renaming the job file, a visible action.
 
 Stages:
 
@@ -167,7 +167,7 @@ Stages:
 download < stage < organize < verify < done
 ```
 
-The ladder is monotonic; regressions are refused.
+The ladder is monotonic. The CLI refuses regressions.
 
 - `task stage` records `stage`.
 - `task organize` records `organize`.
@@ -214,24 +214,24 @@ Validation:
 
 - `series.title`: required non-empty string.
 - `series.original_language`: optional ISO 639-1 two-letter lowercase code
-  (agent-filled from TMDB); drives the dual-language subtitle rule (D18).
+  (agent-filled from TMDB). Drives the dual-language subtitle rule (D18).
 - `episodes`: non-empty array.
 - `file`: safe relative path from the root passed to `inventory`, `nfo`,
   `organize`, and `verify`.
 - Reject absolute paths, `..`, backslashes, and NUL bytes.
 - `season`, `episode`: non-negative integers.
-- `episode_end`: optional non-negative integer; when set it must be
-  `>= episode`, and the expanded ranges must not overlap any other episode
-  range in the same season (a single episode counts as a one-point range).
+- `episode_end`: optional non-negative integer. When present it must be
+  `>= episode`. Expanded ranges must not overlap any other episode range in
+  the same season (a single episode counts as a one-point range).
 - `season: 0`: specials.
 - `title`: required non-empty string.
 - File paths: unique.
 - `(season, episode)`: unique.
 - Provider IDs: optional positive integers.
-- `series.tmdb_id`: TMDB show id for TV or movie id for movies; never a season id.
-- `tmdb_episode_id`: episode id only; not a substitute for `series.tmdb_id`.
+- `series.tmdb_id`: TMDB show id for TV or movie id for movies. Never a season id.
+- `tmdb_episode_id`: episode id only. Not a substitute for `series.tmdb_id`.
 - `series.year`: show-level year for TV or movie year for movies. Notion
-  `發佈年份` is the season or movie release year; do not copy it here.
+  `發佈年份` is the season or movie release year. Do not copy it here.
 
 Ambiguity report — unresolved choices are an agent-written review aid, not a CLI
 artifact. Save the list beside the map when useful and stop until the user
@@ -276,48 +276,50 @@ Movies:
 - Preserve the movie filename.
 - Do not generate `movie.nfo`.
 
-Subtitles — two sources, one rule: subs that exist at organize time end up
-beside their video; media with no subs at all is flagged, never blocked.
+Subtitles have two sources and one rule: subs present at organize time end
+up beside their video. The CLI flags media with no subs at all and never
+blocks it.
 
 - **Torrent-native subs**: `task organize` moves them beside the matched video
-  with the video basename and a normalized locale tag (default on; no opt-out
-  flag; `<staging>/subs/` is never touched by organize).
+  with the video basename and a normalized locale tag (default on. No opt-out
+  flag. `<staging>/subs/` is never touched by organize).
 - **User-supplied subs**: the standalone `task subtitles series|movie`
   commands pair files from `<staging>/subs/` — auxiliary, never a required
   pipeline step, and missing subs never block `Done`.
 - **Embedded soft subs**: muxed subtitle tracks count as "has subtitles" —
-  detect with ffprobe (`probe`) before flagging a file as sub-less; when no
+  detect with ffprobe (`probe`) before flagging a file as sub-less. When no
   probe is available, infer from filename tags (`SRTx2`, `ASSx2`,
   `内嵌`, `内封`, `Sub(...)`, `CHS&CHT`). `外挂`/`外掛` means external
-  sidecars, not embedded. The organize report labels each file:
-  `verified` (probe confirms embedded tracks), `absent` (probe confirms zero
-  embedded tracks and no sidecar — the strongest sub-less flag),
-  `inferred` (tag says embedded, medium confidence, unverified), or
-  `uninferable` (no evidence either way). Report data only — never blocks.
+  sidecars, not embedded. The organize report labels each file as
+  `verified`, `absent`, `inferred`, or `uninferable`. `verified` means probe
+  confirms embedded tracks. `absent` means probe confirms zero embedded tracks
+  and no sidecar — the strongest sub-less flag. `inferred` means the tag says
+  embedded with medium confidence and no verification. `uninferable` means no
+  evidence either way. Report data only — never blocks.
 - **Locale normalization (D18)**: canonical tags are lowercase and match
   Jellyfin's culture table exactly (`zh-hant`, `zh-tw`, `zh-hk`, `zh-cn`).
   Two tiers: explicit regional tokens (`zh-tw`, `zh-hk`, `zh-cn`) pass through
-  as-is; generic tokens (`cht`, `tc`, `chs`, `sc`, `big5`) promote to the
+  as-is. Generic tokens (`cht`, `tc`, `chs`, `sc`, `big5`) promote to the
   script-general form (`zh-hant`, `zh-hans`). Never collapse an explicit region
   to the general tag.
 - **Dual-language subs (D18)**: when a sub's tokens carry multiple languages,
   drop the media's `series.original_language` and keep the non-native one.
-  Same-family variants collapse to the script-general tag. Subs that carry
-  ONLY the native language are kept and reported (`native_only_possible_sdh`)
-  — never dropped, and no `sdh` flag is added automatically (no-guess).
+  Same-family variants collapse to the script-general tag. The CLI keeps and
+  reports subs that carry ONLY the native language (`native_only_possible_sdh`).
+  It never drops them and never adds an `sdh` flag automatically (no-guess).
 - **Collisions (D18)**: two source subs normalizing to one target name are
   NOT auto-suffixed. Organize places the first, skips the rest, and reports
   `subtitle_collisions`. The agent derives a content signature, asks the user
-  (keep all?), then applies `task subtitles resolve` with a rename plan —
-  CLI validates and renames; agent never edits files directly. Safe Jellyfin
-  token order: `<video>.<signature>.<lang>[.<flags>].<ext>` — the language
-  sits rightmost so a language-named signature cannot hijack the language
-  slot (Jellyfin parses tokens from the end; last language wins).
-- **Vobsub pairs (D18)**: `.idx`+`.sub` with the same stem move as one unit;
-  a lone half is reported in `unpaired`, never dropped.
-- Flag sub-less media in the report and `Context`; do not search for external
+  (keep all?), then applies `task subtitles resolve` with a rename plan — the
+  CLI enforces the plan and renames. The agent never edits files directly. Safe
+  Jellyfin token order: `<video>.<signature>.<lang>[.<flags>].<ext>` — the
+  language sits rightmost so a language-named signature cannot hijack the
+  language slot (Jellyfin parses tokens from the end. Last language wins).
+- **Vobsub pairs (D18)**: `.idx`+`.sub` with the same stem move as one unit.
+  The report lists a lone half in `unpaired` and never drops it.
+- Flag sub-less media in the report and `Context`. Do not search for external
   subtitles.
-- Preserve language and flags; normalize known language tags; report unknown
+- Preserve language and flags. Normalize known language tags. Report unknown
   tags.
 
 Rename plan for `task subtitles resolve`:
@@ -326,9 +328,9 @@ Rename plan for `task subtitles resolve`:
 {"renames": [{"file": "Subs/Show - 01.ass", "to": "Show - 01.Commentary V2.en.ass"}]}
 ```
 
-Validation: `file` is a safe relative path under the staging root; `to` is a
-bare filename (no separators, no `.`/`..`, non-empty); targets must not
-casefold-collide with existing siblings or other targets; any violation
+Validation: `file` is a safe relative path under the staging root. `to` is a
+bare filename (no separators, no `.`/`..`, non-empty). Targets must not
+casefold-collide with existing siblings or other targets. Any violation
 renames nothing.
 
 Split plan for `task split` (M16/M17 — one torrent, several items):
@@ -337,12 +339,12 @@ Split plan for `task split` (M16/M17 — one torrent, several items):
 {"items": [{"name": "Item Folder", "files": ["MovieA/MovieA.mkv", "MovieA/MovieA.srt"]}]}
 ```
 
-Validation: every planned file exists under the staging root and is assigned
-exactly once; item names pass the folder-name rules; each item has at least
-one video; destinations live under `<staging>/_items/<name>/`; unplanned
-files stay untouched. Two-phase: full validation, then moves; any violation
-moves nothing. A same-size existing destination is skipped; a different-size
-one aborts the split.
+Validation: every planned file exists under the staging root and the plan
+assigns it exactly once. Item names pass the folder-name rules. Each item has
+at least one video. Destinations live under `<staging>/_items/<name>/`.
+Unplanned files stay untouched. Two-phase: full validation, then moves. Any
+violation moves nothing. The CLI skips a same-size existing destination. A
+different-size destination aborts the split.
 
 Extras:
 
@@ -361,5 +363,5 @@ NFO minimum:
 ```
 
 When the mapping carries `episode_end`, the generated NFO gains
-`<episodenumberend>` immediately after `<episode>`; maps without it stay
+`<episodenumberend>` immediately after `<episode>`. Maps without it stay
 byte-identical.

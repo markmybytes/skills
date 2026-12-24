@@ -325,7 +325,7 @@ def test_notion_row_create_dry_run_needs_no_token(
                 "row-create",
                 "--title",
                 "Frieren",
-                "--type",
+                "--destination",
                 "劇集",
                 "--season",
                 "1",
@@ -343,7 +343,7 @@ def test_notion_row_create_dry_run_needs_no_token(
     assert payload["dry_run"] is True
     properties = payload["planned"]["properties"]
     assert properties["名稱"] == {"title": [{"text": {"content": "Frieren"}}]}
-    assert properties["類型"] == {"select": {"name": "劇集"}}
+    assert properties["Destination"] == {"select": {"name": "劇集"}}
     assert properties["季度"] == {"number": 1}
     assert properties["發佈年份"] == {"number": 2023}
     assert properties["TMDB ID"] == {"number": 4242}
@@ -352,9 +352,11 @@ def test_notion_row_create_dry_run_needs_no_token(
 def test_notion_row_create_omits_absent_optional_properties(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert main(["notion", "row-create", "--title", "Film", "--type", "電影", "--dry-run"]) == 0
+    assert (
+        main(["notion", "row-create", "--title", "Film", "--destination", "電影", "--dry-run"]) == 0
+    )
     properties = json.loads(capsys.readouterr().out)["planned"]["properties"]
-    assert set(properties) == {"名稱", "類型"}
+    assert set(properties) == {"名稱", "Destination"}
 
 
 def test_notion_row_create_real_run_calls_create_page(
@@ -378,7 +380,7 @@ def test_notion_row_create_real_run_calls_create_page(
                 "row-create",
                 "--title",
                 "Film",
-                "--type",
+                "--destination",
                 "電影",
                 "--year",
                 "2026",
@@ -399,7 +401,7 @@ def test_notion_row_create_real_run_requires_token(
 ) -> None:
     monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
 
-    assert main(["notion", "row-create", "--title", "Film", "--type", "電影"]) == 1
+    assert main(["notion", "row-create", "--title", "Film", "--destination", "電影"]) == 1
     assert "MC_NOTION_TOKEN" in json.loads(capsys.readouterr().out)["errors"][0]
 
 

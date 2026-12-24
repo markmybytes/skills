@@ -4,13 +4,13 @@ import argparse
 import json
 import os
 import re
-import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 from media_curator import __version__, job
+from media_curator import init as init_mod
 from media_curator.classification import classify_extension
 from media_curator.core.media import is_video
 from media_curator.features.diff import diff_trees
@@ -29,7 +29,6 @@ from media_curator.features.staging import stage_copy
 from media_curator.features.subtitles.mapped import place_staged_subtitles
 from media_curator.features.subtitles.movie import place_movie_subtitles
 from media_curator.features.subtitles.resolve import apply_subtitle_renames
-from media_curator.init import run_init
 from media_curator.mapping import MappingError, load
 from media_curator.services.notion import (
     NotionClient,
@@ -54,7 +53,6 @@ type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
 
 NOTION_STATUS_CHOICES = ("下載中", "整理中", "驗證中")
-NOTION_TYPE_CHOICES = ("電影", "劇集")
 TORRENT_PROPERTY = "Torrent 檔案"
 JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
 JOB_SUFFIX_MAX_LENGTH = 16
@@ -119,6 +117,12 @@ def _frame_positions(value: str) -> list[float]:
     return [percent / 100.0 for percent in numbers]
 
 
+def _non_empty(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("must not be empty")
+    return value
+
+
 def _parse_library_root(value: str) -> tuple[str, Path]:
     key, separator, raw_path = value.partition("=")
     key = key.strip()
@@ -126,6 +130,14 @@ def _parse_library_root(value: str) -> tuple[str, Path]:
     if not separator or not key or not path:
         raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {value!r}")
     return key, Path(path)
+
+
+def _group_library_roots(items: Sequence[tuple[str, Path]]) -> dict[str, list[Path]]:
+    """Group repeated KEY=VALUE entries into ordered paths per key."""
+    grouped: dict[str, list[Path]] = {}
+    for key, path in items:
+        grouped.setdefault(key, []).append(path)
+    return grouped
 
 
 def _add_init_args(parser: argparse.ArgumentParser) -> None:
@@ -139,22 +151,11 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
         help="Library parent as KEY=VALUE (repeatable)",
     )
     parser.add_argument("--live", action="store_true")
-    parser.add_argument(
-        "--env-location",
-        type=Path,
-        default=None,
-        metavar="PATH",
-        help=(
-            "where to seed the env file when none exists, e.g. the home "
-            "config path or <job-root>/.media-curator/.env; ask the user "
-            "first. A path off the auto-load chain needs MC_ENV_FILE"
-        ),
-    )
 
 
 def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--status")
-    parser.add_argument("--type", dest="media_type", choices=("電影", "劇集"))
+    parser.add_argument("--destination", type=_non_empty)
     parser.add_argument("--limit", type=_positive_int, default=100)
 
 
@@ -179,7 +180,7 @@ def _add_notion_attach_torrent_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_notion_row_create_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--title", required=True)
-    parser.add_argument("--type", dest="media_type", choices=NOTION_TYPE_CHOICES, required=True)
+    parser.add_argument("--destination", type=_non_empty, required=True)
     parser.add_argument("--season", type=int)
     parser.add_argument("--year", type=int)
     parser.add_argument("--tmdb-id", type=int)
@@ -506,68 +507,62 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _home_env_path() -> Path | None:
-    """Per-user env location: APPDATA on Windows, XDG config elsewhere.
-
-    Returns None when no home directory can be determined (a stripped
-    test environment); the loader then simply omits this candidate.
-    """
-    if sys.platform == "win32":
-        appdata = os.environ.get("APPDATA")
-        if appdata:
-            return Path(appdata) / "media-curator" / ".env"
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    if xdg:
-        return Path(xdg) / "media-curator" / ".env"
-    userhome = os.environ.get("USERPROFILE") or os.environ.get("HOME")
-    if not userhome:
-        return None
-    return Path(userhome) / ".config" / "media-curator" / ".env"
-
-
 def _dotenv_paths() -> list[Path]:
-    """Env file candidates in precedence order (first existing file wins).
+    """Env file candidates in precedence order.
 
     Never a path inside the skill package: upgrades replace the package, so
-    user-owned config must live outside it (D25).
+    user-owned config must live outside it (D25). The shared
+    ``<job_root>/.media-curator/.env`` follows the per-host home file so
+    ``MC_JOB_ROOT`` from the home file resolves it.
     """
     explicit = os.environ.get("MC_ENV_FILE")
     candidates: list[Path] = []
     if explicit:
         candidates.append(Path(explicit))
     candidates.append(Path(".env"))
+    home_env = init_mod.home_env_path()
+    if home_env is not None:
+        candidates.append(home_env)
     job_root = os.environ.get("MC_JOB_ROOT")
     if job_root:
         candidates.append(Path(job_root) / ".media-curator" / ".env")
-    home_env = _home_env_path()
-    if home_env is not None:
-        candidates.append(home_env)
     return candidates
 
 
-def _load_dotenv() -> None:
-    """Load the first ``.env`` found without overriding real env."""
-    for path in _dotenv_paths():
-        try:
-            content = path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            continue
-        for raw_line in content.splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.startswith("export "):
-                line = line[len("export ") :].strip()
-            key, separator, value = line.partition("=")
-            if not separator:
-                continue
-            key = key.strip()
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-                value = value[1:-1]
-            if key and key not in os.environ:
-                os.environ[key] = value
+def _load_dotenv_file(path: Path) -> None:
+    """Apply one dotenv file without overriding already-set keys."""
+    try:
+        content = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+def _load_dotenv() -> None:
+    """Load env files in precedence order without overriding real env."""
+    loaded: list[Path] = []
+    for path in _dotenv_paths():
+        loaded.append(path)
+        _load_dotenv_file(path)
+    job_root = os.environ.get("MC_JOB_ROOT")
+    if job_root:
+        share = Path(job_root) / ".media-curator" / ".env"
+        if share not in loaded:
+            _load_dotenv_file(share)
 
 
 def _emit(value: object) -> None:
@@ -653,11 +648,12 @@ def _run_qbit_files(args: argparse.Namespace) -> int:
 
 
 def _notion_filter(args: argparse.Namespace) -> dict[str, Any] | None:
+    property_name = args.destination
     conditions: list[dict[str, Any]] = []
     if args.status:
         conditions.append({"property": "狀態", "select": {"equals": args.status}})
-    if args.media_type:
-        conditions.append({"property": "類型", "select": {"equals": args.media_type}})
+    if property_name:
+        conditions.append({"property": "Destination", "select": {"equals": property_name}})
     if not conditions:
         return None
     if len(conditions) == 1:
@@ -749,7 +745,7 @@ def _run_notion_attach_torrent(args: argparse.Namespace) -> int:
 def _run_notion_row_create(args: argparse.Namespace) -> int:
     properties: dict[str, Any] = {
         "名稱": {"title": [{"text": {"content": args.title}}]},
-        "類型": select(args.media_type),
+        "Destination": select(args.destination),
     }
     if args.season is not None:
         properties["季度"] = number(args.season)
@@ -897,13 +893,12 @@ def _run_init(args: argparse.Namespace) -> int:
             except ValueError as exc:
                 qbit_client = None
                 build_errors.append(f"qBittorrent client not built: {exc}")
-    report = run_init(
+    report = init_mod.run_init(
         args.job_root,
-        dict(args.library_root),
+        _group_library_roots(args.library_root),
         live=args.live,
         notion_client=notion_client,
         qbit_client=qbit_client,
-        env_location=args.env_location,
     )
     report.errors.extend(build_errors)
     _emit(report.to_dict())

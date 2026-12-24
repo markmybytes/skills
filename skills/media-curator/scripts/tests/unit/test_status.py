@@ -109,7 +109,7 @@ def test_normalize_flattens_common_properties() -> None:
         "p1",
         **{
             "名稱": _title("Frieren"),
-            "類型": _select("劇集"),
+            "Destination": _select("劇集"),
             "季度": {"number": 1},
             "發佈年份": {"number": 2023},
             "狀態": _select("下載中"),
@@ -122,7 +122,7 @@ def test_normalize_flattens_common_properties() -> None:
     assert normalize_notion_page(page) == {
         "page_id": "p1",
         "title": "Frieren",
-        "type": "劇集",
+        "destination": "劇集",
         "season": 1,
         "release_year": 2023,
         "status": "下載中",
@@ -136,7 +136,7 @@ def test_normalize_missing_properties_are_none() -> None:
     assert normalize_notion_page({}) == {
         "page_id": None,
         "title": None,
-        "type": None,
+        "destination": None,
         "season": None,
         "release_year": None,
         "status": None,

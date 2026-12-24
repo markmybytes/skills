@@ -3,7 +3,7 @@
     {
       "page_id": "page-1",
       "title": "Show",
-      "type": "劇集",
+      "destination": "劇集",
       "season": 1,
       "release_year": 2026,
       "status": "下載中",
@@ -14,7 +14,7 @@
     {
       "page_id": "page-2",
       "title": "Other",
-      "type": "劇集",
+      "destination": "劇集",
       "season": 1,
       "release_year": 2026,
       "status": "完成",
@@ -72,7 +72,7 @@
     {
       "page_id": "page-2",
       "title": "Other",
-      "type": "劇集",
+      "destination": "劇集",
       "season": 1,
       "release_year": 2026,
       "status": "完成",

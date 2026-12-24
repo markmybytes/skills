@@ -2,8 +2,8 @@
 
 The single owner for pipeline behavior: status↔stage↔task table, flow,
 service contracts, and deploy mechanics. Data shapes (paths, job file,
-episode map, layout) are in `formats.md`; judgement knowledge is in
-`analysis.md`; the doc map is `README.md`.
+episode map, layout) are in `formats.md`. Judgement knowledge is in
+`analysis.md`. The doc map is `README.md`.
 
 **Contents**
 
@@ -23,10 +23,10 @@ episode map, layout) are in `formats.md`; judgement knowledge is in
 | `待下載` | — | User | User adds the torrent |
 | `下載中` | `download` | `notion set-status` (judgment) | `task bind` done, torrent running |
 | `下載完成` | `download` | `task sync` (evidence) | qBittorrent reports complete |
-| `整理中` | `stage`→`organize` | `notion set-status` (judgment) | Mapping approved; `task organize` succeeded |
-| `驗證中` | `organize`→`verify` | `notion set-status` (judgment) | Candidate organized; `task verify` succeeded |
-| `完成` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed; terminal |
-| `阻塞` | any | `task sync` (evidence) | qBittorrent error or missing files; cleared by fresh qBittorrent evidence |
+| `整理中` | `stage`→`organize` | `notion set-status` (judgment) | Mapping approved. `task organize` succeeded |
+| `驗證中` | `organize`→`verify` | `notion set-status` (judgment) | Candidate organized. `task verify` succeeded |
+| `完成` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal |
+| `阻塞` | any | `task sync` (evidence) | qBittorrent error or missing files. Cleared by fresh qBittorrent evidence |
 
 `待字幕` and `待配對` are legacy statuses from the earlier subtitle flow. They are
 not part of the canonical flow and no task writes them.
@@ -34,31 +34,32 @@ not part of the canonical flow and no task writes them.
 ## State rules
 
 - Stage ladder is monotonic: `download < stage < organize < verify < done`.
-  Regressions are refused.
+  The CLI refuses regressions.
 - The standard tasks are `sync`, `stage`, `organize`, `nfo`, `verify`, and
-  `deploy`; subtitles are not a standard task.
+  `deploy`. Subtitles are not a standard task.
 - `task nfo` updates job artifacts but does not advance the stage.
 - `task deploy` requires `verify_status == "passed"`.
 - `task sync` may write `完成` only when the stage is `done` and verification
   passed. `完成` is terminal and never downgraded.
-- `阻塞` may be cleared by qBittorrent evidence; `task sync` then applies the
+- `阻塞` may be cleared by qBittorrent evidence. `task sync` then applies the
   applicable evidence transition.
 - `task sync` is the only writer of evidence transitions: `下載完成`, `完成`,
   `阻塞`.
-- Judgment transitions `下載中`, `整理中`, `驗證中` are written only by
-  `notion set-status`. `Context` is written only by `notion set-context`, and
-  `Torrent 檔案` only by `notion attach-torrent`. All three support `--dry-run`
-  and mutate only after user approval. `set-context` replaces the whole
-  property: every write must carry the accumulated block, never a delta.
+- The agent writes judgment transitions `下載中`, `整理中`, `驗證中` only
+  through `notion set-status`. It writes `Context` only through
+  `notion set-context`, and `Torrent 檔案` only through
+  `notion attach-torrent`. All three support `--dry-run` and mutate only
+  after user approval. `set-context` replaces the whole property: every write
+  must carry the accumulated block, never a delta.
 - `task subtitles series` and `task subtitles movie` are standalone auxiliary
   commands. They do not advance the stage and are never required for `Done`.
-- No path writes `備注`. No path creates a Notion row silently: row creation
-  requires the approved `notion row-create` flow (decision #10) — dry-run
-  prints the planned properties, the user approves, then the run creates
-  the page.
+- No path writes `備注`. No path creates a Notion row silently. Row creation
+  requires the approved `notion row-create` flow (decision #10): dry-run
+  prints the planned properties, the user approves, then the run creates the
+  page.
 - A torrent with no matching row: attempt normalized title + season matching
-  against candidate rows; on zero matches present the release facts and
-  propose row creation for user approval, then stop until decided; on
+  against candidate rows. On zero matches present the release facts and
+  propose row creation for user approval, then stop until decided. On
   multiple matches ask the user and stop.
 
 ## Jump rules
@@ -108,21 +109,21 @@ flowchart TD
     ST -->|Copy 失敗| BS[Notion：阻塞]
     ST -->|成功| INV[Inventory staging]
     E3[入口：organize request] --> INV
-    INV --> MAP[Agent 建立 episode-map.json 或電影計劃]
+    INV --> MAP[Agent 建立 episode-map.json 或 movie 計劃]
     MAP --> MA{需要批准？}
 
     MA -->|需要| AP[用戶批准 mapping]
     AP --> MAP
-    MA -->|不需要| TY{媒體類型？}
+    MA -->|不需要| TY{Jellyfin kind？agent 按 release 結構判定}
 
-    TY -->|劇集| NFO[生成 episode NFO]
-    NFO --> ORG[整理劇集 candidate]
+    TY -->|series| NFO[生成 episode NFO]
+    NFO --> ORG[整理 series candidate]
     ORG -->|衝突| BC[Notion：阻塞]
-    ORG -->|成功| VER[驗證劇集 candidate]
+    ORG -->|成功| VER[驗證 series candidate]
 
-    TY -->|電影| MOV[整理電影 candidate]
+    TY -->|movie| MOV[整理 movie candidate]
     MOV -->|衝突| BC
-    MOV -->|成功| VMOV[驗證電影 candidate]
+    MOV -->|成功| VMOV[驗證 movie candidate]
 
     E4[入口：verify request] --> VER
     E4 --> VMOV
@@ -131,12 +132,12 @@ flowchart TD
     VER -->|通過| EXIST{Library 已有 folder？}
     VMOV -->|通過| EXIST
 
-    EXIST -->|新劇集或電影| PROM[deploy new：將 candidate promote 入 library]
+    EXIST -->|新 series 或 movie| PROM[deploy new：將 candidate promote 入 library]
     E5[入口：promote request] --> PROM
     PROM -->|Rename 失敗| BP[Notion：阻塞]
     PROM -->|成功| DONE
 
-    EXIST -->|已有劇集| REP[準備 replacement；判定見 analysis.md 矩陣]
+    EXIST -->|已有 series| REP[準備 replacement；判定見 analysis.md 矩陣]
     E6[入口：replace request] --> REP
     REP -->|範圍或目標不清楚| AR[要求用戶批准 replacement]
     AR --> REP
@@ -161,9 +162,9 @@ Entries:
 | `process-completed` | 用戶要求處理所有已完成 torrent | qBit list；Notion rows | 一次處理一支已完成 torrent |
 | `stage` | qBit torrent 已完成 | 完整 qBit state；qBit→本機 path mapping | Copy 去 media staging |
 | `organize` | 檔案已搬到 media staging | Staging root；mapping | Inventory 後整理 |
-| `verify` | Candidate 已存在 | Candidate root；mapping 或電影 folder name | 執行本地驗證 |
-| `deploy new` | 新劇集／電影 candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
-| `deploy replace` | 已有劇集 candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap（語義見 §Deploy） |
+| `verify` | Candidate 已存在 | Candidate root；mapping 或 movie folder name | 執行本地驗證 |
+| `deploy new` | 新 series／movie candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
+| `deploy replace` | 已有 series candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap（語義見 §Deploy） |
 | `done` | Candidate 已驗證並放入 library | Verify report；最終路徑 | `task sync` 應用 `完成` |
 | `post-done` | 用戶要做 metadata 或 library scan | TMM 確認或 Jellyfin config | 執行可選手動／自動步驟 |
 
@@ -191,8 +192,8 @@ Exits:
 
 ### qBittorrent
 
-Auth is layered: an optional proxy in front of qBittorrent (tinyauth/nginx) may
-require HTTP Basic auth, while qBittorrent itself needs none, a cookie login, or
+qBittorrent auth layers in three optional parts. The proxy (tinyauth/nginx)
+may require HTTP Basic auth. qBittorrent itself needs none, a cookie login, or
 a Bearer API key.
 
 Environment:
@@ -209,19 +210,19 @@ MC_QBIT_PROXY_PASSWORD
 
 Modes:
 
-- `auto`: bearer when `MC_QBIT_API_KEY` is set, else cookie when both
-  `MC_QBIT_USER` and `MC_QBIT_PASSWORD` are set, else none.
-- `none`: no qBittorrent auth; refuses stray credentials.
+- `auto`: bearer when `MC_QBIT_API_KEY` exists, else cookie when both
+  `MC_QBIT_USER` and `MC_QBIT_PASSWORD` exist, else none.
+- `none`: no qBittorrent auth. The CLI refuses stray credentials.
 - `cookie`: POSTs `username`/`password` to `/api/v2/auth/login` as
   `application/x-www-form-urlencoded` and reuses the returned `SID` cookie.
   Works on qBittorrent < v5.2.
-- `bearer`: sends `Authorization: Bearer <MC_QBIT_API_KEY>`; requires
+- `bearer`: sends `Authorization: Bearer <MC_QBIT_API_KEY>`. Requires
   qBittorrent v5.2.0+/WebAPI v2.14.1+.
 
 Proxy Basic auth needs both `MC_QBIT_PROXY_USER` and `MC_QBIT_PROXY_PASSWORD`.
-Proxy Basic + cookie login is supported. Proxy Basic + Bearer is refused: a
-single `Authorization` header cannot carry both schemes, so use cookie login
-behind the proxy, a separate API ingress, or a proxy API-key header.
+The CLI supports Proxy Basic + cookie login. The CLI refuses Proxy Basic +
+Bearer: a single `Authorization` header cannot carry both schemes. Use cookie
+login behind the proxy, a separate API ingress, or a proxy API-key header.
 
 Every request sends `Referer` and `Origin`.
 
@@ -253,9 +254,9 @@ Require `progress == 1` and `completion_on > 0`.
 
 ### Notion
 
-REST only. Base URL `https://api.notion.com`; every request sends
+REST only. Base URL `https://api.notion.com`. Every request sends
 `Notion-Version: 2026-12-01`. Credentials come from `MC_NOTION_TOKEN` and
-`MC_NOTION_DATA_SOURCE_ID` in `scripts/.env` only.
+`MC_NOTION_DATA_SOURCE_ID` in the loaded env files (`SKILL.md` §Environment).
 
 Database: `428494c3-1912-81c9-bc35-000b5d0b5b22`
 Data source: `collection://428494c3-1912-81c9-bc35-000b5d0b5b22`
@@ -265,31 +266,31 @@ Schema:
 | Property | Type | Values |
 |---|---|---|
 | `名稱` | Title | User-provided target name |
-| `類型` | Select | `電影`, `劇集` |
-| `季度` | Number | Series season; blank for movies |
-| `發佈年份` | Number | Release year of this Notion row: season release year for TV rows, movie release year for movies; blank when unknown. Not the show-level year in the episode map `series.year`. |
+| `Destination` | Select | User-defined values. Where a release goes. Never the Jellyfin kind. `notion list` emits this field as row key `destination`. |
+| `季度` | Number | Series season. Blank for movies |
+| `發佈年份` | Number | Release year of this Notion row: season release year for TV rows, movie release year for movies. Blank when unknown. Not the show-level year in the episode map `series.year`. |
 | `狀態` | Select | Canonical: `待決定`, `待下載`, `下載中`, `下載完成`, `整理中`, `驗證中`, `完成`, `阻塞` |
 | `Context` | Rich text | Agent state block |
 | `Torrent 檔案` | Files | Exported `.torrent` |
-| `TMDB ID` | Number | TMDB show id for `劇集` or movie id for `電影`; not a season or episode id; blank when ambiguous |
+| `TMDB ID` | Number | TMDB id for the release: show id for a series release, movie id for a movie release. Never a season or episode id. Blank when ambiguous |
 | `備注` | Rich text | User-owned notes |
 
-Property ownership: `名稱`, `類型`, `季度`, `發佈年份`, `TMDB ID`, `備注` are
-user-owned. `狀態` is written by `task sync` (evidence) and `notion set-status`
-(judgment) per the table above. `Context` is written by `notion set-context`
-only, whole-block. `Torrent 檔案` by `notion attach-torrent` only. The live
-database may still expose the legacy select options `待字幕` and `待配對`; no
+Property ownership: `名稱`, `Destination`, `季度`, `發佈年份`, `TMDB ID`, `備注` are
+user-owned. Only `task sync` (evidence) and `notion set-status` (judgment)
+write `狀態`, per the table above. Only `notion set-context` writes `Context`,
+whole-block. Only `notion attach-torrent` writes `Torrent 檔案`. The live
+database may still expose the legacy select options `待字幕` and `待配對`. No
 task writes them — leave them in place.
 
 Commands and endpoints:
 
 | Command | Endpoint | Writes |
 |---|---|---|
-| `notion list` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
+| `notion list [--status <狀態>] [--destination <value>]` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
 | `notion set-status <page-id> 下載中\|整理中\|驗證中` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
 | `notion set-context <page-id> --file <context-file>` | `PATCH /v1/pages/{page-id}`, `Context` rich text | whole `Context` block |
 | `notion attach-torrent <page-id> <torrent-file>` | file upload, then `PATCH /v1/pages/{page-id}`, `Torrent 檔案` | one `.torrent`, max 20 MB |
-| `notion row-create --title <t> --type 電影\|劇集 [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row, after dry-run + user approval (decision #10) |
+| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row, after dry-run + user approval (decision #10) |
 | `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select | evidence status |
 
 `task sync` safe transitions:
@@ -300,12 +301,12 @@ Commands and endpoints:
 | Job `done` + verification passed + row not `阻塞`/`完成` | `完成` |
 | qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
 | `阻塞` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
-| Missing row or torrent | Zero matches: report facts + row-creation proposal, stop until user decides (decision #10); multiple matches: ask, stop; never create a row silently |
+| Missing row or torrent | Zero matches: report facts + row-creation proposal, stop until user decides (decision #10). Multiple matches: ask, stop. Never create a row silently |
 | Notion `完成` | Never overwritten |
 
 Context block — `notion set-context` replaces the entire `Context` property
 with this block and nothing else. Every write carries the accumulated block —
-never a delta, otherwise a later write erases the earlier record:
+never a delta, otherwise a later write overwrites the earlier record:
 
 ```text
 Job ID:
@@ -319,9 +320,9 @@ Blockers:
 Last result:
 ```
 
-Do not overwrite `備注`. The agent does not create a row silently: zero-match
-torrents are reported with a row-creation proposal and proceed only after
-explicit user approval 〔CLI 待辦，decision #10〕.
+Do not overwrite `備注`. The agent does not create a row silently. Zero-match
+torrents get a row-creation proposal and proceed only after explicit user
+approval 〔CLI 待辦，decision #10〕.
 
 ### tinyMediaManager
 
@@ -346,22 +347,22 @@ Supported execution:
 Required paths: `source_path`, `staging_root`, `candidate_root` (outside the
 active Jellyfin library), `library_root`, `job_root` — see `formats.md`.
 
-Notion setup: REST per §Services; share database
+Notion setup: REST per §Services. Share database
 `428494c3-1912-81c9-bc35-000b5d0b5b22` with the integration or reads and
-writes fail. Tokens stay
-in `.env`; never in prompts, job state, or `Context`.
+writes fail. Tokens stay in loaded env files. Never in prompts, job state,
+or `Context`.
 
 Transfer rules:
 
 - qBittorrent to staging: `copy` into `<name>.part`, then an atomic
   same-directory rename to the final name. The qBittorrent source is never
   deleted.
-- Staging is restart-safe: an existing final file with the same size is
-  skipped, a different size is an error, and leftover `.part` files are
-  removed and re-copied. A free-space pre-flight refuses a copy that cannot
-  fit, and case-fold collisions are refused.
+- Staging is restart-safe: the CLI skips an existing final file with the same
+  size and rejects a different size. It deletes leftover `.part` files and
+  re-copies them. A free-space pre-flight refuses a copy that cannot fit. The
+  CLI refuses case-fold collisions.
 - Organize refuses to run while any `.part` file remains in staging.
-- Organize within the media filesystem: `move` by default; `copy` is optional
+- Organize within the media filesystem: `move` by default. `copy` is optional
   with a free-space pre-flight.
 - Stop when rename fails.
 
@@ -388,44 +389,45 @@ media-curator task deploy replace \
 
 Season scope (default):
 
-- Destination season folder **exists** → backup + swap: the target season
-  folder is renamed to `.backup-YYYYMMDD-HHMMSS`, the candidate season folder
-  is renamed into its place.
-- Destination season folder **missing** → **pure add**: no
-  backup (nothing to back up), the candidate season folder is promoted directly
-  into `target_root/Season {n:02d}` (always zero-padded). Dry-run reports
+- Destination season folder **exists** → backup + swap. The CLI renames the
+  target season folder to `.backup-YYYYMMDD-HHMMSS`, then renames the
+  candidate season folder into its place.
+- Destination season folder **missing** → **pure add**: no backup (nothing to
+  back up). The CLI promotes the candidate season folder directly into
+  `target_root/Season {n:02d}` (always zero-padded). Dry-run reports
   `backup = null` plus 「新增，冇 backup」.
-- Inheritance (season scope): missing episode NFOs and artwork at the same
-  relative path inside the swapped season are copied from the target into the
-  candidate before the swap. Show-level inheritance (`tvshow.nfo` and root
-  artwork from the target show root) is **not** performed — the
-  target show root is never touched by a season swap.
-- A failed promotion is rolled back to the target when possible.
+- Inheritance (season scope): the CLI copies missing episode NFOs and artwork
+  from the target into the candidate before the swap. It matches them by the
+  same relative path inside the swapped season. Show-level inheritance
+  (`tvshow.nfo` and root artwork from the target show root) is **not**
+  performed — the target show root is never touched by a season swap.
+- The CLI rolls back a failed promotion to the target when possible.
 
-Series scope (explicit approval required; whole-show swap):
+Series scope (explicit approval required. Whole-show swap):
 
-- Candidate replaces the entire show folder; backup + swap as above.
-- All missing-file checks apply across the whole show tree.
+- Candidate replaces the entire show folder. Backup + swap as above.
+- All missing-file rules apply across the whole show tree.
 
 `--delete`:
 
 - `--delete` deletes nothing. It permits the replacement when the candidate
-  lacks files the target has: those target-unique files are moved into the
-  backup, never deleted. Backups are never deleted automatically.
-- Without it, a candidate that lacks target files is refused before any write.
+  lacks files the target has. The CLI moves those target-unique files into the
+  backup and never deletes them. Backups are never deleted automatically.
+- Without it, the CLI refuses a candidate that lacks target files before any
+  write.
 - Lossy replacement is a Manual judgement (analysis.md matrix group 5): the
   agent presents the diff evidence, asks the user, and records the intent in
   `Context`.
 
 Rules:
 
-- Every deploy requires user approval; the dry-run JSON is the plan artifact.
-- Season replacement is the default; whole-series replacement needs explicit
+- Every deploy requires user approval. The dry-run JSON is the plan artifact.
+- Season replacement is the default. Whole-series replacement needs explicit
   approval.
 - Require `verify_status == "passed"` before deploy.
-- Prefer the Notion `TMDB ID` for target identity; if blank, use the single
-  exact local NFO id; normalized title + `類型` + `季度` decide scope, year is
-  a tie-breaker only.
+- Prefer the Notion `TMDB ID` for target identity. If blank, use the single
+  exact local NFO id. Normalized title + Jellyfin kind (release structure) +
+  `季度` decide scope. Year is a tie-breaker only.
 - Keep the generated backup until the user explicitly deletes it.
 
 ### Recovery and inspection
@@ -434,15 +436,15 @@ Rules:
   after a crash, reports the deploy state (`intact`, `backed_up`, `promoted`,
   `promoted_pure_add`, `ambiguous`). The stage advances to `done` only when
   the state is `promoted`/`promoted_pure_add`, the stage is at least `verify`,
-  and `verify_status == "passed"`; anything else is report-only, exit 1.
-  `promoted_pure_add` is keyed on the job history entry `deploy_replace_pure_add`
-  for that destination — no history match means `ambiguous`, which is always
-  agent-mediated.
+  and `verify_status == "passed"`. Anything else is report-only, exit 1.
+  `promoted_pure_add` uses the job history entry `deploy_replace_pure_add` as
+  its key for that destination — no history match means `ambiguous`, which is
+  always agent-mediated.
 - `diff <a_root> <b_root>`: read-only release comparison (path set + size +
-  role; verdict `duplicate`/`different_release`/`superset`/`subset`; no
-  hashing; never binds a job).
+  role). Verdict `duplicate`/`different_release`/`superset`/`subset`. No
+  hashing. Never binds a job.
 - `probe <file>` / `frames <file>`: ffprobe facts and fixed-position frame
-  extraction. External binaries, optional; they feed the specials matching
+  extraction. External binaries, optional. They feed the specials matching
   ladder (`analysis.md` §1.5) and the embedded-sub three-state label.
 - `qbittorrent files <hash>`: per-file path/size/priority with a
   selected/total summary (partial-download detection, P3).
@@ -461,4 +463,4 @@ Full torrent-content × existing-media judgement lives in `analysis.md`
 | Finished multi-episode collection | One staging root with per-file mapping |
 | Active / on-air RSS | Blocked — wait for the collection to finish |
 | One torrent with multiple TV seasons | Season-by-season replace, or series scope with explicit approval |
-| One torrent with multiple movies or series | Split via `task split` (plan-validated), then one approved row per item, each item runs the standard flow (M16/M17) |
+| One torrent with multiple movies or series | Split via `task split` (the CLI approves the plan), then one approved row per item. Each item runs the standard flow (M16/M17) |

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -38,11 +37,13 @@ _SYNC_ENV = {
 
 
 @pytest.fixture(autouse=True)
-def _isolated_media_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Disable dotenv loading so tests never read the developer's real .env."""
+def _isolated_media_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Disable dotenv loading and redirect home config to tmp_path."""
     for name in _MC_ENV:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
+    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / "media-curator" / ".env")
+    monkeypatch.chdir(tmp_path)
 
 
 def _set_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,6 +104,7 @@ def test_missing_job_root_exits_one(
     assert "job_root" in payload["errors"][0]
     assert str(missing) in payload["errors"][0]
     assert _checks(payload)["job_root"]["ok"] is False
+    assert payload["layout"]["top_level_dirs"] == []
 
 
 def test_init_creates_dirs_idempotently(
@@ -176,7 +178,88 @@ def test_layout_reports_resolved_paths(
     assert layout["staging_pattern"] == (
         (root / ".media-curator" / "staging").resolve().as_posix() + "/<job_id>/"
     )
-    assert layout["library_roots"] == {"電影": str(movies.resolve())}
+    assert layout["library_roots"] == {"電影": [str(movies.resolve())]}
+
+
+def test_repeated_library_root_key_appends_in_order(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _job_root(tmp_path)
+    first = tmp_path / "first"
+    first.mkdir()
+    second = tmp_path / "second"
+    second.mkdir()
+
+    assert (
+        main(
+            [
+                "init",
+                "--job-root",
+                str(root),
+                "--library-root",
+                f"電影={first}",
+                "--library-root",
+                f"電影={second}",
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["layout"]["library_roots"] == {
+        "電影": [str(first.resolve()), str(second.resolve())]
+    }
+    checks = [check for check in payload["checks"] if check["name"] == "library_root:電影"]
+    assert len(checks) == 2
+    assert all(check["ok"] for check in checks)
+
+
+def test_repeated_library_root_key_missing_path_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _job_root(tmp_path)
+    present = tmp_path / "present"
+    present.mkdir()
+    missing = tmp_path / "missing"
+
+    assert (
+        main(
+            [
+                "init",
+                "--job-root",
+                str(root),
+                "--library-root",
+                f"電影={present}",
+                "--library-root",
+                f"電影={missing}",
+            ]
+        )
+        == 1
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert any("電影" in error and str(missing) in error for error in payload["errors"])
+    assert payload["layout"]["library_roots"]["電影"] == [
+        str(present.resolve()),
+        str(missing.resolve()),
+    ]
+
+
+def test_init_discovers_top_level_dirs_sorted_and_skips_hidden(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _job_root(tmp_path)
+    for name in ("zeta", "Alpha", ".secret"):
+        (root / name).mkdir()
+    (root / "file.txt").write_text("x", encoding="utf-8")
+
+    assert main(["init", "--job-root", str(root)]) == 0
+
+    layout = json.loads(capsys.readouterr().out)["layout"]
+    assert layout["top_level_dirs"] == ["Alpha", "zeta"]
 
 
 def test_missing_library_root_reports_key_and_path(
@@ -323,73 +406,78 @@ def test_live_client_build_failure_reports_config_error(
     assert any("qBittorrent client not built" in e for e in payload["errors"]), payload["errors"]
 
 
-def test_env_location_home_seeds_and_reports(
+def test_init_seeds_home_and_share_env_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    home = tmp_path / "appdata"
-    monkeypatch.setattr(os, "environ", {**os.environ, "APPDATA": str(home)})
-    monkeypatch.setattr(init, "home_env_path", lambda: home / "media-curator" / ".env")
-    monkeypatch.chdir(tmp_path)
     _set_env(monkeypatch)
     root = _job_root(tmp_path)
-    seeded = home / "media-curator" / ".env"
+    home = tmp_path / "home" / "media-curator" / ".env"
+    share = root / ".media-curator" / ".env"
 
-    assert main(["init", "--job-root", str(root), "--env-location", str(seeded)]) == 0
+    assert main(["init", "--job-root", str(root)]) == 0
 
-    assert seeded.is_file()
-    assert "MC_NOTION_TOKEN=" in seeded.read_text(encoding="utf-8")
+    home_text = home.read_text(encoding="utf-8")
+    assert home_text.startswith("#")
+    assert f"MC_JOB_ROOT={root.resolve()}\n" in home_text
+    assert home_text.count("MC_JOB_ROOT=") == 1
+    share_text = share.read_text(encoding="utf-8")
+    assert "MC_NOTION_TOKEN=" in share_text
+    assert "MC_JOB_ROOT=" not in share_text
     payload = json.loads(capsys.readouterr().out)
-    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
-    assert env_check["ok"] and str(seeded) in env_check["detail"]
+    checks = _checks(payload)
+    assert checks["env_home"]["ok"] is True
+    assert checks["env_share"]["ok"] is True
+    assert "env_job_root_in_share" not in checks
 
 
-def test_env_location_job_root_seeds_under_share(
+def test_init_home_env_existing_mismatch_is_report_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.chdir(tmp_path)
     _set_env(monkeypatch)
     root = _job_root(tmp_path)
+    home = tmp_path / "home" / "media-curator" / ".env"
+    home.parent.mkdir(parents=True)
+    home.write_text("MC_JOB_ROOT=/elsewhere\n", encoding="utf-8")
 
-    seeded = root / ".media-curator" / ".env"
+    assert main(["init", "--job-root", str(root)]) == 0
 
-    assert main(["init", "--job-root", str(root), "--env-location", str(seeded)]) == 0
-    assert seeded.is_file()
     payload = json.loads(capsys.readouterr().out)
-    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
-    assert env_check["ok"] and str(seeded) in env_check["detail"]
+    home_check = _checks(payload)["env_home"]
+    assert home_check["ok"] is False
+    assert home_check["detail"] == "differs: /elsewhere"
+    assert payload["errors"] == []
+    assert home.read_text(encoding="utf-8") == "MC_JOB_ROOT=/elsewhere\n"
 
 
-def test_env_existing_file_is_never_overwritten(
+def test_init_share_env_with_job_root_is_report_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / "media-curator" / ".env")
-    (tmp_path / "home" / "media-curator").mkdir(parents=True)
-    existing = tmp_path / "home" / "media-curator" / ".env"
-    existing.write_text("MC_NOTION_TOKEN=keep\n", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
     _set_env(monkeypatch)
     root = _job_root(tmp_path)
+    share = root / ".media-curator" / ".env"
+    share.parent.mkdir(parents=True)
+    content = "MC_NOTION_TOKEN=keep\nMC_JOB_ROOT=/elsewhere\n"
+    share.write_text(content, encoding="utf-8")
 
-    assert main(["init", "--job-root", str(root), "--env-location", str(existing)]) == 0
+    assert main(["init", "--job-root", str(root)]) == 0
 
-    assert existing.read_text(encoding="utf-8") == "MC_NOTION_TOKEN=keep\n"
-    assert not (root / ".media-curator" / ".env").exists()
     payload = json.loads(capsys.readouterr().out)
-    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
-    assert env_check["ok"] and str(existing) in env_check["detail"]
+    share_check = _checks(payload)["env_job_root_in_share"]
+    assert share_check["ok"] is False
+    assert share_check["detail"] == "MC_JOB_ROOT belongs in the per-host home file"
+    assert payload["errors"] == []
+    assert share.read_text(encoding="utf-8") == content
 
 
-def test_env_missing_without_location_reports_choice(
+def test_init_without_home_skips_home_seed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "nowhere" / ".env")
-    monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
+    _set_env(monkeypatch)
     root = _job_root(tmp_path)
+    monkeypatch.setattr(init, "home_env_path", lambda: None)
 
-    assert main(["init", "--job-root", str(root)]) == 1
+    assert main(["init", "--job-root", str(root)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
-    env_check = next(c for c in payload["checks"] if c["name"] == "env_file")
-    assert not env_check["ok"]
-    assert "--env-location" in env_check["detail"]
+    assert _checks(payload)["env_home"]["ok"] is False
+    assert (root / ".media-curator" / ".env").is_file()
