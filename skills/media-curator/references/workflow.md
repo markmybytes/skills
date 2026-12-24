@@ -322,7 +322,7 @@ Last result:
 
 Do not overwrite `備注`. The agent does not create a row silently. Zero-match
 torrents get a row-creation proposal and proceed only after explicit user
-approval 〔CLI 待辦，decision #10〕.
+approval（decision #10，已實現：`notion row-create`）.
 
 ### tinyMediaManager
 

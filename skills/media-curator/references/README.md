@@ -22,7 +22,7 @@
 | 檔案 | 語言 | Lifecycle | 內容 |
 |---|---|---|---|
 | `formats.md` | EN | 凍結契約（改動連 CLI 批次） | 路徑詞彙＋job schema＋episode-map＋media layout |
-| `workflow.md` | EN（流程圖節中文） | 凍結契約（同上；未實裝項標〔CLI 待辦〕） | 狀態↔stage↔task＋參與者／流程圖／入口出口＋qBit／Notion／TMM／Jellyfin 服務契約＋deploy 語義＋案例摘要 |
+| `workflow.md` | EN（流程圖節中文） | 凍結契約（同上） | 狀態↔stage↔task＋參與者／流程圖／入口出口＋qBit／Notion／TMM／Jellyfin 服務契約＋deploy 語義＋案例摘要 |
 | `analysis.md` | zh | 決策知識（已拍板，agent 執行用） | 編號 scheme／特集 taxonomy／匹配階梯／junk 詞表／TMDB 陷阱＋16 案例附錄；判定矩陣 M01–M20 |
 | `status.md` | zh | 進行中記錄（living log） | 決定／提案／開放問題／背景事實／待辦＋合成 fixture 規格（FX-01–16） |
 | `init.md` | EN | 凍結契約（改動連 CLI 批次） | init 完全擁有者：CLI vs agent 責任表＋逐 check 補救＋CONTEXT.md 填寫流程＋init stop conditions |

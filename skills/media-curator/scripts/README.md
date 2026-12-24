@@ -108,7 +108,7 @@ uv run media-curator task stage --source-path <source-path> --staging-root <stag
 uv run media-curator task split <staging_root> --plan <split-plan.json> [--copy] --dry-run
 
 uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--no-nfo]
-uv run media-curator task organize movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json> --dry-run
+uv run media-curator task organize movie <staging_root> <movie_library_parent> --folder-name <movie-folder> --job <job.json> --dry-run
 
 uv run media-curator task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> --force
 

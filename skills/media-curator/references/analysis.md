@@ -362,7 +362,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 
 | M | Torrent 內容 (A) | 現有媒體 (B) | 判定 |
 |---|---|---|---|
-| M05 | A2 一季完整 pack | show 存在，該季 folder 冇 | Replace — 純新增（決定 #2；**CLI 待辦**：現時執行會喺 backup rename fail） |
+| M05 | A2 一季完整 pack | show 存在，該季 folder 冇 | Replace — 純新增（決定 #2；已實現，見 `replace.py` pure-add） |
 | M14 | A5 只有特別篇 | show 存在，`Season 00` 冇 | Replace — 純新增（決定 #2，同 M05） |
 
 ### 組 4 — 對等替換（candidate 覆蓋齊 target，零損失）
@@ -402,7 +402,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 1. `inventory <staging_root>` → 將內容分類入 A1–A11。
 2. 讀 `library_root`（或 `--target-root` 候選）→ 分類 B 軸。
 3. 一個 release 對應一個 Notion row；多個 match → 停問用戶；零 match →
-   呈現事實＋建議開 row（決定 #10），批准後建立〔CLI 待辦〕。
+   呈現事實＋建議開 row（決定 #10），批准後用 `notion row-create` 建立。
 4. 任何 deploy 之前要 `verify_status == "passed"`（CLI 會強制）。
 
 ## 2.5 Replace 審批
@@ -459,7 +459,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 - 審批：dry-run 明示「呢季係新增，冇 backup」。
 - 指令：`task verify series`、`task deploy replace --scope season --season <n>`。
 - Done：deploy exit 0 → `task sync` → `done`。
-- （實作狀態：待辦，見 `status.md` 決定 #2。）
+- （實作狀態：已實現，見 `status.md` 決定 #2。）
 
 ### M06 — 同一季、唔同 release group（`deploy replace --scope season`）
 

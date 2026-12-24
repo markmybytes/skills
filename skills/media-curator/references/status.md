@@ -38,9 +38,8 @@
 - **現行規則住邊**：判斷知識＝`analysis.md`（結構識別＋矩陣 M01–M20）；
   流程行為＝`workflow.md`（狀態表／服務契約／deploy 語義）；數據形狀＝
   `formats.md`。呢份文件係決策 ledger＋待辦，唔重複規則内容。
-- **實作狀態標記**：〔CLI 待辦〕＝已拍板、code 未改。契約文檔同 code 嘅
-  差異以決定為準；契約檔唔單獨漂移，隨 CLI 批次同步。批次 #1 於
-  2026-12-21 落地後，D/P/H 行內嘅〔CLI 待辦〕標記視為歷史。
+- **實作狀態**：2026-12-24 逐項核對 code 後，D/P/H 行嘅「待辦」字眼已移除；
+  決定以 code 為準。`--finalize` 實際指令係 `task deploy finalize`。
 - **下一步**：用户覆核 D26（AFK 授權 agent 拍板；docs 已改，code lane 並行）、
   live canary（`init --live`，等有效 token＋NAS 可達）、
   live `CONTEXT.md` 改版（NAS 通咗）、B 軸對表；iteration-2 eval
@@ -67,22 +66,22 @@
 | # | 情境 | 決定 |
 |---|---|---|
 | 1 | A1 電影 × 相同 release 已存在（M03 duplicate） | 重複判定＝三層全吻合：release tag／group ＋ 主影片相對路徑集合 ＋ 逐檔 byte size。全吻合 → skip（唔 deploy、唔郁 Notion、報告重複）。集合唔同 → 唔同 release → **M02**／M06。多 extras → 超集 → M02 審批。歧義 → 停，附兩邊 inventory 對照問用戶。Notion `完成`／TMDB ID 係 context 唔係證據 |
-| 2 | 為現有 show 加新一季（target 嗰季 folder 冇，M05/M14） | **修 CLI 語義**：`deploy replace --scope season` 時 destination 季 folder 唔存在 → 唔做 backup，直接 promote candidate 季 folder 入 target show，目的地必用零填充 `Season {n:02d}`（`_season_dir` fallback 唔補零嘅 trap）. 存在但空嘅 folder 同 backup+swap branch，顯式測試. dry-run 純新增時報 `backup=None`＋「新增，冇 backup」. candidate 多出嘅其他季 dry-run 要列出留在 organize_output_root. `_blocking_missing` 對不存在 destination 回空係意外正確 — 加顯式測試鎖住. 屬待辦代碼改動＋測試 |
-| 3 | Flag 改名（rsync 命名法） | `--allow-partial-replacement` → **`--delete`**。語義＝rsync `--delete --backup`（後者喺契約無條件開：backup 永不自動剷）。**文檔／錯誤訊息必須寫明「--delete 唔剷任何嘢，只准 target 獨有檔案入 backup」**（headline invariant 係 backup 永不刪，個名易誤讀）。舊名唔留 alias。影響：CLI＋`replace.py`＋tests＋`workflow.md` §Deploy＋`analysis.md` M07。同 CLI 批次一齊出，唔單獨漂移。屬待辦批次 |
+| 2 | 為現有 show 加新一季（target 嗰季 folder 冇，M05/M14） | **修 CLI 語義**：`deploy replace --scope season` 時 destination 季 folder 唔存在 → 唔做 backup，直接 promote candidate 季 folder 入 target show，目的地必用零填充 `Season {n:02d}`（`_season_dir` fallback 唔補零嘅 trap）. 存在但空嘅 folder 同 backup+swap branch，顯式測試. dry-run 純新增時報 `backup=None`＋「新增，冇 backup」. candidate 多出嘅其他季 dry-run 要列出留在 organize_output_root. `_blocking_missing` 對不存在 destination 回空係意外正確 — 加顯式測試鎖住. 已實現（2026-12-24 核對） |
+| 3 | Flag 改名（rsync 命名法） | `--allow-partial-replacement` → **`--delete`**。語義＝rsync `--delete --backup`（後者喺契約無條件開：backup 永不自動剷）。**文檔／錯誤訊息必須寫明「--delete 唔剷任何嘢，只准 target 獨有檔案入 backup」**（headline invariant 係 backup 永不刪，個名易誤讀）。舊名唔留 alias。影響：CLI＋`replace.py`＋tests＋`workflow.md` §Deploy＋`analysis.md` M07。已實現（2026-12-24 核對：`--delete`） |
 | 4 | 組 5（M07/M11 有損失替換） | 冇通用規則可以寫（用戶結論：唔可能為所有人寫出通用指令）. 判定改 **Manual**：agent 呈現 diff 證據 → 問用戶意圖 → 用戶意圖／決定經 `set-context` 記入 `Context` row（契約唯一容許嘅 machine state 位）. 唔強制 `--delete` 流程化. 唔逐項 gate 自動化. Folder swap 維持現狀（用戶確認：跨 group 換 release 慣用成個 folder 換，唔做 overlay）. 之前嘅 identity-reconciliation gate 提案撤回，只可做唯讀 diff 呈現 |
 | 5 | Partial torrent 嘅發現要記錄 | Agent 偵測到 torrent 係 partial 嘅嗰一刻（任何時點：matching／bind 前／stage 前）就要經 `set-context` 記入 `Context`：partial 事實（例如 selected/total 檔案數、偵測時點），唔只記用戶意圖答覆。發現→記錄→問意圖→意圖再記錄，全程入 `Context`。**注意 `set-context` 係全塊替換：每次寫都要帶累積塊（發現事實＋意圖），唔可以寫 delta，否則第二寫沖走第一寫** |
-| 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。屬待辦代碼改動＋測試 |
+| 6 | Season scope 刪除 show-level 繼承（oracle M4；2026-12-20 用戶授權「do the best」由 agent 拍板） | `replace.py` season scope **刪除 `_inherit(target_root, candidate_root, show_level=True)`**：copy 入 candidate root 嘅 tvshow.nfo／artwork 永遠孤兒喺 organize_output_root（swap 只郁 season folder），backup rename fail 嗰陣污染 candidate；pure-add 模式下定義上冇用。Season 級繼承照舊 — 嗰個先有用。已實現（2026-12-24 核對） |
 | 7 | 座標軸統一（oracle M2；2026-12-20 用戶授權「do the best」由 agent 拍板） | A 軸標準化 **A1–A11**（A10＝partial 揀選下載、A11＝單一集），`analysis.md` 定義一次；T1–T7 保留做 A 軸嘅用戶語言別名；新增矩陣 M20（單集／部分季 → Manual，A10 家族）。舊 S 對照表已移除 |
-| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名. 重用 `features/subtitles` pairing/naming/locale 模組）. ② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`. 唔阻塞 Done）. ③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕. **探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌. 同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`. **`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）. **冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）. 冇 tag → flag 做「uninferred」（無法判定）. Flag 記嘅係三態標籤（verified／inferred／uninferred，已實現：code 術語 `absent`＝probe 確認零内嵌＋零 sidecar 嘅最強缺字幕標籤），唔係 boolean. ④ Agent 仍然唔主動搜尋外部字幕. `task subtitles` standalone 指令照舊做用户自供字幕. 屬待辦代碼改動＋測試 |
+| 8 | Torrent 自帶字幕隨 organize 搬移（2026-12-20 用戶更正，取代「凍結」表述） | ① Organize **要**將 torrent 自帶嘅字幕一齊整理，貼住對應影片（basename＋locale tag 照 `formats.md` 命名. 重用 `features/subtitles` pairing/naming/locale 模組）. ② 冇字幕嘅 media 要 **flag／remark**（經 `set-context` 記入 `Context`. 唔阻塞 Done）. ③ 判斷「有冇字幕」要計 **embedded soft subs**（mkv 内嵌）：有内嵌＝有字幕. **探測次序：ffprobe/mediainfo（權威）→ 冇 ffprobe 時由檔名 tag 推斷**（例：`[LoliHouse] ... [WebRip 1080p HEVC-10bit AAC SRTx2].mkv` — `SRTx2`＝内嵌兩條 SRT 軌. 同族 token：`ASSx2`／`SRT`／`ASS`／`内嵌`／`内封`／`Sub(BIG5,GB,en,jp)`／`CHS&CHT`／`簡日`. **`外挂`／`外掛`＝外置 sidecar**，唔係内嵌）. **冇外挂檔＋冇 ffprobe 時，兩種狀態都要 flag**：有 tag → flag 做「inferred」（中信心，未驗證）. 冇 tag → flag 做「uninferred」（無法判定）. Flag 記嘅係三態標籤（verified／inferred／uninferred，已實現：code 術語 `absent`＝probe 確認零内嵌＋零 sidecar 嘅最強缺字幕標籤），唔係 boolean. ④ Agent 仍然唔主動搜尋外部字幕. `task subtitles` standalone 指令照舊做用户自供字幕. 已實現（2026-12-24 核對） |
 | 9 | Partial torrent 嘅 Notion row 更新（P4 採 Option A，2026-12-20 用戶拍板） | `task sync` 對 qBit 载完嘅 torrent **照寫 `下載完成`**（qBit 角度「揀選檔案齊」係事實，唔因 partial 扭曲）；partial 詳情（selected/total、偵測時點）經 `set-context` 記入 `Context`。A10a（未载完）唔寫嘢留 `下載中`；A11（row 已 `完成`）唔寫嘅 — 均照現契約 |
-| 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**. 流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline. **永遠唔靜靜雞開 row**. 零 match 係「報告＋建議＋停」，唔係「報告＋停」. 每個 item 要 job_id disambiguator. N row 各自收到 qBit 證據狀態. 屬待辦：`notion row-create` 指令＋job disambiguator |
+| 10 | Row 建立統一流程（2026-12-20 用戶拍板，取代「永不開 row」絕對禁令） | 適用全家族：**A6 多電影（M16）、A7 多劇集 collection（M17）、A3 多季多 row、跨 show／跨 movie collection**. 流程：agent 呈現逐項事實（標題／TMDB ID／年份／映射）→ **建議＋問用戶批准開新 row** → 用戶批准後 agent 建立 → 每項行正常 pipeline. **永遠唔靜靜雞開 row**. 零 match 係「報告＋建議＋停」，唔係「報告＋停」. 每個 item 要 job_id disambiguator. N row 各自收到 qBit 證據狀態. 已實現（2026-12-24 核對：`notion row-create`、`--job-suffix`） |
 | 11 | 特集内容身份三分類（2026-12-21 用戶拍板；通用程序入 `analysis.md`） | SPs／特集資料夾内容**唔得靠 folder 名塞入 `Season 00`**：逐項做三方 TMDB 對表（母 S0 listing／standalone TV id／movie id）＋runtime 分級。用户既定偏好：**有自己系列身份嘅短篇 → standalone series（Churutto 型）；SPs 入面嘅電影 → movie entry**。雙 listing 揀一處；庫內 NFO 只做交叉核對，model answer 由外部來源推導 |
 | 12 | 同故事兩版本照收＋no-guess 政策（2026-12-21 用戶拍板） | YuYuYu Washio 章：TV S2E1–6 同三部劇場版（428293/450150/461761）**兩邊都收**（各有自己 TMDB id，catalog 無衝突）。**No-guess 政策：任何身份／版本／cut 歧義一律問用戶，永不估** |
 | 13 | 異常一律通知（2026-12-21 修訂：範圍收窄） | **異常＝流程層面失敗先算**：映射唔到嘅檔案／衝突／partial 揀選 → 通知＋記入 `Context`，永不自動補救。**模型有但 pack 冇嘅集數（尤其 S0／特集）＝release group 取捨，agent 無從判斷意圖 → 永不當異常、永不報缺**（用戶澄清：唔包含特集唔代表唔正確）。可見性由 mapping 審批時嘅中性覆蓋摘要承擔：pack 含乜 vs 模型集號有乜，只列事實唔落判語 |
 | 14 | 對表範圍限定（2026-12-21 用戶拍板） | 對表只喺 **torrent 自我宣稱嘅覆蓋範圍內**做（範圍由 A 軸分類嘅 torrent 自身證據得出：標題 tag、folder 結構、pack 內編號連續性）。單季 pack 對三季 show → 只對嗰季；缺席嘅其他季／S0 **唔係缺口**（B 軸／M10–M11 家族）。配合決定 #13 修訂：範圍內嘅模型缺席同樣唔報缺，只喺 mapping 審批出中性覆蓋摘要。防 false alarm |
-| 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。合併檔偵測鏈見提案 P7。屬待辦代碼改動＋測試 |
+| 15 | 一檔多集支援（P6 採納，2026-12-21 用戶批准） | episode-map 加 `episode_end`（agent 側 mapping 真相）；NFO 生成落 `<episodenumberend>` — Jellyfin 源碼實證支援（PR #5166＋#12268：單 tag 或多 `<episodedetails>` block 都識合併），**檔名零改動**（起始集號由保留嘅檔名解出，Jellyfin 顯示跨集 entry 合併標題）。合併檔偵測鏈見提案 P7。已實現（2026-12-24 核對） |
 | 16 | SP0X tag 語義（2026-12-21 兩個 curated torrent 實證，用户拍板 1+3） | `[SPxx]` 標籤零語義，永遠禁止 SPxx→S0Exx. 兩家族：①有 descriptor token（Moozzi2 型）＝group 類別序號，descriptor 落 junk 詞表，成組 junk. ②冇 descriptor（VCB Carnival Phantasm 型）＝group 對未命名特典嘅排序，真偽混合（SP01/SP03 有敘事、SP02＝commentary），逐檔入 `analysis.md` §1.2 三分類. commentary 型即使 TMDB S0 有 listing 都標註性質. 粒度衝突（Ilya's Castle split 兩 part／`[Special Season]` 三段合併）唔自動併. 同步：`analysis.md` §1.1.1＋§1.2 第 9 項＋§1.7 第 16 行. FX-11 fixture 補家族②案例 |
-| 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`〔待辦〕（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`〔待辦〕（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照. 幀≈正集畫面＝commentary 型佐證（SP02 case）. ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）. TMDB 冇 still → 降返 runtime 级. 0-byte fixture 冇幀 → 預期歧義. 信心評級表同步. 屬待辦：CLI 批次 #1 加 probe／frames 命令 |
+| 17 | 內容幀對照（2026-12-21 用户拍板：全套探納） | `analysis.md` §1.5 階梯加第 5 级：CLI `probe`（ffprobe：runtime／resolution／audio／subtitle tracks＝D8 embedded-sub 三態嘅事實來源）＋`frames`（ffmpeg 定點抽幀）→ agent 對 TMDB episode still／幀内 title card 視覺對照. 幀≈正集畫面＝commentary 型佐證（SP02 case）. ffmpeg/ffprobe＝外部 binary，optional：冇装照三態政策退化（filename tag／uninferable）. TMDB 冇 still → 降返 runtime 级. 0-byte fixture 冇幀 → 預期歧義. 信心評級表同步. 已實現（2026-12-24 核對：`probe`、`frames`） |
 | 18 | 字幕 locale 政策（2026-12-21 用户 lgtm. 已實現） | 標準＝Jellyfin 源碼實證（ExternalPathParser＋iso6392.txt）：token 由尾倒掃、最後語言贏、任意解唔開字做 title、旗幟 default/forced/foreign/sdh/cc/hi、zh 家族原生支援. 規則：① 兩層 alias — 明示區域（zh-tw/zh-hk/zh-cn）passthrough，泛用（cht/tc/chs/sc）升 script-general（zh-hant/zh-hans）. ② dual-lang sub 揀非 native（episode-map 新欄 `series.original_language`，ISO 639-1，agent 由 TMDB 填）. 同語系變體落規則 ①. ③ native-only sub＝保留＋報告，**唔自動加 sdh 旗**（no-guess 精修，記錄偏離 lgtm 原文）. ④ 同名 collision → keep-all＋agent 提 signature（内容分析）＋用户批 → `task subtitles resolve`（rename plan 驗證＋套用）. 安全 token 次序 `<video>.<signature>.<lang>[.<flags>].<ext>`（語言全右，防 signature 搶語言位）. ⑤ vobsub `.idx`+`.sub` pair 原子搬. 字標小寫 canonical（zh-hant）對齊 iso6392.txt |
 | 19 | Movie 主片／featurette 分類（2026-12-21 agent 拍板：AFK 自主授權下，標明待用户覆核） | `organize movie` 多 video 檔時：最大 byte size 者做主片照舊保留. 其他 video <主片 40% size → `EXTRA/`（trailer/featurette），列入 `extra_videos` 回報. 任何其他 video ≥40% → blocked（多版本，用户揀，對齊 analysis 多版本 case）. 單 video／零 video 行為不變. 阈値 40% 為保守 fail-closed 選擇：明顯 bonus 先自動分流，近似並列版本一律問人 |
 | 20 | Live census 覆蓋＋新 scheme 規則＋fixture 擴充（2026-12-21，AFK 授權 agent 拍板，待覆核） | 供給面 1935 個真 .torrent（nyaa 歷史 strata＋acg.rip，年份 2010–2026）＋需求面用戶媒體庫 213,019 檔 census → analysis.md §1.7.1 覆蓋矩陣. §1.1 新 scheme 規則：EpNN／ENN、第N話、E NN(.5)、#NNN、SPxx-N、SxxEyy 絕對（E>200 一律 flag 逐項審）. §1.2 junk 詞表補 IV／Teaser／MV／Digest／Drama／Menu_N／EPxx_NCED. FX-12..16 fixture（P8／P9／P11 採納）. P10 dmhy 補跑留外部待辦 |
@@ -158,7 +157,7 @@
 
 ## 1.5 背景事實（非決定）
 
-- CLI 今日冇 checksum、冇 `diff`／`qbittorrent files`（P1/P3 已採納待實作）。
+- CLI 冇 checksum（`staging.py` 明言）。`diff`／`qbittorrent files` 已實現（P1/P3）。
 - `_blocking_missing` 對 target 季 folder **每個**檔案要求 candidate 覆蓋
   （除 `.nfo`/artwork 可繼承）— M07 場景嘅證據基礎；判決已改 Manual
   （決定 #4），flag 逃生門改名 `--delete`（決定 #3，待批次）。
@@ -199,7 +198,6 @@ size verification」已經漂移（fileops copy mode 實際有 size 驗證）—
 改寫；`--delete` 命名喺全部 H 文本對齊決定 #3；Windows sharing
 violation 錯誤訊息要提示「close players／scanners 再重試」。
 
-## 1.7 待辦批次
 ## 1.7 待辦批次
 
 - 1. **CLI 批次 #1 — 已實現 2026-12-21**（probe／frames、diff、qbittorrent
