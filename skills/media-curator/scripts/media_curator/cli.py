@@ -4,12 +4,13 @@ import argparse
 import json
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from media_curator import __version__, job
+from media_curator import __version__, job, preflight
 from media_curator import init as init_mod
 from media_curator.classification import classify_extension
 from media_curator.core.media import is_video
@@ -56,6 +57,10 @@ NOTION_STATUS_CHOICES = ("downloading", "organizing", "verifying")
 TORRENT_PROPERTY = "Torrent 檔案"
 JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
 JOB_SUFFIX_MAX_LENGTH = 16
+
+
+def _add_preflight_args(parser: argparse.ArgumentParser) -> None:
+    del parser
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -367,6 +372,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command")
 
+    _leaf(
+        subparsers,
+        "preflight",
+        "Check this host's job-root setup (read-only)",
+        _add_preflight_args,
+        _run_preflight,
+    )
     _leaf(subparsers, "status", "Show job and source status", _add_status_args, _run_status)
     _leaf(
         subparsers,
@@ -875,6 +887,13 @@ def _run_status(args: argparse.Namespace) -> int:
     payload["errors"] = [*(payload.get("errors") or []), *source_errors]
     _emit(payload)
     return 1 if payload["errors"] else 0
+
+
+def _run_preflight(args: argparse.Namespace) -> int:
+    del args
+    payload = preflight.run_preflight()
+    _emit(payload)
+    return 0 if payload["state"] == "ready" else 1
 
 
 def _run_init(args: argparse.Namespace) -> int:
@@ -1431,11 +1450,14 @@ def _run_verify_movie(args: argparse.Namespace) -> int:
 
 def main(argv: CLIArgs = None) -> int:
     """Run the command-line interface."""
-    try:
-        _load_dotenv()
-    except (OSError, UnicodeDecodeError) as exc:
-        _emit({"errors": [f"Failed to read .env: {exc}"]})
-        return 1
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    # preflight resolves env sources itself without mutating the environment.
+    if not tokens or tokens[0] != "preflight":
+        try:
+            _load_dotenv()
+        except (OSError, UnicodeDecodeError) as exc:
+            _emit({"errors": [f"Failed to read .env: {exc}"]})
+            return 1
     parser = build_parser()
     args = parser.parse_args(argv)
     handler: Handler | None = getattr(args, "handler", None)

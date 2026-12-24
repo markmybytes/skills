@@ -408,6 +408,15 @@ def _build_init(
     )
 
 
+def _build_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> tuple[int, dict[str, Any]]:
+    root = tmp_path / "media"
+    root.mkdir()
+    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    return _run(["preflight"], capsys)
+
+
 def _build_task_bind_dry_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
@@ -750,6 +759,7 @@ def _build_frames_error(
 BUILDERS: dict[str, Builder] = {
     "status": _build_status,
     "init": _build_init,
+    "preflight": _build_preflight,
     "inventory": _build_inventory,
     "qbittorrent_list": _build_qbittorrent_list,
     "notion_list": _build_notion_list,
@@ -772,6 +782,7 @@ BUILDERS: dict[str, Builder] = {
 EXPECTED_EXIT: dict[str, int] = {
     "status": 0,
     "init": 0,
+    "preflight": 1,
     "inventory": 0,
     "qbittorrent_list": 0,
     "notion_list": 0,

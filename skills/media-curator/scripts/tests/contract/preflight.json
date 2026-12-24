@@ -1,0 +1,8 @@
+{
+  "state": "needs_init",
+  "job_root": "<PATH>/media",
+  "resolved_from": "real_env",
+  "context_file": "<PATH>/media/.media-curator/CONTEXT.md",
+  "top_level_dirs": [],
+  "message": "<PATH>/media has no .media-curator/ directory. Ask the user: create a new job root at this path, or use another path. Create only after the user confirms: run init --job-root <PATH>/media."
+}

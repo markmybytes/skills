@@ -46,9 +46,12 @@
   live `CONTEXT.md` 改版（NAS 通咗）、B 軸對表；iteration-2 eval
   （收 provider facts 測判斷層）與問題框架待用户拍板。
 - **已落地**：CLI 批次 #1/#2、fixture FX-01–16、eval suite＋iteration-1；
-  D26 docs wave（2026-12-24，SKILL.md／references／scripts README／CONTEXT template）。
-- State: 2026-12-24 · 決定 D1–D26 完成（D26 於 AFK 授權下由 agent 拍板，待用户
-  覆核. supersede D21/D22 舊 property 措辭、D25 舊 env 位置流程、舊 type flag. 
+  D26 docs wave（2026-12-24，SKILL.md／references／scripts README／CONTEXT template）；
+  D27 preflight（2026-12-24，用户拍板 `preflight`／英文 `message`／CLI 決定
+  job-root state；CLI＋contract snapshot＋docs 落地）。
+- State: 2026-12-24 · 決定 D1–D27 完成（D26 於 AFK 授權下由 agent 拍板，待用户
+  覆核；D27 用户 2026-12-24 拍板：`preflight` 指令名、英文 agent `message`、
+  job-root state 由 CLI 決定. supersede D21/D22 舊 property 措辭、D25 舊 env 位置流程、舊 type flag.
   D19–D21 agent 於 AFK 授權下拍板. 用户覆核 2026-12-22：D20/D23 批准、
   D19 經 40%＝最大 video byte size 確認後批准、D21 經 D22 supersede 視為通過）
   、Q1–Q10 全解、提案 P1–P7＋P8/P9/P11 全採納（P10 dmhy 補跑外部待辦）. 
@@ -89,6 +92,7 @@
 | 24 | Movie 多 video 分類 v3——判斷歸 agent，CLI 執行（2026-12-22，用户拍板） | D19 v1 嘅 40% 自動分流撤回. CLI 唔載任何 token 詞彙（v2 嘅 token 表亦撤——token 判斷＝判斷＝agent，歷史佐證：media-witch 嘅 episode-pattern auto 規則對電影係錯嘅，實際分類一直靠 TUI 人手）. 新行為：單 video＝CLI 自動. 多 video＝CLI 拒絕估（列名＋size），agent 判斷後用 `--main-video <名>` 指定主片，其餘全入 `EXTRA/`. mismatch／缺失＝錯誤列出現有 videos. 40% 降級做 agent 問用户嘅建議準則（<40% plausibly extras. comparable＝競爭版本），落 SKILL.md organize 段. Contract snapshot `task_organize_movie_dry_run` 重錄（加 `--main-video`） |
 | 25 | env 檔搬離 skill 包——upgrade 安全＋用户揀位（2026-12-23，用户拍板） | scripts/.env 與包內 fallback 刪除：upgrade 會成包替換，秘密唔可以住喺包入面. init 新增 --env-location home|job-root（agent 先問用户揀邊位，唔揀唔種檔）. home＝per-user config dir（%APPDATA%／~/.config），job-root＝share 上 CONTEXT.md 隔籬（前提：share 禁匿名讀）. 載入鏈：真實環境變數 > MC_ENV_FILE > CWD .env > <job_root>/.media-curator/.env > home. home 喺 stripped 環境下測唔到就自動略過該 candidate. env.sample 由 scripts/ 搬入 templates/（隨 wheel 出貨），init 種檔永不 overwrite. init.md 記錄責任表新增 Env file 行＋问位流程 〔D26 supersede：env-location 位置流程〕 |
 | 26 | Notion `Destination` 改名＋library roots＋Jellyfin kind＋env 檔分工＋init top-level 目錄（2026-12-24，AFK 授權 agent 拍板，待用户覆核. supersede D21/D22 舊 property 措辭、D25 env-location 部分、`--type` flag） | ① Notion property「類型」由用户改名 `Destination`：Select，值由用户自訂，skill 永不列舉、舉例或固定值. 全部 reference 改 `Destination`. 指令改 `--destination`（`notion list --destination <value>`、`notion row-create --destination <value>`），輸出 row key＝`destination`. 原依值嘅規則改用 release 結構表述. ② Library roots：`library_root/<Destination value>: <share-relative roots, comma-ordered>` 入 CONTEXT.md Environment. 一個值多 root 只限用户話佢跨 root. `init --library-root <Destination value>=<path>` 可重複，重複按次序 append. union filesystem 呈現一個 root 就係一個 root. docs 不列任何目錄名做例子或預設. ③ Jellyfin kind（series vs movie）＝agent 按 release 結構判斷——非 Notion field、唔 per-row 儲存. `Destination` 講 release 去邊，唔講 kind. ④ Env 檔：per-host home 檔只載 `MC_JOB_ROOT=<此 host 嘅 share root mount>`（Windows `%APPDATA%\media-curator\.env`，其他 `~/.config/media-curator/.env` 或 `$XDG_CONFIG_HOME/media-curator/.env`）. 共享檔 `<job_root>/.media-curator/.env` 只載 secrets／endpoints（`MC_NOTION_TOKEN`、`MC_NOTION_DATA_SOURCE_ID`、`MC_QBIT_URL`、qBit auth vars），永不載 `MC_JOB_ROOT`. 載入次序：真實環境 > `MC_ENV_FILE` > CWD `.env` > home 檔 > share 檔（後面唔覆蓋前面）. `--env-location` 同問用户揀位流程全刪. init 缺檔時種兩檔、永不覆寫、報 mismatch. ⑤ init 報 `top_level_dirs`（job root 直下一層非 dot 目錄）. agent 逐個問用户佢服務邊個 Destination value 或唔係 library，唔准由名／內容／例子推斷.  |
+| 27 | Preflight 狀態檢查（2026-12-24，用户拍板） | 新唯讀子指令 `preflight`（唔寫任何嘢）：CLI 按 loader 次序（真實 env > `MC_ENV_FILE` > CWD `.env` > home 檔；share 檔唔算）解析 `MC_JOB_ROOT` 並報 `resolved_from`，唯一決定 job-root state（`no_job_root`／`job_root_missing`／`needs_init`／`needs_context`／`ready`）. 用户拍板：指令名 `preflight`、agent-facing `message` 用英文（每個 state 一條指令）、state 由 CLI 決定唔由 agent 推導. 輸出 JSON 必有 `state`／`job_root`／`resolved_from`／`context_file`／`top_level_dirs`／`message`；exit 0 只限 `ready`，其餘 1. Docs 只留「跟 `message`」指針，唔重複狀態表 |
 
 ## 1.2 提案（全部已採納／解決；記錄保留）
 
@@ -260,6 +264,12 @@ violation 錯誤訊息要提示「close players／scanners 再重試」。
   （`Destination` 改名、`--destination` flags、library roots 規則、
   Jellyfin kind 歸 agent 判斷、env 檔分工＋載入次序、init `top_level_dirs`
   逐個問用户）. code lane 並行同一批決定. 
+
+- 1h. **D27 preflight — 2026-12-24**（用户拍板：指令名 `preflight`、agent-facing
+  `message` 英文、job-root state 由 CLI 決定）：唯讀 `preflight` 子指令＋
+  `media_curator/preflight.py`、`tests/unit/test_preflight.py`、contract snapshot
+  `preflight.json`；SKILL.md workflow 合一步、init.md First-time setup 一行指針、
+  scripts README 指令表. Docs 唔重複狀態表.
 
 - 2. B 軸對表（SMB 庫存 NFO tmdbid 檢查法）＋B 軸相關開放問題
 

@@ -77,6 +77,7 @@ approval, then create.
 ## Commands
 
 ```bash
+uv run media-curator preflight
 uv run media-curator init --job-root <job-root> [--library-root <Destination value>=<path>]... [--live]
 uv run media-curator status
 uv run media-curator status --source job --job-root <job-root>

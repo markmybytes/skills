@@ -1,0 +1,237 @@
+"""Tests for the read-only ``preflight`` command."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import media_curator.init as init
+from media_curator.cli import main
+
+
+@pytest.fixture(autouse=True)
+def _isolated_preflight_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MC_JOB_ROOT", raising=False)
+    monkeypatch.delenv("MC_ENV_FILE", raising=False)
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / ".env")
+
+
+def _run(capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, Any]]:
+    code = main(["preflight"])
+    payload = json.loads(capsys.readouterr().out)
+    return code, payload
+
+
+def _tree(root: Path) -> dict[str, bytes | None]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes() if path.is_file() else None
+        for path in sorted(root.rglob("*"))
+    }
+
+
+def test_no_job_root(capsys: pytest.CaptureFixture[str]) -> None:
+    code, payload = _run(capsys)
+    assert code == 1
+    assert payload == {
+        "state": "no_job_root",
+        "job_root": None,
+        "resolved_from": None,
+        "context_file": None,
+        "top_level_dirs": [],
+        "message": (
+            "MC_JOB_ROOT is not set on this host. Ask the user: set up a new job root, or "
+            "use an existing one. Then ask for the share root path as this host mounts it. "
+            "Then run: init --job-root <path>. Never guess the path. Never ask the user to "
+            "write an env file by hand."
+        ),
+    }
+
+
+def test_real_env_wins(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "real"
+    root.mkdir()
+    (tmp_path / "cwd" / ".env").write_text(f"MC_JOB_ROOT={tmp_path / 'cwd'}\n", encoding="utf-8")
+    home = tmp_path / "home" / ".env"
+    home.parent.mkdir()
+    home.write_text(f"MC_JOB_ROOT={tmp_path / 'home'}\n", encoding="utf-8")
+    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    _, payload = _run(capsys)
+    assert payload["resolved_from"] == "real_env"
+    assert payload["job_root"] == str(root)
+
+
+def test_mc_env_file_resolves(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "explicit"
+    root.mkdir()
+    explicit = tmp_path / "explicit.env"
+    explicit.write_text(f"MC_JOB_ROOT={root}\n", encoding="utf-8")
+    (tmp_path / "cwd" / ".env").write_text(f"MC_JOB_ROOT={tmp_path / 'cwd'}\n", encoding="utf-8")
+    home = tmp_path / "home" / ".env"
+    home.parent.mkdir()
+    home.write_text(f"MC_JOB_ROOT={tmp_path / 'home'}\n", encoding="utf-8")
+    monkeypatch.setenv("MC_ENV_FILE", str(explicit))
+    _, payload = _run(capsys)
+    assert payload["resolved_from"] == "MC_ENV_FILE"
+    assert payload["job_root"] == str(root)
+
+
+def test_cwd_env_resolves_when_explicit_file_has_no_job_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "cwd_root"
+    root.mkdir()
+    explicit = tmp_path / "explicit.env"
+    explicit.write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
+    (tmp_path / "cwd" / ".env").write_text(f"MC_JOB_ROOT={root}\n", encoding="utf-8")
+    home = tmp_path / "home" / ".env"
+    home.parent.mkdir()
+    home.write_text(f"MC_JOB_ROOT={tmp_path / 'home'}\n", encoding="utf-8")
+    monkeypatch.setenv("MC_ENV_FILE", str(explicit))
+    _, payload = _run(capsys)
+    assert payload["resolved_from"] == "cwd_env"
+    assert payload["job_root"] == str(root)
+    assert "MC_JOB_ROOT" not in os.environ
+
+
+def test_home_file_resolves_when_earlier_value_empty(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "home_root"
+    root.mkdir()
+    (tmp_path / "cwd" / ".env").write_text("MC_JOB_ROOT=\n", encoding="utf-8")
+    home = tmp_path / "home" / ".env"
+    home.parent.mkdir()
+    home.write_text(f"MC_JOB_ROOT={root}\n", encoding="utf-8")
+    _, payload = _run(capsys)
+    assert payload["resolved_from"] == "home_file"
+    assert payload["job_root"] == str(root)
+
+
+def test_job_root_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    missing = tmp_path / "missing"
+    monkeypatch.setenv("MC_JOB_ROOT", str(missing))
+    code, payload = _run(capsys)
+    assert code == 1
+    assert payload == {
+        "state": "job_root_missing",
+        "job_root": str(missing),
+        "resolved_from": "real_env",
+        "context_file": None,
+        "top_level_dirs": [],
+        "message": (
+            f"MC_JOB_ROOT={missing} (from real_env) is not an existing directory on this "
+            "host. Ask the user to confirm this host's mount path. Do not run init or any "
+            "task until it exists."
+        ),
+    }
+
+
+def test_needs_init(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    root.mkdir()
+    (root / "alpha").mkdir()
+    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    code, payload = _run(capsys)
+    assert code == 1
+    assert payload == {
+        "state": "needs_init",
+        "job_root": str(root),
+        "resolved_from": "real_env",
+        "context_file": str(root / ".media-curator" / "CONTEXT.md"),
+        "top_level_dirs": [],
+        "message": (
+            f"{root} has no .media-curator/ directory. Ask the user: create a new job root "
+            "at this path, or use another path. Create only after the user confirms: run "
+            f"init --job-root {root}."
+        ),
+    }
+
+
+def test_needs_context_missing_and_template(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    root.mkdir()
+    for name in ("zeta", "Alpha", ".hidden"):
+        (root / name).mkdir()
+    (root / "note.txt").write_text("file", encoding="utf-8")
+    meta = root / ".media-curator"
+    meta.mkdir()
+    context = meta / "CONTEXT.md"
+    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    message = (
+        f"CONTEXT.md at {context} is missing or still has the STATUS: template line. "
+        "Ask the user about every entry in top_level_dirs: which Destination value it "
+        "serves, or that it is not a library. Never infer from a name. Write the answers "
+        "into Environment, then remove the STATUS: template line only after the user "
+        "approves. Missing file: run init --job-root "
+        f"{root} first. Start no task before this is done."
+    )
+
+    code, payload = _run(capsys)
+    assert code == 1
+    assert payload["state"] == "needs_context"
+    assert payload["context_file"] == str(context)
+    assert payload["top_level_dirs"] == ["Alpha", "zeta"]
+    assert payload["message"] == message
+
+    context.write_text("# context\nSTATUS: template — fill this in\n", encoding="utf-8")
+    code, payload = _run(capsys)
+    assert code == 1
+    assert payload["state"] == "needs_context"
+    assert payload["top_level_dirs"] == ["Alpha", "zeta"]
+    assert payload["message"] == message
+
+
+def test_ready(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    root.mkdir()
+    meta = root / ".media-curator"
+    meta.mkdir()
+    context = meta / "CONTEXT.md"
+    context.write_text("# context\n## Environment\n", encoding="utf-8")
+    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    code, payload = _run(capsys)
+    assert code == 0
+    assert payload == {
+        "state": "ready",
+        "job_root": str(root),
+        "resolved_from": "real_env",
+        "context_file": str(context),
+        "top_level_dirs": [],
+        "message": (
+            "Host is ready. Report the observed state and suggest one next step. Write "
+            "nothing before the user approves."
+        ),
+    }
+
+
+def test_preflight_is_read_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "empty"
+    root.mkdir()
+    before = _tree(root)
+    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    code, payload = _run(capsys)
+    assert code == 1
+    assert payload["state"] == "needs_init"
+    assert _tree(root) == before
+    assert not (root / ".media-curator").exists()

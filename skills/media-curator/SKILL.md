@@ -7,28 +7,18 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 
 ## Workflow
 
-Every task starts here. Two steps run before any task, in this order:
+Every task starts here. One step runs before any task:
 
-1. **Resolve the job root.** Resolve `MC_JOB_ROOT` through the load order
-   in §Environment. If nothing resolves, this host lacks its setting. The
-   job root may already exist on the share. Ask the user one question: set
-   up a new job root, or use an existing one? Then ask for the share root
-   path on this host. Never guess it. Run `init --job-root <path>` (see
-   `references/init.md` §First-time setup). Never ask the user to write an
-   env file by hand.
-2. **Read CONTEXT.md** at `<job_root>/.media-curator/CONTEXT.md`. It is the
-   adaptation layer between the fixed skill/CLI foundation and this user's
-   environment: the library layout, schema quirks, and preferences no one
-   can foresee. The skill carries none of it. Read it fully. Maintain it
-   while working. Append user corrections, preferences, library quirks, and
-   non-obvious context as one dated line each. Never delete — mark it
-   superseded. User-stated rules land only after explicit confirmation.
-   Fold old entries into `CONTEXT.archive.md` past ~150 lines.
+1. **Run `preflight` (read-only). Follow its `message`. Exit 0 means ready.**
 
-   If CONTEXT.md is absent or still carries `STATUS: template`, `init` seeded it,
-   or it awaits completion. Complete it by asking the user about every
-   listed top-level directory (`references/init.md`). Stop and wait for the
-   answers before any task.
+   `CONTEXT.md` at `<job_root>/.media-curator/CONTEXT.md` is the adaptation
+   layer between the fixed skill/CLI foundation and this user's environment:
+   the library layout, schema quirks, and preferences no one can foresee.
+   The skill carries none of it. Read it fully. Maintain it while working.
+   Append user corrections, preferences, library quirks, and non-obvious
+   context as one dated line each. Never delete — mark it superseded.
+   User-stated rules land only after explicit confirmation. Fold old entries
+   into `CONTEXT.archive.md` past ~150 lines.
 
 Then branch on the request:
 
