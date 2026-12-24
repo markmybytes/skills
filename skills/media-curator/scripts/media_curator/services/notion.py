@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -249,8 +250,18 @@ class NotionClient:
         sorts: list[dict[str, str]] | None = None,
         start_cursor: str | None = None,
         page_size: int = 100,
+        property_names: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Query a Notion data source."""
+        """Query a Notion data source.
+
+        Notion returns only the title property unless ``property_names`` lists
+        the others. They travel as ``filter_properties`` query parameters.
+        """
+        query = ""
+        if property_names:
+            query = "?" + urllib.parse.urlencode(
+                [("filter_properties", name) for name in property_names]
+            )
         payload: dict[str, Any] = {"page_size": page_size}
         if filter_value is not None:
             payload["filter"] = filter_value
@@ -261,7 +272,7 @@ class NotionClient:
         # Notion queries use POST but are read-only, so this POST is safe to retry.
         # Every other POST (create, upload) stays non-retryable.
         return self._request(
-            f"/v1/data_sources/{data_source_id}/query",
+            f"/v1/data_sources/{data_source_id}/query{query}",
             method="POST",
             payload=payload,
             retry=True,

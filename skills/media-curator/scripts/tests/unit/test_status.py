@@ -32,12 +32,14 @@ class _FakeNotion:
         start_cursor: str | None = None,
         sorts: list[dict[str, str]] | None = None,
         page_size: int = 100,
+        property_names: list[str] | None = None,
     ) -> dict[str, Any]:
         self.calls.append(
             {
                 "data_source_id": data_source_id,
                 "filter_value": filter_value,
                 "start_cursor": start_cursor,
+                "property_names": property_names,
             }
         )
         if self.error is not None:
@@ -112,7 +114,7 @@ def test_normalize_flattens_common_properties() -> None:
             "Destination": _select("劇集"),
             "季度": {"number": 1},
             "發佈年份": {"number": 2023},
-            "狀態": _select("下載中"),
+            "狀態": _select("downloading"),
             "Context": _rich_text("Job ID: x"),
             "TMDB ID": {"number": 209867},
             "備注": _rich_text("user note"),
@@ -125,7 +127,7 @@ def test_normalize_flattens_common_properties() -> None:
         "destination": "劇集",
         "season": 1,
         "release_year": 2023,
-        "status": "下載中",
+        "status": "downloading",
         "context": "Job ID: x",
         "tmdb_id": 209867,
         "notes": "user note",
@@ -148,12 +150,12 @@ def test_normalize_missing_properties_are_none() -> None:
 
 def test_notion_filter_only_shapes_output(tmp_path: Path) -> None:
     pages = [
-        _page("p1", **{"狀態": _select("下載中")}),
-        _page("p2", **{"狀態": _select("完成")}),
+        _page("p1", **{"狀態": _select("downloading")}),
+        _page("p2", **{"狀態": _select("done")}),
     ]
     client = _FakeNotion(pages)
 
-    report = collect_status(notion_client=client, notion_status="下載中")
+    report = collect_status(notion_client=client, notion_status="downloading")
 
     assert client.calls[0]["data_source_id"] == NOTION_DATA_SOURCE_ID
     assert client.calls[0]["filter_value"] is None
@@ -166,8 +168,8 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
     _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion(
         [
-            _page("p1", **{"狀態": _select("完成")}),
-            _page("p2", **{"狀態": _select("下載中")}),
+            _page("p1", **{"狀態": _select("done")}),
+            _page("p2", **{"狀態": _select("downloading")}),
         ]
     )
     qbit = _FakeQBit([_torrent("h1")])
@@ -176,7 +178,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
         job_root=root,
         notion_client=notion,
         qbit_client=qbit,
-        notion_status="下載中",
+        notion_status="downloading",
     )
 
     assert [row["page_id"] for row in report.notion_rows] == ["p2"]
@@ -187,7 +189,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
 def test_filtered_qbit_torrent_does_not_create_missing_mismatch(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p1", **{"狀態": _select("完成")})])
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("done")})])
     qbit = _FakeQBit(
         [
             _torrent("h1", state="uploading"),
@@ -287,7 +289,7 @@ def test_corrupt_job_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
 def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("完成")})])
+    notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("done")})])
     qbit = _FakeQBit([_torrent("h1", name="Unrelated")])
 
     report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
@@ -300,7 +302,7 @@ def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
 def test_same_name_never_matches(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p2", **{"名稱": _title("Release"), "狀態": _select("完成")})])
+    notion = _FakeNotion([_page("p2", **{"名稱": _title("Release"), "狀態": _select("done")})])
     qbit = _FakeQBit([_torrent("h2", name="Release")])
 
     report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
@@ -315,10 +317,10 @@ def test_same_name_never_matches(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("stage", "notion_status", "complete", "expected"),
     [
-        ("download", "下載中", True, "qbit_complete_notion_downloading"),
-        ("download", "下載完成", False, "notion_complete_qbit_incomplete"),
-        ("download", "完成", True, "notion_complete_job_not_done"),
-        ("done", "整理中", True, "job_done_notion_incomplete"),
+        ("download", "downloading", True, "qbit_complete_notion_downloading"),
+        ("download", "downloaded", False, "notion_complete_qbit_incomplete"),
+        ("download", "done", True, "notion_complete_job_not_done"),
+        ("done", "organizing", True, "job_done_notion_incomplete"),
     ],
 )
 def test_mismatch_detection(
@@ -355,7 +357,7 @@ def test_mismatch_detection(
 def test_notion_complete_job_not_done(tmp_path: Path, stage: str, expected: bool) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p1", **{"狀態": _select("完成")})])
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("done")})])
     qbit = _FakeQBit([_torrent("h1")])
 
     report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)

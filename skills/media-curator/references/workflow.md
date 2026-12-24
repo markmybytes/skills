@@ -19,14 +19,14 @@ episode map, layout) are in `formats.md`. Judgement knowledge is in
 
 | Notion status | Job stage | Owner | Task / evidence |
 |---|---|---|---|
-| `待決定` | — | User | Todo row exists, no job yet |
-| `待下載` | — | User | User adds the torrent |
-| `下載中` | `download` | `notion set-status` (judgment) | `task bind` done, torrent running |
-| `下載完成` | `download` | `task sync` (evidence) | qBittorrent reports complete |
-| `整理中` | `stage`→`organize` | `notion set-status` (judgment) | Mapping approved. `task organize` succeeded |
-| `驗證中` | `organize`→`verify` | `notion set-status` (judgment) | Candidate organized. `task verify` succeeded |
-| `完成` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal |
-| `阻塞` | any | `task sync` (evidence) | qBittorrent error or missing files. Cleared by fresh qBittorrent evidence |
+| `tbc` | — | User | Todo row exists, no job yet |
+| `todo` | — | User | User adds the torrent |
+| `downloading` | `download` | `notion set-status` (judgment) | `task bind` done, torrent running |
+| `downloaded` | `download` | `task sync` (evidence) | qBittorrent reports complete |
+| `organizing` | `stage`→`organize` | `notion set-status` (judgment) | Mapping approved. `task organize` succeeded |
+| `verifying` | `organize`→`verify` | `notion set-status` (judgment) | Candidate organized. `task verify` succeeded |
+| `done` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal |
+| `blocked` | any | `task sync` (evidence) | qBittorrent error or missing files. Cleared by fresh qBittorrent evidence |
 
 `待字幕` and `待配對` are legacy statuses from the earlier subtitle flow. They are
 not part of the canonical flow and no task writes them.
@@ -39,13 +39,13 @@ not part of the canonical flow and no task writes them.
   `deploy`. Subtitles are not a standard task.
 - `task nfo` updates job artifacts but does not advance the stage.
 - `task deploy` requires `verify_status == "passed"`.
-- `task sync` may write `完成` only when the stage is `done` and verification
-  passed. `完成` is terminal and never downgraded.
-- `阻塞` may be cleared by qBittorrent evidence. `task sync` then applies the
+- `task sync` may write `done` only when the stage is `done` and verification
+  passed. `done` is terminal and never downgraded.
+- `blocked` may be cleared by qBittorrent evidence. `task sync` then applies the
   applicable evidence transition.
-- `task sync` is the only writer of evidence transitions: `下載完成`, `完成`,
-  `阻塞`.
-- The agent writes judgment transitions `下載中`, `整理中`, `驗證中` only
+- `task sync` is the only writer of evidence transitions: `downloaded`, `done`,
+  `blocked`.
+- The agent writes judgment transitions `downloading`, `organizing`, `verifying` only
   through `notion set-status`. It writes `Context` only through
   `notion set-context`, and `Torrent 檔案` only through
   `notion attach-torrent`. All three support `--dry-run` and mutate only
@@ -97,16 +97,16 @@ flowchart TD
 
     EX --> AT[CLI notion attach-torrent（dry-run 後批准）]
     AT --> CP[CLI task bind 建立 job.json]
-    CP --> DL[CLI notion set-status：下載中]
+    CP --> DL[CLI notion set-status：downloading]
     DL --> QC{qBit 已完成？}
 
-    QC -->|未完成| WD[等待；保持 下載中]
-    QC -->|錯誤或缺少檔案| BD[Notion：阻塞]
-    QC -->|已完成| DC[Notion：下載完成]
+    QC -->|未完成| WD[等待；保持 downloading]
+    QC -->|錯誤或缺少檔案| BD[Notion：blocked]
+    QC -->|已完成| DC[Notion：downloaded]
 
     DC --> ST[Stage：copy qBit content 去 media staging]
     E2[入口：檔案已 staging] --> ST
-    ST -->|Copy 失敗| BS[Notion：阻塞]
+    ST -->|Copy 失敗| BS[Notion：blocked]
     ST -->|成功| INV[Inventory staging]
     E3[入口：organize request] --> INV
     INV --> MAP[Agent 建立 episode-map.json 或 movie 計劃]
@@ -118,7 +118,7 @@ flowchart TD
 
     TY -->|series| NFO[生成 episode NFO]
     NFO --> ORG[整理 series candidate]
-    ORG -->|衝突| BC[Notion：阻塞]
+    ORG -->|衝突| BC[Notion：blocked]
     ORG -->|成功| VER[驗證 series candidate]
 
     TY -->|movie| MOV[整理 movie candidate]
@@ -127,26 +127,26 @@ flowchart TD
 
     E4[入口：verify request] --> VER
     E4 --> VMOV
-    VER -->|失敗| BV[Notion：阻塞]
+    VER -->|失敗| BV[Notion：blocked]
     VMOV -->|失敗| BV
     VER -->|通過| EXIST{Library 已有 folder？}
     VMOV -->|通過| EXIST
 
     EXIST -->|新 series 或 movie| PROM[deploy new：將 candidate promote 入 library]
     E5[入口：promote request] --> PROM
-    PROM -->|Rename 失敗| BP[Notion：阻塞]
+    PROM -->|Rename 失敗| BP[Notion：blocked]
     PROM -->|成功| DONE
 
     EXIST -->|已有 series| REP[準備 replacement；判定見 analysis.md 矩陣]
     E6[入口：replace request] --> REP
     REP -->|範圍或目標不清楚| AR[要求用戶批准 replacement]
     AR --> REP
-    REP -->|Rename 失敗| BR[Notion：阻塞；可行時 rollback]
+    REP -->|Rename 失敗| BR[Notion：blocked；可行時 rollback]
     REP -->|成功| DONE
 
     E7[入口：candidate 已驗證或 done request] --> DONE
     DONE --> POST{Done 後可選工作？}
-    POST -->|沒有| END[出口：完成]
+    POST -->|沒有| END[出口：done]
     POST -->|TMM| TMM[用戶手動執行 TMM]
     TMM --> JF[可選 Jellyfin scan]
     POST -->|只做 Jellyfin| JF
@@ -165,25 +165,25 @@ Entries:
 | `verify` | Candidate 已存在 | Candidate root；mapping 或 movie folder name | 執行本地驗證 |
 | `deploy new` | 新 series／movie candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
 | `deploy replace` | 已有 series candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap（語義見 §Deploy） |
-| `done` | Candidate 已驗證並放入 library | Verify report；最終路徑 | `task sync` 應用 `完成` |
+| `done` | Candidate 已驗證並放入 library | Verify report；最終路徑 | `task sync` 應用 `done` |
 | `post-done` | 用戶要做 metadata 或 library scan | TMM 確認或 Jellyfin config | 執行可選手動／自動步驟 |
 
 Exits:
 
 | 出口 | 意思 | Notion 狀態 | 恢復動作 |
 |---|---|---|---|
-| `WAIT_TORRENT` | Todo 存在但未揀 torrent | `待決定` 或 `待下載` | 用戶加 torrent 入 qBit |
+| `WAIT_TORRENT` | Todo 存在但未揀 torrent | `tbc` 或 `todo` | 用戶加 torrent 入 qBit |
 | `IGNORE_UNRELATED` | qBit torrent 沒有匹配 tracked row | 不變 | 不需要 |
 | `WAIT_MATCH` | 多個 Notion rows 匹配 | 不變 | 用戶選擇 row |
-| `WAIT_DOWNLOAD` | qBit torrent 未完成 | `下載中` | 完成後重跑 `stage` |
-| `BLOCK_DOWNLOAD` | qBit error、missing files 或未知狀態 | `阻塞` | 用戶修復 qBit |
-| `WAIT_MAPPING` | 集數身份需要批准 | `整理中` | 用戶批准 mapping |
-| `BLOCK_CONFLICT` | Destination 或 basename 衝突 | `阻塞` | 用戶解決衝突 |
-| `BLOCK_VERIFY` | Candidate video／NFO 驗證失敗 | `阻塞` | 重跑 organize 或修正 mapping |
-| `WAIT_REPLACE` | Replacement scope／target 未批准 | `驗證中` | 用戶批准 replacement |
-| `BLOCK_RENAME` | Promote／replace rename 失敗 | `阻塞` | 需要時 restore backup；重試 |
-| `DONE` | 檔案整理完成 | `完成` | 可選 TMM／Jellyfin |
-| `POST_DONE` | TMM／Jellyfin 已完成 | `完成` | 不需要 |
+| `WAIT_DOWNLOAD` | qBit torrent 未完成 | `downloading` | 完成後重跑 `stage` |
+| `BLOCK_DOWNLOAD` | qBit error、missing files 或未知狀態 | `blocked` | 用戶修復 qBit |
+| `WAIT_MAPPING` | 集數身份需要批准 | `organizing` | 用戶批准 mapping |
+| `BLOCK_CONFLICT` | Destination 或 basename 衝突 | `blocked` | 用戶解決衝突 |
+| `BLOCK_VERIFY` | Candidate video／NFO 驗證失敗 | `blocked` | 重跑 organize 或修正 mapping |
+| `WAIT_REPLACE` | Replacement scope／target 未批准 | `verifying` | 用戶批准 replacement |
+| `BLOCK_RENAME` | Promote／replace rename 失敗 | `blocked` | 需要時 restore backup；重試 |
+| `DONE` | 檔案整理完成 | `done` | 可選 TMM／Jellyfin |
+| `POST_DONE` | TMM／Jellyfin 已完成 | `done` | 不需要 |
 
 判斷條件（qBit 完成條件、匹配規則、整理規則、TMDB 規則、Done 條件）
 喺 `SKILL.md` 各節 — 呢度唔重複。
@@ -269,7 +269,7 @@ Schema:
 | `Destination` | Select | User-defined values. Where a release goes. Never the Jellyfin kind. `notion list` emits this field as row key `destination`. |
 | `季度` | Number | Series season. Blank for movies |
 | `發佈年份` | Number | Release year of this Notion row: season release year for TV rows, movie release year for movies. Blank when unknown. Not the show-level year in the episode map `series.year`. |
-| `狀態` | Select | Canonical: `待決定`, `待下載`, `下載中`, `下載完成`, `整理中`, `驗證中`, `完成`, `阻塞` |
+| `狀態` | Select | Canonical: `tbc`, `todo`, `downloading`, `downloaded`, `organizing`, `verifying`, `done`, `blocked` |
 | `Context` | Rich text | Agent state block |
 | `Torrent 檔案` | Files | Exported `.torrent` |
 | `TMDB ID` | Number | TMDB id for the release: show id for a series release, movie id for a movie release. Never a season or episode id. Blank when ambiguous |
@@ -287,7 +287,7 @@ Commands and endpoints:
 | Command | Endpoint | Writes |
 |---|---|---|
 | `notion list [--status <狀態>] [--destination <value>]` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
-| `notion set-status <page-id> 下載中\|整理中\|驗證中` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
+| `notion set-status <page-id> downloading\|organizing\|verifying` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
 | `notion set-context <page-id> --file <context-file>` | `PATCH /v1/pages/{page-id}`, `Context` rich text | whole `Context` block |
 | `notion attach-torrent <page-id> <torrent-file>` | file upload, then `PATCH /v1/pages/{page-id}`, `Torrent 檔案` | one `.torrent`, max 20 MB |
 | `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row, after dry-run + user approval (decision #10) |
@@ -297,12 +297,12 @@ Commands and endpoints:
 
 | Evidence | Action |
 |---|---|
-| qBit complete + `待下載`/`下載中` | `下載完成` |
-| Job `done` + verification passed + row not `阻塞`/`完成` | `完成` |
-| qBit `error`/`missingFiles` + row not `阻塞`/`完成` | `阻塞` |
-| `阻塞` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
+| qBit complete + `todo`/`downloading` | `downloaded` |
+| Job `done` + verification passed + row not `blocked`/`done` | `done` |
+| qBit `error`/`missingFiles` + row not `blocked`/`done` | `blocked` |
+| `blocked` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
 | Missing row or torrent | Zero matches: report facts + row-creation proposal, stop until user decides (decision #10). Multiple matches: ask, stop. Never create a row silently |
-| Notion `完成` | Never overwritten |
+| Notion `done` | Never overwritten |
 
 Context block — `notion set-context` replaces the entire `Context` property
 with this block and nothing else. Every write carries the accumulated block —
@@ -328,13 +328,13 @@ approval 〔CLI 待辦，decision #10〕.
 
 - Manual only.
 - Do not call its API.
-- Optional after `完成`.
+- Optional after `done`.
 
 ### Jellyfin
 
-- Optional after `完成`.
+- Optional after `done`.
 - May be triggered by the agent or the user.
-- Do not block `完成` on Jellyfin results.
+- Do not block `done` on Jellyfin results.
 
 ## Deploy
 
@@ -464,3 +464,24 @@ Full torrent-content × existing-media judgement lives in `analysis.md`
 | Active / on-air RSS | Blocked — wait for the collection to finish |
 | One torrent with multiple TV seasons | Season-by-season replace, or series scope with explicit approval |
 | One torrent with multiple movies or series | Split via `task split` (the CLI approves the plan), then one approved row per item. Each item runs the standard flow (M16/M17) |
+
+## Next-step suggestions
+
+`downloading` is the in-flight status: `task bind` ran and the torrent is
+running. Start from these rows, then join each one to its qBittorrent state.
+Propose one next step per row. Every suggestion waits for user approval
+before any write. `todo` rows are not in flight: skip them unless the user
+asks.
+
+| Observed | Suggest |
+|---|---|
+| `downloading`, qBit complete | `task sync` (writes `downloaded` on evidence), then stage (§4 of SKILL.md) |
+| `downloading`, qBit still downloading | Wait. Report progress only |
+| `downloading`, qBit errored or torrent missing | `task sync` (writes `blocked` on evidence). Report the evidence |
+| qBit complete, no `downloading` row matches | Propose `notion row-create` with the facts. Ask first |
+| Multiple candidate matches | Ask the user which row or torrent to use |
+| `downloaded`, staging present | Map episodes (§5 of SKILL.md) |
+| `organizing`, candidate organized | `task verify` (§6–8 of SKILL.md) |
+| `verifying`, verify passed | Deploy with approval (§9 of SKILL.md) |
+| `blocked` | Report the evidence. Ask what to do |
+| `done` | Nothing to do. Offer optional TMM or Jellyfin steps |

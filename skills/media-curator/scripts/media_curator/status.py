@@ -27,8 +27,9 @@ _PROPERTY_MAP = {
     "備注": "notes",
 }
 
-_DOWNLOADING = "下載中"
-_NOTION_COMPLETE_STATES = frozenset({"下載完成"})
+NOTION_READ_PROPERTIES = tuple(_PROPERTY_MAP)
+_DOWNLOADING = "downloading"
+_NOTION_COMPLETE_STATES = frozenset({"downloaded"})
 
 
 @dataclass
@@ -142,14 +143,12 @@ def _fetch_notion_rows(
     cursor: str | None = None
     try:
         while True:
-            if cursor is None:
-                response = client.query_data_source(data_source_id, filter_value=None)
-            else:
-                response = client.query_data_source(
-                    data_source_id,
-                    filter_value=None,
-                    start_cursor=cursor,
-                )
+            response = client.query_data_source(
+                data_source_id,
+                filter_value=None,
+                start_cursor=cursor,
+                property_names=list(NOTION_READ_PROPERTIES),
+            )
             results = response.get("results")
             if isinstance(results, list):
                 rows.extend(
@@ -246,7 +245,7 @@ def _job_mismatches(
                     }
                 )
         if notion_ok and notion_row is not None and job.get("stage") == "done":
-            if notion_row.get("status") != "完成":
+            if notion_row.get("status") != "done":
                 mismatches.append(
                     {
                         "kind": "job_done_notion_incomplete",
@@ -256,7 +255,7 @@ def _job_mismatches(
                     }
                 )
         if notion_ok and notion_row is not None and job.get("stage") != "done":
-            if notion_row.get("status") == "完成":
+            if notion_row.get("status") == "done":
                 mismatches.append(
                     {
                         "kind": "notion_complete_job_not_done",

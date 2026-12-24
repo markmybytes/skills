@@ -45,14 +45,14 @@ from media_curator.services.qbittorrent import (
     QBitError,
     selected_summary,
 )
-from media_curator.status import collect_status, normalize_notion_page
+from media_curator.status import NOTION_READ_PROPERTIES, collect_status, normalize_notion_page
 from media_curator.sync import sync_status
 from media_curator.verification import verify_mapped_library
 
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
 
-NOTION_STATUS_CHOICES = ("下載中", "整理中", "驗證中")
+NOTION_STATUS_CHOICES = ("downloading", "organizing", "verifying")
 TORRENT_PROPERTY = "Torrent 檔案"
 JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
 JOB_SUFFIX_MAX_LENGTH = 16
@@ -674,6 +674,7 @@ def _run_notion_list(args: argparse.Namespace) -> int:
             filter_value=filter_value,
             start_cursor=cursor,
             page_size=min(args.limit - len(rows), 100),
+            property_names=list(NOTION_READ_PROPERTIES),
         )
         results = response.get("results", [])
         rows.extend(normalize_notion_page(page) for page in results if isinstance(page, dict))

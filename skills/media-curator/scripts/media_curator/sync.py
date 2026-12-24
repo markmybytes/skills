@@ -8,18 +8,16 @@ is never written.
 
 Transitions are evaluated in this order, first match wins:
 
-1. qBittorrent complete, Notion ``待下載``/``下載中``/``阻塞`` -> ``下載完成``.
+1. qBittorrent complete, Notion ``todo``/``downloading``/``blocked`` -> ``downloaded``.
 2. job ``stage == "done"`` and ``verify_status == "passed"``, Notion not
-   ``完成`` -> ``完成``.
-3. qBittorrent ``error``/``missingFiles``, Notion not ``完成`` -> ``阻塞``.
+   ``done`` -> ``done``.
+3. qBittorrent ``error``/``missingFiles``, Notion not ``done`` -> ``blocked``.
 
-Only ``下載完成``, ``完成`` and ``阻塞`` are written. ``待字幕`` is a legacy
-select value that may still exist on rows but is never written or required by
-a transition, because subtitle placement is a standalone task.
+Only ``downloaded``, ``done`` and ``blocked`` are written.
 
-``完成`` is terminal and is never overwritten; ``阻塞`` is not, so a torrent that
-finishes later recovers to ``下載完成``. A ``broken`` torrent never triggers
-``阻塞``. Mismatches reported by :mod:`media_curator.status` are carried through
+``done`` is terminal and is never overwritten; ``blocked`` is not, so a torrent that
+finishes later recovers to ``downloaded``. A ``broken`` torrent never triggers
+``blocked``. Mismatches reported by :mod:`media_curator.status` are carried through
 for review but never written.
 
 Re-checks use the same in-memory snapshot, so an edit made in Notion between
@@ -35,11 +33,11 @@ from typing import Any
 from media_curator.services.notion import NotionClient, select
 from media_curator.status import StatusReport
 
-PENDING_DOWNLOAD = "待下載"
-DOWNLOADING = "下載中"
-DOWNLOADED = "下載完成"
-BLOCKED = "阻塞"
-DONE = "完成"
+PENDING_DOWNLOAD = "todo"
+DOWNLOADING = "downloading"
+DOWNLOADED = "downloaded"
+BLOCKED = "blocked"
+DONE = "done"
 
 _DOWNLOAD_PENDING = frozenset({PENDING_DOWNLOAD, DOWNLOADING})
 _REDOWNLOADABLE = _DOWNLOAD_PENDING | {BLOCKED}

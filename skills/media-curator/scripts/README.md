@@ -60,12 +60,12 @@ the shared env file. The CLI makes every call.
 | Command | Effect |
 |---|---|
 | `notion list [--status <狀態>] [--destination <value>]` | Read rows. The select key is `destination`. |
-| `notion set-status <page-id> 下載中\|整理中\|驗證中` | Judgment status only |
+| `notion set-status <page-id> downloading\|organizing\|verifying` | Judgment status only |
 | `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
 | `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
 | `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties) |
 
-Evidence statuses `下載完成`, `完成`, `阻塞` belong to `task sync` alone.
+Evidence statuses `downloaded`, `done`, `blocked` belong to `task sync` alone.
 The CLI never writes `備注`. The three write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. The CLI reports a torrent with no matching row and matches it on
@@ -88,8 +88,8 @@ uv run media-curator qbittorrent export <hash> release.torrent
 uv run media-curator qbittorrent files <hash>
 
 uv run media-curator notion list
-uv run media-curator notion list --status 待下載 --destination <value>
-uv run media-curator notion set-status <page-id> 下載中|整理中|驗證中 --dry-run
+uv run media-curator notion list --status todo --destination <value>
+uv run media-curator notion set-status <page-id> downloading|organizing|verifying --dry-run
 uv run media-curator notion set-context <page-id> --file <context-file> --dry-run
 uv run media-curator notion attach-torrent <page-id> <torrent-file> --dry-run
 uv run media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] --dry-run

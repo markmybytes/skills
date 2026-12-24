@@ -212,8 +212,8 @@ def _build_status(
         qbit_hash="abc123",
     )
     pages = [
-        _page("page-1", status="下載中", title="Show"),
-        _page("page-2", status="完成", title="Other"),
+        _page("page-1", status="downloading", title="Show"),
+        _page("page-2", status="done", title="Other"),
     ]
     torrents = [
         TorrentStatus(
@@ -292,7 +292,7 @@ def _build_notion_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
     del tmp_path
-    pages = [_page("page-1", status="下載中")]
+    pages = [_page("page-1", status="downloading")]
     monkeypatch.setenv("MC_NOTION_TOKEN", "token")
     monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(
@@ -329,8 +329,8 @@ def _build_task_sync_dry_run(
         qbit_hash="def456",
     )
     pages = [
-        _page("page-1", status="下載中", title="Show"),
-        _page("page-2", status="完成", title="Other"),
+        _page("page-1", status="downloading", title="Show"),
+        _page("page-2", status="done", title="Other"),
     ]
     torrents = [
         TorrentStatus(

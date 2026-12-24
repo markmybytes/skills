@@ -5,20 +5,40 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 
 # Media Curator
 
-## Read order
+## Workflow
 
-1. This file: the task loop, command shapes, and decision gates.
-2. `<job_root>/.media-curator/CONTEXT.md`: the adaptation layer between
-   the fixed skill/CLI foundation and this user's environment. It records
-   the library layout, schema quirks, and preferences no one can foresee.
-   The skill carries none of it. `init` creates it. Read it fully before
-   any task. Maintain it while working. Append user corrections and
-   preferences, library quirks discovered while executing, and
-   non-obvious context. One dated entry per line. Never delete — mark it
+Every task starts here. Two steps run before any task, in this order:
+
+1. **Resolve the job root.** Resolve `MC_JOB_ROOT` through the load order
+   in §Environment. If no value resolves, ask the user for this host's
+   mount path. Never guess it.
+2. **Read CONTEXT.md** at `<job_root>/.media-curator/CONTEXT.md`. It is the
+   adaptation layer between the fixed skill/CLI foundation and this user's
+   environment: the library layout, schema quirks, and preferences no one
+   can foresee. The skill carries none of it. Read it fully. Maintain it
+   while working. Append user corrections, preferences, library quirks, and
+   non-obvious context as one dated line each. Never delete — mark it
    superseded. User-stated rules land only after explicit confirmation.
    Fold old entries into `CONTEXT.archive.md` past ~150 lines.
-3. References on demand. Roles and read order live in `README.md`:
-   `init.md`, `formats.md`, `workflow.md`, `analysis.md`.
+
+   If CONTEXT.md is absent or still carries `STATUS: template`, the host is
+   not inited. Run `init` (`references/init.md`), then complete CONTEXT.md
+   by asking the user about every listed top-level directory. Stop and wait
+   for the answers before any task.
+
+Then branch on the request:
+
+- **Explicit instruction.** Run the matching section (§2–§10). Collect only
+  the missing inputs listed below.
+- **No explicit instruction.** Observe read-only. List the in-flight rows
+  with `notion list --status downloading`, then look up each row's torrent in
+  `qbittorrent list`. Report each row with its qBit state. Write nothing.
+  Suggest one next step from the observed state, using
+  `references/workflow.md` (§Next-step suggestions). Wait for approval
+  before any write.
+
+References load on demand. `references/README.md` maps them: `init.md`,
+`formats.md`, `workflow.md`, `analysis.md`.
 
 ## Invocation
 
@@ -106,7 +126,7 @@ init --job-root <job-root> [--library-root <Destination value>=<path>]... [--liv
 status --notion-status <狀態> --qbit-state <state>
 status --source job --job-root <job-root>
 qbittorrent list --complete
-notion list --status 待下載 --destination <value>
+notion list --status todo --destination <value>
 inventory <path>
 ```
 
@@ -136,17 +156,17 @@ errors.
    `--staging-root` is optional. Omitted, the CLI derives
    `<job_root>/.media-curator/staging/<job_id>/`. Multi-item releases
    bind one job per item with a distinct `--job-suffix`.
-3. Set `狀態 = 下載中` after approval — pattern in §3.
+3. Set `狀態 = downloading` after approval — pattern in §3.
 
 ## 3. Sync status
 
 ```bash
 task sync --job <job.json> --dry-run
-notion set-status <page-id> 下載中|整理中|驗證中 --dry-run
+notion set-status <page-id> downloading|organizing|verifying --dry-run
 ```
 
-`task sync` is the only writer of the evidence statuses `下載完成`,
-`完成`, `阻塞`. The judgment statuses `下載中`, `整理中`, `驗證中` use
+`task sync` is the only writer of the evidence statuses `downloaded`,
+`done`, `blocked`. The judgment statuses `downloading`, `organizing`, `verifying` use
 `notion set-status` as shown — this is the one place that command
 appears. `Context` uses `notion set-context`. `Torrent 檔案` uses
 `notion attach-torrent`. Make no other Notion write. Never write `備注`.
@@ -157,7 +177,7 @@ The status↔stage↔task table lives in `references/workflow.md`.
 1. Verify the qBit state is complete. For partial downloads,
    `qbittorrent files <hash>` lists per-file priority with a selected/total
    summary — record the facts in `Context` and ask the user for intent.
-   `task sync` still writes `下載完成` for a completed selection.
+   `task sync` still writes `downloaded` for a completed selection.
 2. Preview, apply, then run `task sync`. Skip when the user already moved
    the files:
 
@@ -191,7 +211,7 @@ The status↔stage↔task table lives in `references/workflow.md`.
    user instead of picking silently.
 5. The user approves Season 00, absolute conversions, merged episodes, and
    low-confidence mappings. Stop rather than guess.
-6. Set `狀態 = 整理中` after approval (§3 pattern).
+6. Set `狀態 = organizing` after approval (§3 pattern).
 
 `episode-map.series.year` is the show year. Notion `發佈年份` is the
 season or movie release year. Never copy one into the other.
@@ -234,7 +254,7 @@ updates never advance the stage.
 
 Verify: series stops on missing video, missing NFO, or NFO mismatch.
 Movie verifies only the folder and video count. Success records
-`verify_status = "passed"`. Set `狀態 = 驗證中` after approval (§3
+`verify_status = "passed"`. Set `狀態 = verifying` after approval (§3
 pattern).
 
 ## 9. Deploy
@@ -269,7 +289,7 @@ duplicates or replacements. Deploy mechanics: `references/workflow.md`
    result — with `notion set-context <page-id> --file context.txt
    --dry-run`. It replaces the whole property. Write only that block.
    Never write `備注`.
-2. Verify `task sync` reports `完成` with no pending transition.
+2. Verify `task sync` reports `done` with no pending transition.
 3. Report release name, destination, episode range, extras count, and
    replacement result. Offer optional manual TMM scrape and optional
    Jellyfin scan.

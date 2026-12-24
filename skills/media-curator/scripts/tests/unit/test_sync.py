@@ -43,7 +43,7 @@ def _job(
     }
 
 
-def _row(page_id: str = "p1", status: str | None = "下載中") -> dict[str, Any]:
+def _row(page_id: str = "p1", status: str | None = "downloading") -> dict[str, Any]:
     return {"page_id": page_id, "status": status}
 
 
@@ -80,15 +80,15 @@ def _report(
     )
 
 
-@pytest.mark.parametrize("current", ["待下載", "下載中"])
+@pytest.mark.parametrize("current", ["todo", "downloading"])
 def test_complete_torrent_marks_downloaded(current: str) -> None:
     client = _FakeNotion()
     report = _report(jobs=[_job()], rows=[_row(status=current)], torrents=[_torrent()])
 
     result = sync_status(report, client)
 
-    assert [write["to"] for write in result.applied] == ["下載完成"]
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "下載完成"}}}
+    assert [write["to"] for write in result.applied] == ["downloaded"]
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "downloaded"}}}
 
 
 def test_stage_stage_does_not_write_waiting_subtitles() -> None:
@@ -96,7 +96,7 @@ def test_stage_stage_does_not_write_waiting_subtitles() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage="stage")],
-        rows=[_row(status="下載完成")],
+        rows=[_row(status="downloaded")],
         torrents=[_torrent()],
     )
 
@@ -126,20 +126,20 @@ def test_done_stage_marks_complete() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage="done", verify_status="passed")],
-        rows=[_row(status="下載完成")],
+        rows=[_row(status="downloaded")],
         torrents=[_torrent()],
     )
 
     result = sync_status(report, client)
 
-    assert [write["to"] for write in result.applied] == ["完成"]
+    assert [write["to"] for write in result.applied] == ["done"]
 
 
 def test_done_stage_without_verification_does_not_complete() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage="done", verify_status=None)],
-        rows=[_row(status="下載完成")],
+        rows=[_row(status="downloaded")],
         torrents=[_torrent()],
     )
 
@@ -155,34 +155,34 @@ def test_error_torrent_marks_blocked(state: str) -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job()],
-        rows=[_row(status="下載中")],
+        rows=[_row(status="downloading")],
         torrents=[_torrent(state=state, complete=False)],
     )
 
     result = sync_status(report, client)
 
-    assert [write["to"] for write in result.applied] == ["阻塞"]
+    assert [write["to"] for write in result.applied] == ["blocked"]
 
 
-def test_blocked_torrent_recovers_to_downloaded() -> None:
-    """阻塞 is not terminal: a torrent that completes moves to 下載完成."""
+def test_blocked_torrent_recovers_when_complete() -> None:
+    """blocked is not terminal: a torrent that completes moves to downloaded."""
     client = _FakeNotion()
     report = _report(
         jobs=[_job()],
-        rows=[_row(status="阻塞")],
+        rows=[_row(status="blocked")],
         torrents=[_torrent(complete=True)],
     )
 
     result = sync_status(report, client)
 
-    assert [write["to"] for write in result.applied] == ["下載完成"]
+    assert [write["to"] for write in result.applied] == ["downloaded"]
 
 
 def test_blocked_status_is_not_rewritten() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job()],
-        rows=[_row(status="阻塞")],
+        rows=[_row(status="blocked")],
         torrents=[_torrent(state="error", complete=False)],
     )
 
@@ -197,7 +197,7 @@ def test_broken_torrent_does_nothing() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job()],
-        rows=[_row(status="下載中")],
+        rows=[_row(status="downloading")],
         torrents=[_torrent(state="broken", complete=False)],
     )
 
@@ -221,7 +221,7 @@ def test_complete_is_never_overwritten(stage: str, state: str, complete: bool) -
     client = _FakeNotion()
     report = _report(
         jobs=[_job(stage=stage, verify_status="passed")],
-        rows=[_row(status="完成")],
+        rows=[_row(status="done")],
         torrents=[_torrent(state=state, complete=complete)],
     )
 
@@ -234,7 +234,7 @@ def test_complete_is_never_overwritten(stage: str, state: str, complete: bool) -
 
 def test_already_downloaded_is_skipped() -> None:
     client = _FakeNotion()
-    report = _report(jobs=[_job()], rows=[_row(status="下載完成")], torrents=[_torrent()])
+    report = _report(jobs=[_job()], rows=[_row(status="downloaded")], torrents=[_torrent()])
 
     result = sync_status(report, client)
 
@@ -246,7 +246,7 @@ def test_unmatched_notion_row_writes_nothing() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(page_id="p9")],
-        rows=[_row(page_id="p1", status="下載中")],
+        rows=[_row(page_id="p1", status="downloading")],
         torrents=[_torrent()],
     )
 
@@ -261,7 +261,7 @@ def test_missing_torrent_writes_nothing() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(torrent_hash="h9")],
-        rows=[_row(status="下載中")],
+        rows=[_row(status="downloading")],
         torrents=[_torrent()],
     )
 
@@ -273,11 +273,11 @@ def test_missing_torrent_writes_nothing() -> None:
 
 def test_dry_run_plans_without_applying() -> None:
     client = _FakeNotion()
-    report = _report(jobs=[_job()], rows=[_row(status="下載中")], torrents=[_torrent()])
+    report = _report(jobs=[_job()], rows=[_row(status="downloading")], torrents=[_torrent()])
 
     result = sync_status(report, client, dry_run=True)
 
-    assert [write["to"] for write in result.planned] == ["下載完成"]
+    assert [write["to"] for write in result.planned] == ["downloaded"]
     assert result.applied == []
     assert client.updates == []
 
@@ -289,7 +289,7 @@ def test_failed_patch_continues_remaining_writes() -> None:
             _job("c1", page_id="p1", torrent_hash="h1"),
             _job("c2", page_id="p2", torrent_hash="h2"),
         ],
-        rows=[_row("p1", "下載中"), _row("p2", "下載中")],
+        rows=[_row("p1", "downloading"), _row("p2", "downloading")],
         torrents=[_torrent("h1"), _torrent("h2")],
     )
 
@@ -302,11 +302,11 @@ def test_failed_patch_continues_remaining_writes() -> None:
 
 def test_property_payload_is_select_only() -> None:
     client = _FakeNotion()
-    report = _report(jobs=[_job()], rows=[_row(status="下載中")], torrents=[_torrent()])
+    report = _report(jobs=[_job()], rows=[_row(status="downloading")], torrents=[_torrent()])
 
     sync_status(report, client)
 
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "下載完成"}}}
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "downloaded"}}}
 
 
 def test_reverse_mismatch_is_carried_but_not_written() -> None:
@@ -318,7 +318,7 @@ def test_reverse_mismatch_is_carried_but_not_written() -> None:
     }
     report = _report(
         jobs=[_job(stage="download")],
-        rows=[_row(status="完成")],
+        rows=[_row(status="done")],
         torrents=[_torrent()],
         mismatches=[mismatch],
     )
@@ -333,7 +333,7 @@ def test_reverse_mismatch_is_carried_but_not_written() -> None:
 
 def test_snapshot_errors_are_carried() -> None:
     client = _FakeNotion()
-    report = _report(jobs=[_job()], rows=[_row(status="下載中")])
+    report = _report(jobs=[_job()], rows=[_row(status="downloading")])
     report.errors.append("Notion query failed: down")
     report.torrents = [_torrent()]
 
@@ -344,12 +344,12 @@ def test_snapshot_errors_are_carried() -> None:
 
 def test_rerun_is_idempotent() -> None:
     client = _FakeNotion()
-    first = _report(jobs=[_job()], rows=[_row(status="下載中")], torrents=[_torrent()])
+    first = _report(jobs=[_job()], rows=[_row(status="downloading")], torrents=[_torrent()])
 
     applied = sync_status(first, client)
     assert len(applied.applied) == 1
 
-    second = _report(jobs=[_job()], rows=[_row(status="下載完成")], torrents=[_torrent()])
+    second = _report(jobs=[_job()], rows=[_row(status="downloaded")], torrents=[_torrent()])
     rerun = sync_status(second, client)
 
     assert rerun.planned == []
@@ -359,7 +359,7 @@ def test_rerun_is_idempotent() -> None:
 
 def test_to_dict_is_json_serializable() -> None:
     result = sync_status(
-        _report(jobs=[_job()], rows=[_row(status="下載中")], torrents=[_torrent()]),
+        _report(jobs=[_job()], rows=[_row(status="downloading")], torrents=[_torrent()]),
         _FakeNotion(),
         dry_run=True,
     )

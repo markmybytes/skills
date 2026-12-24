@@ -335,7 +335,7 @@ lib_census.py（可重跑，dmhy 補跑用）。
 - **Blocked**：喺 stage 或 organize 之前停低；只報告，除咗 `task sync`
   嘅證據寫入之外，唔郁 Notion 狀態。
 
-檔案層面嘅阻擋永遠唔會寫 Notion `阻塞`；`阻塞` 只會由 qBittorrent 證據經
+檔案層面嘅阻擋永遠唔會寫 Notion `blocked`；`blocked` 只會由 qBittorrent 證據經
 `task sync` 寫入。檔案層面嘅問題只向用戶報告，row 保留現時嘅判斷狀態。
 
 ## 2.3 矩陣（按情境本質分組）
@@ -422,9 +422,9 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 - 檢查：`destination_root` 必須唔存在；多季／特別篇嘅 mapping 先經用戶審批。
 - 審批：deploy dry-run plan。
 - 指令：`task verify series|movie`、`task deploy new`。
-- Notion：標準狀態；stage 到 `done` 之後由 `task sync` 寫 `完成`。
+- Notion：標準狀態；stage 到 `done` 之後由 `task sync` 寫 `done`。
 - 失敗：destination 已存在 → 錯誤，stage 唔會前進；agent 重新檢查 B 軸。
-- Done：deploy exit 0 → `task sync` → `完成`。
+- Done：deploy exit 0 → `task sync` → `done`。
 
 ### M02 — 同名電影、唔同 release（`deploy replace`）
 
@@ -445,8 +445,8 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
   - 集合唔同 → 唔同 release → M02/M06/M07。
   - 集合同＋多 extras → 超集 → M02/M06 審批。
   - 集合同＋size 全同 → 重複。
-- 行動：唔 deploy、唔郁 Notion；報告重複，row 保持原狀（通常 `完成`）。
-- 歧義 → 停，附兩邊 inventory 對照問用戶。Notion `完成`／TMDB ID 係
+- 行動：唔 deploy、唔郁 Notion；報告重複，row 保持原狀（通常 `done`）。
+- 歧義 → 停，附兩邊 inventory 對照問用戶。Notion `done`／TMDB ID 係
   context 唔係證據。
 
 ### M05 · M14 — 為現有 show 加新一季／特別篇 folder（決定 #2）
@@ -458,7 +458,7 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 - Show-level 繼承唔做（決定 #6）：season swap 唔掂 target show root。
 - 審批：dry-run 明示「呢季係新增，冇 backup」。
 - 指令：`task verify series`、`task deploy replace --scope season --season <n>`。
-- Done：deploy exit 0 → `task sync` → `完成`。
+- Done：deploy exit 0 → `task sync` → `done`。
 - （實作狀態：待辦，見 `status.md` 決定 #2。）
 
 ### M06 — 同一季、唔同 release group（`deploy replace --scope season`）
@@ -470,9 +470,9 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
 - 審批：replace 一次過審批；要講明 backup 後綴同損失（`missing_files`
   係空嘅話就冇損失）。
 - 指令：`task deploy replace --scope season --season <n>`。
-- Notion：標準狀態；檔案層面嘅阻擋唔會寫 `阻塞`。
+- Notion：標準狀態；檔案層面嘅阻擋唔會寫 `blocked`。
 - 失敗：`missing_files` 唔係空 → 落 M07。
-- Done：deploy exit 0 → `task sync` → `完成`；報告 backup 路徑。
+- Done：deploy exit 0 → `task sync` → `done`；報告 backup 路徑。
 
 ### M07 — candidate 缺 target 檔案（Manual，決定 #4）
 
@@ -506,11 +506,11 @@ M 編號固定唔重排；A 軸（torrent 內容）同行 B 軸（現有媒體�
   M18 混合：用戶先拆 release。
 - M19 冇主影片：唔係媒體 release。
 - 共通：喺 stage／organize 之前停；只報告；唔郁 Notion 狀態
-  （`阻塞` 只由 qBit 證據經 `task sync` 寫入）。
+  （`blocked` 只由 qBit 證據經 `task sync` 寫入）。
 
 ## 2.7 Done 條件（所有有執行嘅情境）
 
-Deploy exit 0 → job stage `done` → `task sync` 寫 `完成`
+Deploy exit 0 → job stage `done` → `task sync` 寫 `done`
 （終端狀態，永不降級）。報告 release 名、destination、集數範圍、
 extras 數目、replace 結果同 backup 路徑。TMM scrape 同 Jellyfin scan
-係 Done 之後嘅可選步驟，永不回退 `完成`。
+係 Done 之後嘅可選步驟，永不回退 `done`。

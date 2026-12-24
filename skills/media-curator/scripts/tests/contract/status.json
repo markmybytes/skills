@@ -6,7 +6,7 @@
       "destination": "劇集",
       "season": 1,
       "release_year": 2026,
-      "status": "下載中",
+      "status": "downloading",
       "context": "context",
       "tmdb_id": 123,
       "notes": "note"
@@ -17,7 +17,7 @@
       "destination": "劇集",
       "season": 1,
       "release_year": 2026,
-      "status": "完成",
+      "status": "done",
       "context": "context",
       "tmdb_id": 123,
       "notes": "note"
@@ -75,7 +75,7 @@
       "destination": "劇集",
       "season": 1,
       "release_year": 2026,
-      "status": "完成",
+      "status": "done",
       "context": "context",
       "tmdb_id": 123,
       "notes": "note"

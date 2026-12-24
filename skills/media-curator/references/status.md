@@ -166,7 +166,7 @@
   通用規則難寫俾所有人 → Manual、個案拍板（決定 #4/#5 已落實）。
 - Gate 次序：matching（季感知，unmatched 報告＋建議開 row，決定 #10）→
   A10 gate → B 軸（檔案系統為準，row 只係 context）→ 審批。
-- `完成` terminal 永不降級；sync 見 row `完成` 唔寫；
+- `done` terminal 永不降級；sync 見 row `done` 唔寫；
   row 係 context，B 軸睇 `library_root` 實況。
 - 底線（永遠適用）：唔靜靜雞部分 replace；deploy 要 verify passed＋審批；
   損失列清；agent 永遠唔剷 torrent／backup。
