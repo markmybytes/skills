@@ -4,6 +4,25 @@
 environment is suspect. It is idempotent. This page says what it does, who
 is responsible for what, and what to do with each result.
 
+## First-time setup
+
+No `MC_JOB_ROOT` resolves on this host: no real env, no `MC_ENV_FILE`, no
+CWD `.env`, no home file. This does not prove the job root is missing. The
+job root may already exist on the share, and this host simply lacks the
+setting. Do not conclude "not inited" from this alone.
+
+1. Ask the user one question: set up a new job root, or use an existing
+   one?
+2. Ask for the share root path on this host: the directory that holds
+   `.media-curator/`, or the directory where it should be created. Accept
+   what the user gives. Do not guess a path or suggest a directory name.
+3. Run `init --job-root <that path>`. It seeds the home file with
+   `MC_JOB_ROOT`, and the share file with secret placeholders when absent.
+   It never overwrites.
+4. Report the checks. Missing secrets: tell the user which keys to fill in
+   the share file. Never invent values.
+5. Continue with the CONTEXT.md fill flow below.
+
 ## Run
 
 ```bash

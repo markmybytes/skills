@@ -10,8 +10,12 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 Every task starts here. Two steps run before any task, in this order:
 
 1. **Resolve the job root.** Resolve `MC_JOB_ROOT` through the load order
-   in §Environment. If no value resolves, ask the user for this host's
-   mount path. Never guess it.
+   in §Environment. If nothing resolves, this host lacks its setting. The
+   job root may already exist on the share. Ask the user one question: set
+   up a new job root, or use an existing one? Then ask for the share root
+   path on this host. Never guess it. Run `init --job-root <path>` (see
+   `references/init.md` §First-time setup). Never ask the user to write an
+   env file by hand.
 2. **Read CONTEXT.md** at `<job_root>/.media-curator/CONTEXT.md`. It is the
    adaptation layer between the fixed skill/CLI foundation and this user's
    environment: the library layout, schema quirks, and preferences no one
@@ -21,10 +25,10 @@ Every task starts here. Two steps run before any task, in this order:
    superseded. User-stated rules land only after explicit confirmation.
    Fold old entries into `CONTEXT.archive.md` past ~150 lines.
 
-   If CONTEXT.md is absent or still carries `STATUS: template`, the host is
-   not inited. Run `init` (`references/init.md`), then complete CONTEXT.md
-   by asking the user about every listed top-level directory. Stop and wait
-   for the answers before any task.
+   If CONTEXT.md is absent or still carries `STATUS: template`, `init` seeded it,
+   or it awaits completion. Complete it by asking the user about every
+   listed top-level directory (`references/init.md`). Stop and wait for the
+   answers before any task.
 
 Then branch on the request:
 
