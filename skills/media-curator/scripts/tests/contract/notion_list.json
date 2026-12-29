@@ -6,11 +6,12 @@
       "destination": "劇集",
       "season": 1,
       "release_year": 2026,
-      "status": "downloading",
+      "status": "Downloading",
       "context": "context",
       "tmdb_id": 123,
       "notes": "note"
     }
   ],
-  "limited": false
+  "limited": false,
+  "errors": []
 }

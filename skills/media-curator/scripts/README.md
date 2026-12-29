@@ -4,8 +4,7 @@ Deterministic worker for media organization, episode NFO generation,
 verification, and Notion status synchronization. Agent skills may call
 this project, but file and API operations stay deterministic here.
 
-Path names come from `../references/formats.md` (§Path vocabulary). The
-reference map is `../references/README.md`.
+Path names come from `../references/formats.md` (§Path vocabulary).
 
 ## Install and invoke
 
@@ -36,6 +35,9 @@ is `~/.config/media-curator/.env`. The shared file
 `<runtime_root>/.media-curator/.env` holds secrets and endpoints only. Load
 order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
 share file. Earlier sources win. Fill the secret keys in the shared file.
+When the agent asks the user for the runtime data root, recommend the library
+root (the media share root) so `.media-curator/` lives under it by default.
+`preflight` and `init` recommend that placement.
 
 ```text
 MC_RUNTIME_ROOT           # home file only: this host's mount of the share root
@@ -72,37 +74,40 @@ the shared env file. The CLI makes every call.
 | Command | Effect |
 |---|---|
 | `notion list [--status <狀態>] [--destination <value>]` | Read rows. The select key is `destination`. |
-| `notion set-status <page-id> downloading\|organizing\|verifying` | Judgment status only |
+| `notion set-status <page-id> Downloading\|Organizing\|Verifying` | Judgment status only |
 | `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
 | `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
-| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties) |
+| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties). Defaults `狀態` to `Todo` |
 
-Evidence statuses `downloaded`, `done`, `blocked` belong to `task sync` alone.
+Evidence statuses `Downloaded`, `Done`, `Blocked` belong to `task sync` alone.
+`Blocked` comes only from qBittorrent evidence (`error`, `missingFiles`).
 The CLI never writes `備注`. The three write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. The CLI reports a torrent with no matching row and matches it on
 normalized title + season against candidate rows. It stops on zero or
-multiple matches and never creates rows silently. Row creation goes through
-the approved `notion row-create` flow: dry-run plan, user
-approval, then create.
+multiple matches and never creates rows silently. On zero matches the agent
+asks the user for Destination, release year, and TMDB id before proposing the
+row. Row creation goes through the approved `notion row-create` flow: dry-run
+plan, user approval, then create.
 
 ## Commands
 
 ```bash
 media-curator preflight
 media-curator init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
-media-curator status
+media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <狀態>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
 media-curator status --source job --runtime-root <runtime-root>
+media-curator status --notion-status Downloading --qbit-state stoppedUP
 media-curator inventory <path>
 
 media-curator qbittorrent list
 media-curator qbittorrent list --complete
-media-curator qbittorrent export <hash> release.torrent
+media-curator qbittorrent export <hash> release.torrent [--dry-run]
 media-curator qbittorrent files <hash>
 
 media-curator notion list
-media-curator notion list [--status <status>] [--destination <value>] [--limit N]
-media-curator notion set-status <page-id> downloading|organizing|verifying [--dry-run]
+media-curator notion list [--status <狀態>] [--destination <value>] [--limit N]
+media-curator notion set-status <page-id> Downloading|Organizing|Verifying [--dry-run]
 media-curator notion set-context <page-id> --file <context-file> [--dry-run]
 media-curator notion attach-torrent <page-id> <torrent-file> [--property <name>] [--dry-run]
 media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] [--dry-run]
@@ -111,7 +116,7 @@ media-curator diff <a_root> <b_root>
 media-curator probe <video-file>
 media-curator frames <video-file> [--at 25,50,75] [--out <dir>] [--runtime <seconds>]
 
-media-curator task sync [--job <job.json>] [--runtime-root <runtime-root>] --dry-run
+media-curator task sync [--job <job.json>] [--runtime-root <runtime-root>] [--dry-run]
 
 media-curator task bind --runtime-root <runtime-root> [--staging-root <staging-root>] --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job-suffix <slug>] [--job <job.json>] [--dry-run]
 
@@ -120,14 +125,14 @@ media-curator task stage --source-path <source-path> --staging-root <staging-roo
 media-curator task split <staging_root> --plan <split-plan.json> [--copy] [--dry-run]
 
 media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--force-nfo] [--no-nfo] [--dry-run]
-media-curator task organize movie <staging_root> <movie_library_parent> --folder-name <movie-folder> [--main-video <name>] --job <job.json> --dry-run
+media-curator task organize movie <staging_root> <movie_output_root> --folder-name <movie-folder> [--main-video <name>] --job <job.json> [--dry-run]
 
 media-curator task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> [--force] [--dry-run]
 
 media-curator task verify series <candidate_root> --mapping <episode-map.json> --job <job.json>
-media-curator task verify movie <candidate_root> --folder-name <movie-folder> --job <job.json>
+media-curator task verify movie <movie_output_root> --folder-name <movie-folder> --job <job.json>
 
-media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> --dry-run
+media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> [--dry-run]
 media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series [--season <n>] --job <job.json> [--delete] [--dry-run]
 media-curator task deploy finalize --job <job.json> --candidate-root <item> --destination-root <library-target> [--dry-run]
 ```
@@ -135,7 +140,9 @@ media-curator task deploy finalize --job <job.json> --candidate-root <item> --de
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
 `job`), not a filesystem path.
 
-All workflow commands emit JSON. Errors return a non-zero exit status.
+All workflow commands emit JSON. Every response carries a fixed `errors[]` key
+(empty on success, actionable English entries on failure). Exit codes are the
+status signal: 0 success, 1 failure or needs-decision, 2 usage.
 
 ## Auxiliary standalone commands
 
@@ -195,7 +202,8 @@ overlap any other episode in the same season (singles count as one-point
 ranges). `task nfo` writes `<episodenumberend>` when `episode_end` exists.
 `task nfo` resolves `episode.file` under the supplied `candidate_root`.
 `series.year` is show/movie-level. Notion `發佈年份` is the season or movie
-release year.
+release year. Place the agent-side `mapping-notes.json` review artifact beside
+the episode map. The CLI never reads it (`../references/formats.md`).
 
 ## Verify
 

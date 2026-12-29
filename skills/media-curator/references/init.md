@@ -8,6 +8,10 @@ what it does, who is responsible for what, and what to do with each result.
 
 `preflight` returns the setup steps as its `message`. Follow it.
 
+When you ask the user for the runtime data root path, recommend the
+library root (the media share root) so `.media-curator/` lives under it
+by default. `preflight` and `init` recommend this placement.
+
 ## Run
 
 ```bash
@@ -39,7 +43,7 @@ under the runtime data root.
 
 | Step | CLI (mechanical) | Agent (judgment) |
 |---|---|---|
-| Runtime data root | Verify it exists and is a directory. Fail loudly if not. | Interpret the failure: wrong mount, wrong path style, or the share is not mounted on this host. |
+| Runtime data root | Verify it exists and is a directory. Fail loudly if not. | Ask the user for the path and recommend the library root (media share root) so `.media-curator/` sits under it by default. Interpret the failure: wrong mount, wrong path style, or the share is not mounted on this host. |
 | `.media-curator/jobs` and `.media-curator/staging` | Create when missing. Report created vs already present. | Nothing to judge — but note a stale tree from a previous attempt. |
 | Top-level directories | Report `top_level_dirs`: non-dot directories directly under the runtime data root. | Ask the user about every listed directory (see below). |
 | Library roots | Verify each `--library-root` value exists. Fail per key. Repeat flags append roots in order. | Use the `library_root/<Destination value>` entries in `CONTEXT.md`. Compose `<MC_RUNTIME_ROOT> + <relative path>`, verify each composite with a live listing, and pass one `--library-root <Destination value>=<path>` per mapped value. |

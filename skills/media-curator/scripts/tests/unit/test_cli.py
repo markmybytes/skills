@@ -1024,7 +1024,7 @@ def test_notion_list_filters_and_rows(
     _patch_status_api(monkeypatch)
 
     assert (
-        main(["notion", "list", "--status", "done", "--destination", "電影", "--limit", "5"]) == 0
+        main(["notion", "list", "--status", "Done", "--destination", "電影", "--limit", "5"]) == 0
     )
 
     payload = json.loads(capsys.readouterr().out)
@@ -1034,7 +1034,7 @@ def test_notion_list_filters_and_rows(
     assert call["page_size"] == 5
     assert call["filter_value"] == {
         "and": [
-            {"property": "狀態", "select": {"equals": "done"}},
+            {"property": "狀態", "select": {"equals": "Done"}},
             {"property": "Destination", "select": {"equals": "電影"}},
         ]
     }
@@ -1245,7 +1245,7 @@ def test_task_sync_dry_run_shows_planned(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_sync_env(monkeypatch)
-    planned = ({"job_id": "c1", "from": "downloading", "to": "downloaded"},)
+    planned = ({"job_id": "c1", "from": "Downloading", "to": "Downloaded"},)
     captured = _patch_sync_api(monkeypatch, planned=planned)
 
     assert main(["task", "sync", "--runtime-root", str(tmp_path), "--dry-run"]) == 0
@@ -1265,7 +1265,7 @@ def test_task_sync_apply_writes_without_dry_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_sync_env(monkeypatch)
-    planned = ({"job_id": "c1", "from": "downloading", "to": "downloaded"},)
+    planned = ({"job_id": "c1", "from": "Downloading", "to": "Downloaded"},)
     captured = _patch_sync_api(monkeypatch, planned=planned)
     job = tmp_path / "job.json"
 
@@ -2660,10 +2660,10 @@ def test_notion_set_status_writes_only_status(
     fake = _RecordingNotion()
     monkeypatch.setattr(cli, "_notion_client", lambda: fake)
 
-    assert main(["notion", "set-status", "page-1", "verifying"]) == 0
+    assert main(["notion", "set-status", "page-1", "Verifying"]) == 0
 
-    assert fake.writes == [("page-1", {"狀態": {"select": {"name": "verifying"}}})]
-    assert json.loads(capsys.readouterr().out)["status"] == "verifying"
+    assert fake.writes == [("page-1", {"狀態": {"select": {"name": "Verifying"}}})]
+    assert json.loads(capsys.readouterr().out)["status"] == "Verifying"
 
 
 def test_notion_set_status_dry_run_performs_no_mutation(
@@ -2671,14 +2671,14 @@ def test_notion_set_status_dry_run_performs_no_mutation(
 ) -> None:
     monkeypatch.setattr(cli, "_notion_client", lambda: pytest.fail("client requested"))
 
-    assert main(["notion", "set-status", "page-1", "organizing", "--dry-run"]) == 0
+    assert main(["notion", "set-status", "page-1", "Organizing", "--dry-run"]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is True
-    assert payload["planned"] == {"properties": {"狀態": {"select": {"name": "organizing"}}}}
+    assert payload["planned"] == {"properties": {"狀態": {"select": {"name": "Organizing"}}}}
 
 
-@pytest.mark.parametrize("status", ["done", "downloaded"])
+@pytest.mark.parametrize("status", ["Done", "Downloaded"])
 def test_notion_set_status_rejects_other_values(
     status: str, capsys: pytest.CaptureFixture[str]
 ) -> None:

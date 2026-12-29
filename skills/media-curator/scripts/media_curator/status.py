@@ -28,8 +28,8 @@ _PROPERTY_MAP = {
 }
 
 NOTION_READ_PROPERTIES = tuple(_PROPERTY_MAP)
-_DOWNLOADING = "downloading"
-_NOTION_COMPLETE_STATES = frozenset({"downloaded"})
+_DOWNLOADING = "Downloading"
+_NOTION_COMPLETE_STATES = frozenset({"Downloaded"})
 
 
 @dataclass
@@ -245,7 +245,7 @@ def _job_mismatches(
                     }
                 )
         if notion_ok and notion_row is not None and job.get("stage") == "done":
-            if notion_row.get("status") != "done":
+            if notion_row.get("status") != "Done":
                 mismatches.append(
                     {
                         "kind": "job_done_notion_incomplete",
@@ -255,7 +255,7 @@ def _job_mismatches(
                     }
                 )
         if notion_ok and notion_row is not None and job.get("stage") != "done":
-            if notion_row.get("status") == "done":
+            if notion_row.get("status") == "Done":
                 mismatches.append(
                     {
                         "kind": "notion_complete_job_not_done",

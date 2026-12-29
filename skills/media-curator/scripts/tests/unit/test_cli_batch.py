@@ -311,6 +311,39 @@ def test_qbittorrent_files_requires_url(capsys: pytest.CaptureFixture[str]) -> N
     assert "MC_QBIT_URL" in json.loads(capsys.readouterr().out)["errors"][0]
 
 
+def test_qbittorrent_export_dry_run_prints_plan_without_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "release.torrent"
+    monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("client requested"))
+
+    assert main(["qbittorrent", "export", "abc", str(destination), "--dry-run"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["dry_run"] is True
+    assert payload["hash"] == "abc"
+    assert payload["planned"] == {"exported": str(destination)}
+    assert not destination.exists()
+
+
+def test_qbittorrent_export_help_lists_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["qbittorrent", "export", "--help"])
+
+    assert exc_info.value.code == 0
+    assert "--dry-run" in capsys.readouterr().out
+
+
+def test_notion_row_create_help_mentions_todo_default(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["notion", "row-create", "--help"])
+
+    assert exc_info.value.code == 0
+    assert "Todo" in capsys.readouterr().out
+
+
 def test_notion_row_create_dry_run_needs_no_token(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -344,6 +377,7 @@ def test_notion_row_create_dry_run_needs_no_token(
     properties = payload["planned"]["properties"]
     assert properties["名稱"] == {"title": [{"text": {"content": "Frieren"}}]}
     assert properties["Destination"] == {"select": {"name": "劇集"}}
+    assert properties["狀態"] == {"select": {"name": "Todo"}}
     assert properties["季度"] == {"number": 1}
     assert properties["發佈年份"] == {"number": 2023}
     assert properties["TMDB ID"] == {"number": 4242}
@@ -356,7 +390,8 @@ def test_notion_row_create_omits_absent_optional_properties(
         main(["notion", "row-create", "--title", "Film", "--destination", "電影", "--dry-run"]) == 0
     )
     properties = json.loads(capsys.readouterr().out)["planned"]["properties"]
-    assert set(properties) == {"名稱", "Destination"}
+    assert set(properties) == {"名稱", "Destination", "狀態"}
+    assert properties["狀態"] == {"select": {"name": "Todo"}}
 
 
 def test_notion_row_create_real_run_calls_create_page(
@@ -390,9 +425,14 @@ def test_notion_row_create_real_run_calls_create_page(
     )
 
     payload = json.loads(capsys.readouterr().out)
-    assert payload == {"page_id": "page-9", "url": "https://notion.so/page-9"}
+    assert payload == {
+        "page_id": "page-9",
+        "url": "https://notion.so/page-9",
+        "errors": [],
+    }
     assert calls["data_source_id"] == "data-source-1"
     assert calls["properties"]["名稱"] == {"title": [{"text": {"content": "Film"}}]}
+    assert calls["properties"]["狀態"] == {"select": {"name": "Todo"}}
     assert calls["properties"]["發佈年份"] == {"number": 2026}
 
 
@@ -412,7 +452,7 @@ def test_probe_command(
     monkeypatch.setattr(cli, "probe", lambda _path: info)
 
     assert main(["probe", str(tmp_path / "ep.mkv")]) == 0
-    assert json.loads(capsys.readouterr().out) == info
+    assert json.loads(capsys.readouterr().out) == {**info, "errors": []}
 
 
 def test_probe_error_emits_errors_json(
@@ -453,11 +493,14 @@ def test_frames_defaults_and_runtime_skip_probe(
 
     expected = tmp_path / "media-curator-frames" / movie.stem
     payload = json.loads(capsys.readouterr().out)
-    assert payload == [
-        str(expected / "frame_25.jpg"),
-        str(expected / "frame_50.jpg"),
-        str(expected / "frame_75.jpg"),
-    ]
+    assert payload == {
+        "frames": [
+            str(expected / "frame_25.jpg"),
+            str(expected / "frame_50.jpg"),
+            str(expected / "frame_75.jpg"),
+        ],
+        "errors": [],
+    }
     assert captured["path"] == movie
     assert captured["positions"] == [0.25, 0.5, 0.75]
     assert captured["out_dir"] == expected
@@ -490,7 +533,10 @@ def test_frames_without_runtime_calls_probe(
 
     assert main(["frames", str(movie), "--at", "50", "--out", str(out_dir)]) == 0
 
-    assert json.loads(capsys.readouterr().out) == [str(out_dir / "frame_50.jpg")]
+    assert json.loads(capsys.readouterr().out) == {
+        "frames": [str(out_dir / "frame_50.jpg")],
+        "errors": [],
+    }
     assert calls["probes"] == 1
     assert calls["probe_path"] == movie
     assert calls["positions"] == [0.5]

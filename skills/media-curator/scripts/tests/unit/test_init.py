@@ -481,3 +481,13 @@ def test_init_without_home_skips_home_seed(
     payload = json.loads(capsys.readouterr().out)
     assert _checks(payload)["env_home"]["ok"] is False
     assert (root / ".media-curator" / ".env").is_file()
+
+
+def test_init_help_recommends_library_root_runtime(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["init", "--help"])
+
+    assert exc_info.value.code == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "recommended: the library root" in out
+    assert ".media-curator/" in out

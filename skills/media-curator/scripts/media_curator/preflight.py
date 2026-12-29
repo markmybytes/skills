@@ -10,8 +10,9 @@ from media_curator import init as init_mod
 
 _NO_RUNTIME_ROOT_MESSAGE = (
     "MC_RUNTIME_ROOT is not set on this host. Ask the user: set up a new runtime data "
-    "root, or use an existing one. Then ask for the share root path as this host mounts "
-    "it. Then run: "
+    "root, or use an existing one. Recommended default: place .media-curator/ under the "
+    "library root (the media share root), e.g. <library root>/.media-curator/. Then ask "
+    "for the share root path as this host mounts it. Then run: "
     "init --runtime-root <path>. Never guess the path. Never ask the user to write an env "
     "file by hand."
 )
@@ -22,8 +23,9 @@ _RUNTIME_ROOT_MISSING_MESSAGE = (
 )
 _NEEDS_INIT_MESSAGE = (
     "{path} has no .media-curator/ directory. Ask the user: create a new runtime data root at "
-    "this path, or use another path. Create only after the user confirms: run init --runtime-root "
-    "{path}."
+    "this path, or use another path. Recommended default: place .media-curator/ under the "
+    "library root (the media share root), e.g. <library root>/.media-curator/. Create only "
+    "after the user confirms: run init --runtime-root {path}."
 )
 _NEEDS_CONTEXT_MESSAGE = (
     "CONTEXT.md at {context_file} is missing or still has the STATUS: template line. "

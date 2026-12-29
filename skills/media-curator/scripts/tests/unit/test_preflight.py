@@ -47,10 +47,13 @@ def test_no_runtime_root(capsys: pytest.CaptureFixture[str]) -> None:
         "top_level_dirs": [],
         "message": (
             "MC_RUNTIME_ROOT is not set on this host. Ask the user: set up a new runtime "
-            "data root, or use an existing one. Then ask for the share root path as this host "
+            "data root, or use an existing one. Recommended default: place .media-curator/ "
+            "under the library root (the media share root), e.g. "
+            "<library root>/.media-curator/. Then ask for the share root path as this host "
             "mounts it. Then run: init --runtime-root <path>. Never guess the path. Never ask "
             "the user to write an env file by hand."
         ),
+        "errors": [],
     }
 
 
@@ -140,6 +143,7 @@ def test_runtime_root_missing(
             "host. Ask the user to confirm this host's mount path. Do not run init or any "
             "task until it exists."
         ),
+        "errors": [],
     }
 
 
@@ -159,10 +163,13 @@ def test_needs_init(
         "context_file": str(root / ".media-curator" / "CONTEXT.md"),
         "top_level_dirs": [],
         "message": (
-            f"{root} has no .media-curator/ directory. Ask the user: create a new runtime data "
-            "root at this path, or use another path. Create only after the user confirms: run "
+            f"{root} has no .media-curator/ directory. Ask the user: create a new runtime "
+            "data root at this path, or use another path. Recommended default: place "
+            ".media-curator/ under the library root (the media share root), e.g. "
+            "<library root>/.media-curator/. Create only after the user confirms: run "
             f"init --runtime-root {root}."
         ),
+        "errors": [],
     }
 
 
@@ -224,6 +231,7 @@ def test_ready(
             "Host is ready. Report the observed state and suggest one next step. Write "
             "nothing before the user approves."
         ),
+        "errors": [],
     }
 
 

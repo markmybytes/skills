@@ -12,5 +12,6 @@
   "created_at": "<TS>",
   "updated_at": "<TS>",
   "job_path": "<PATH>/job.json",
-  "dry_run": true
+  "dry_run": true,
+  "errors": []
 }

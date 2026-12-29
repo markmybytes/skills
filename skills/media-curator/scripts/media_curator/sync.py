@@ -8,17 +8,21 @@ is never written.
 
 Transitions are evaluated in this order, first match wins:
 
-1. qBittorrent complete, Notion ``todo``/``downloading``/``blocked`` -> ``downloaded``.
+1. qBittorrent complete, Notion ``Todo``/``Downloading``/``Blocked`` -> ``Downloaded``.
 2. job ``stage == "done"`` and ``verify_status == "passed"``, Notion not
-   ``done`` -> ``done``.
-3. qBittorrent ``error``/``missingFiles``, Notion not ``done`` -> ``blocked``.
+   ``Done`` -> ``Done``.
+3. qBittorrent ``error``/``missingFiles``, Notion not ``Done`` -> ``Blocked``.
 
-Only ``downloaded``, ``done`` and ``blocked`` are written.
+Only ``Downloaded``, ``Done`` and ``Blocked`` are written.
 
-``done`` is terminal and is never overwritten; ``blocked`` is not, so a torrent that
-finishes later recovers to ``downloaded``. A ``broken`` torrent never triggers
-``blocked``. Mismatches reported by :mod:`media_curator.status` are carried through
-for review but never written.
+``Done`` is terminal except for a re-release: a fresh job bound to the same page
+with a different ``qbit_hash`` re-opens ``Done`` to ``Downloaded`` when its
+torrent is complete, otherwise to ``Downloading``. That applied transition also
+appends a dated redownload remark to the Notion ``Context`` property.
+``Blocked`` is not terminal, so a torrent that finishes later recovers to
+``Downloaded``. A ``broken`` torrent never triggers ``Blocked``. Mismatches
+reported by :mod:`media_curator.status` are carried through for review but never
+written.
 
 Re-checks use the same in-memory snapshot, so an edit made in Notion between
 the snapshot and the PATCH is not detected. That accepted TOCTOU window is why
@@ -28,16 +32,17 @@ only these narrow, monotonic transitions are automated.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from typing import Any
 
-from media_curator.services.notion import NotionClient, select
+from media_curator.services.notion import NotionClient, rich_text, select
 from media_curator.status import StatusReport
 
-PENDING_DOWNLOAD = "todo"
-DOWNLOADING = "downloading"
-DOWNLOADED = "downloaded"
-BLOCKED = "blocked"
-DONE = "done"
+PENDING_DOWNLOAD = "Todo"
+DOWNLOADING = "Downloading"
+DOWNLOADED = "Downloaded"
+BLOCKED = "Blocked"
+DONE = "Done"
 
 _DOWNLOAD_PENDING = frozenset({PENDING_DOWNLOAD, DOWNLOADING})
 _REDOWNLOADABLE = _DOWNLOAD_PENDING | {BLOCKED}
@@ -65,10 +70,14 @@ def _target_status(
     job: dict[str, Any],
     row: dict[str, Any],
     torrent: dict[str, Any] | None,
+    *,
+    is_new_hash: bool = False,
 ) -> str | None:
     """Return the next status for one matched row, or ``None`` when unsafe."""
     current = row.get("status")
-    if current in _TERMINAL:
+    if current == DONE:
+        if is_new_hash and job.get("stage") != "done" and torrent is not None:
+            return DOWNLOADED if torrent.get("complete") else DOWNLOADING
         return None
     if torrent is not None and torrent.get("complete") and current in _REDOWNLOADABLE:
         return DOWNLOADED
@@ -77,6 +86,63 @@ def _target_status(
     if torrent is not None and torrent.get("state") in _BLOCKING_STATES:
         return BLOCKED
     return None
+
+
+def _page_context_text(page: dict[str, Any]) -> str:
+    """Extract plain text from a page's ``Context`` rich-text property."""
+    properties = page.get("properties")
+    if not isinstance(properties, dict):
+        return ""
+    context = properties.get("Context")
+    if not isinstance(context, dict):
+        return ""
+    items = context.get("rich_text")
+    if not isinstance(items, list):
+        return ""
+    parts: list[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        text = item.get("plain_text")
+        if not isinstance(text, str):
+            nested = item.get("text")
+            text = nested.get("content") if isinstance(nested, dict) else None
+        if isinstance(text, str):
+            parts.append(text)
+    return "".join(parts)
+
+
+def _append_redownload_remark(
+    client: NotionClient,
+    page_id: str,
+    row: dict[str, Any],
+    torrent_hash: str,
+    torrent: dict[str, Any] | None,
+    errors: list[str],
+) -> None:
+    """Append the dated redownload remark to ``Context``; report failures, never raise."""
+    try:
+        get_page = getattr(client, "get_page", None)
+        if callable(get_page):
+            page = get_page(page_id)
+            if not isinstance(page, dict):
+                raise ValueError("Notion page response is not an object")
+            existing = _page_context_text(page)
+        else:
+            value = row.get("context")
+            existing = value if isinstance(value, str) else ""
+    except Exception as exc:  # Context read failure must not undo the status write
+        errors.append(f"Notion Context read failed for page {page_id}: {exc}")
+        return
+    name = torrent.get("name") if torrent is not None else None
+    remark = f"[{date.today().isoformat()}] redownload: {torrent_hash[:12]}"
+    if isinstance(name, str) and name:
+        remark += f" ({name})"
+    text = f"{existing}\n{remark}" if existing else remark
+    try:
+        client.update_page_properties(page_id, {"Context": rich_text(text)})
+    except Exception as exc:  # Context write failure must not undo the status write
+        errors.append(f"Notion Context update failed for page {page_id}: {exc}")
 
 
 def sync_status(
@@ -100,14 +166,29 @@ def sync_status(
         if isinstance(torrent.get("hash"), str)
     }
 
+    hashes_by_page: dict[str, set[str]] = {}
+    for job in report.jobs:
+        page_id = job.get("notion_page_id")
+        torrent_hash = job.get("qbit_hash")
+        if isinstance(page_id, str) and isinstance(torrent_hash, str):
+            hashes_by_page.setdefault(page_id, set()).add(torrent_hash)
+
     for job in report.jobs:
         job_id = job.get("job_id")
         page_id = job.get("notion_page_id")
         torrent_hash = job.get("qbit_hash")
         row = notion_by_id.get(page_id) if isinstance(page_id, str) else None
         torrent = torrent_by_hash.get(torrent_hash) if isinstance(torrent_hash, str) else None
+        is_new_hash = (
+            job.get("stage") != "done"
+            and isinstance(page_id, str)
+            and isinstance(torrent_hash, str)
+            and any(h != torrent_hash for h in hashes_by_page.get(page_id, set()))
+        )
         current = row.get("status") if row is not None else None
-        target = _target_status(job, row, torrent) if row is not None else None
+        target = (
+            _target_status(job, row, torrent, is_new_hash=is_new_hash) if row is not None else None
+        )
 
         checked = {
             "job_id": job_id,
@@ -142,5 +223,9 @@ def sync_status(
             result.errors.append(f"Notion update failed for page {page_id}: {exc}")
             continue
         result.applied.append(write)
+        if current == DONE and isinstance(torrent_hash, str):
+            _append_redownload_remark(
+                notion_client, page_id, row, torrent_hash, torrent, result.errors
+            )
 
     return result

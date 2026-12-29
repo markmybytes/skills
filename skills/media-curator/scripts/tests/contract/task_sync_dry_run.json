@@ -5,15 +5,15 @@
       "notion_page_id": "page-1",
       "qbit_hash": "abc123",
       "stage": "organize",
-      "current": "downloading",
-      "target": "downloaded"
+      "current": "Downloading",
+      "target": "Downloaded"
     },
     {
       "job_id": "job-2",
       "notion_page_id": "page-2",
       "qbit_hash": "def456",
       "stage": "done",
-      "current": "done",
+      "current": "Done",
       "target": null
     }
   ],
@@ -21,8 +21,8 @@
     {
       "job_id": "job-1",
       "notion_page_id": "page-1",
-      "from": "downloading",
-      "to": "downloaded"
+      "from": "Downloading",
+      "to": "Downloaded"
     }
   ],
   "applied": [],
@@ -32,7 +32,7 @@
       "notion_page_id": "page-2",
       "qbit_hash": "def456",
       "stage": "done",
-      "current": "done",
+      "current": "Done",
       "target": null,
       "reason": "terminal"
     }

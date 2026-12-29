@@ -4,5 +4,6 @@
   "resolved_from": "real_env",
   "context_file": "<PATH>/media/.media-curator/CONTEXT.md",
   "top_level_dirs": [],
-  "message": "<PATH>/media has no .media-curator/ directory. Ask the user: create a new runtime data root at this path, or use another path. Create only after the user confirms: run init --runtime-root <PATH>/media."
+  "message": "<PATH>/media has no .media-curator/ directory. Ask the user: create a new runtime data root at this path, or use another path. Recommended default: place .media-curator/ under the library root (the media share root), e.g. <library root>/.media-curator/. Create only after the user confirms: run init --runtime-root <PATH>/media.",
+  "errors": []
 }

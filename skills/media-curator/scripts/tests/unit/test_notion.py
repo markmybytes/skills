@@ -50,13 +50,13 @@ def test_update_page_properties(monkeypatch: pytest.MonkeyPatch) -> None:
 
     client.update_page_properties(
         "page-1",
-        {"狀態": status("done"), "blocked_reason": rich_text("")},
+        {"狀態": status("Done"), "blocked_reason": rich_text("")},
     )
 
     request = opener.open.call_args.args[0]
     assert request.get_method() == "PATCH"
     payload = json.loads(request.data)
-    assert payload["properties"]["狀態"]["status"]["name"] == "done"
+    assert payload["properties"]["狀態"]["status"]["name"] == "Done"
 
 
 def test_query_data_source(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -327,14 +327,14 @@ def test_create_page_posts_data_source_parent(monkeypatch: pytest.MonkeyPatch) -
     opener.open.return_value = _Response(b'{"object":"page","id":"page-new"}')
     monkeypatch.setattr(client, "_opener", opener)
 
-    page = client.create_page("source-1", {"狀態": status("downloading")})
+    page = client.create_page("source-1", {"狀態": status("Downloading")})
 
     request = opener.open.call_args.args[0]
     assert request.full_url == "https://api.notion.com/v1/pages"
     assert request.get_method() == "POST"
     payload = json.loads(request.data)
     assert payload["parent"] == {"type": "data_source_id", "data_source_id": "source-1"}
-    assert payload["properties"]["狀態"]["status"]["name"] == "downloading"
+    assert payload["properties"]["狀態"]["status"]["name"] == "Downloading"
     assert page["id"] == "page-new"
 
 

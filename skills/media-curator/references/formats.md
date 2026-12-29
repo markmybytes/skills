@@ -2,13 +2,14 @@
 
 The single owner for every data shape the CLI and agents exchange: path
 vocabulary, job file, episode map, and media layout. Behavioral rules (statuses,
-services, deploy) live in `workflow.md`. The doc map is `README.md`.
+services, deploy) live in `workflow.md`.
 
 **Contents**
 
 - Path vocabulary
 - Job file
 - Episode map
+- Mapping notes
 - Media layout
 
 ## Path vocabulary
@@ -19,8 +20,9 @@ services, deploy) live in `workflow.md`. The doc map is `README.md`.
 | `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<runtime_root>/.media-curator/staging/<job_id>/`. |
 | `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `runtime_root`. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
-| `organize_output_root` | Parent where series organize writes output. The CLI creates the series directory under it. |
-| `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie library parent>/<movie folder>` for movies. Deploy consumes this path. |
+| `organize_output_root` | Series candidate area. The CLI creates the series directory under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
+| `movie_output_root` | Movie candidate area. Organize writes `<movie_output_root>/<movie folder>` under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
+| `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie_output_root>/<movie folder>` for movies. Deploy consumes this path. |
 | `destination_root` | New library path for `task deploy new`. It must not exist yet. |
 | `target_root` | Existing library path for `task deploy replace`. |
 
@@ -34,7 +36,7 @@ staging_root       <runtime_root>/.media-curator/staging/<job_id>/  # derived de
 source_path        Z:/Downloads/<release>         # opened by the CLI on this host
 
 series candidate   <organize_output_root>/<series dir>
-movie candidate    <movie library parent>/<movie folder>
+movie candidate    <movie_output_root>/<movie folder>
 deploy new         candidate_root -> destination_root
 deploy replace     candidate_root -> target_root
 ```
@@ -42,9 +44,13 @@ deploy replace     candidate_root -> target_root
 A wrong `runtime_root` is an error, not an empty success: the job must resolve at
 `<runtime_root>/.media-curator/jobs/<job_id>/job.json`.
 
-For movies, `task organize movie` and `task verify movie` take the movie library
-parent as their positional path and build the item path with `--folder-name`. The
-resulting `candidate_root` is `<parent>/<movie folder>`.
+For movies, `task organize movie <staging_root> <movie_output_root>
+--folder-name <movie folder>` builds `<movie_output_root>/<movie folder>`.
+The resulting `candidate_root` is that folder, outside the library.
+`task verify movie <movie_output_root> --folder-name <movie folder>` runs on
+that same folder. `task deploy new --candidate-root <folder>` promotes it into
+the library. Movies and series share this one model: candidate outside the
+library, deploy promotes it.
 
 ### Not filesystem paths
 
@@ -54,14 +60,14 @@ resulting `candidate_root` is `<parent>/<movie folder>`.
 - `--transfer` selects the organize transfer: `move` (default) or `copy`.
 - `--season` is a season number, not a path.
 
-qBittorrent reports its own view of a release as `qbit_content_path` in the
-WebAPI response. That value is live qBit evidence: it is not a job field, not a
-config path, and it is never persisted. Map it to `source_path` before any file
-operation:
+`qbittorrent list` returns each torrent's `content_path`. That value is qBit's
+own view of the release. It is live qBit evidence: not a job field, not a
+config path, and never persisted. The agent maps it to this host's
+`source_path` before any file operation:
 
 ```text
-qbit view:      /downloads/Show [Group]/
-CLI/SMB view:   Z:/Downloads/Show [Group]/
+qBit content_path: /downloads/Show [Group]/
+CLI/SMB view:      Z:/Downloads/Show [Group]/
 --source-path   Z:/Downloads/Show [Group]/
 ```
 
@@ -115,6 +121,7 @@ media_type
 folder_name
 episode_map_path
 organize_output_root
+movie_output_root
 candidate_root
 destination_root
 target_root
@@ -233,26 +240,38 @@ Validation:
 - `series.year`: show-level year for TV or movie year for movies. Notion
   `發佈年份` is the season or movie release year. Do not copy it here.
 
-Ambiguity report — unresolved choices are an agent-written review aid, not a CLI
-artifact. Save the list beside the map when useful and stop until the user
-approves every item:
+## Mapping notes
+
+Agent-side sidecar `mapping-notes.json` placed beside `episode-map.json`. The
+CLI never reads it. It is the review artifact: per-item evidence and the user
+approval flags. Stop until the user approves every flagged item.
 
 ```json
 {
   "items": [
     {
       "file": "Show - SP01.mkv",
-      "candidates": [
-        {"season": 0, "episode": 1, "title": "Special One"},
-        {"season": 0, "episode": 2, "title": "Special Two"}
-      ],
-      "sources": ["https://example.com/wiki"],
-      "confidence": 0.4,
-      "reason": "Conflicting sequence"
+      "source_url": "https://example.com/wiki",
+      "title": "Special One",
+      "release_date": "2025-01-01",
+      "sequence": 1,
+      "confidence": 0.4
     }
-  ]
+  ],
+  "approvals": {
+    "season_00": ["Show - SP01.mkv"],
+    "absolute_conversion": [],
+    "merged_episodes": ["Show - 24-25.mkv"],
+    "low_confidence": ["Show - SP01.mkv"]
+  }
 }
 ```
+
+- `items[]`: per-item evidence — source URL, title, release date, sequence,
+  and confidence.
+- `approvals`: user approval flags for Season 00, absolute conversions, merged
+  episodes, and low-confidence mappings. List the approved file paths per flag.
+  An empty list means no approval requested for that category.
 
 ## Media layout
 

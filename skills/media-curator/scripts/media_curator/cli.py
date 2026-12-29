@@ -53,7 +53,7 @@ from media_curator.verification import verify_mapped_library
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
 
-NOTION_STATUS_CHOICES = ("downloading", "organizing", "verifying")
+NOTION_STATUS_CHOICES = ("Downloading", "Organizing", "Verifying")
 TORRENT_PROPERTY = "Torrent 檔案"
 JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
 JOB_SUFFIX_MAX_LENGTH = 16
@@ -102,6 +102,9 @@ def _add_qbit_list_args(parser: argparse.ArgumentParser) -> None:
 def _add_qbit_export_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("hash", help="Torrent info hash (required)")
     parser.add_argument("destination", type=Path, help="Output .torrent file path (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _positive_int(value: str) -> int:
@@ -155,7 +158,13 @@ def _group_library_roots(items: Sequence[tuple[str, Path]]) -> dict[str, list[Pa
 
 def _add_init_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--runtime-root", type=Path, required=True, help="Runtime data root directory (required)"
+        "--runtime-root",
+        type=Path,
+        required=True,
+        help=(
+            "Runtime data root directory (required; recommended: the library root, "
+            "holding .media-curator/)"
+        ),
     )
     parser.add_argument(
         "--library-root",
@@ -381,7 +390,9 @@ def _add_organize_args(parser: argparse.ArgumentParser) -> None:
 def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("staging_root", type=Path, help="Staging root to organize (required)")
     parser.add_argument(
-        "candidate_root", type=Path, help="Movie library parent directory (required)"
+        "candidate_root",
+        type=Path,
+        help="Movie organize output root (the folder is created inside it) (required)",
     )
     parser.add_argument("--folder-name", required=True, help="Movie folder name (required)")
     parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
@@ -400,9 +411,7 @@ def _add_subtitles_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "staging_root", type=Path, help="Staging root with subtitle sidecars (required)"
     )
-    parser.add_argument(
-        "candidate_root", type=Path, help="Movie library parent directory (required)"
-    )
+    parser.add_argument("candidate_root", type=Path, help="Movie candidate folder (required)")
     parser.add_argument("--folder-name", required=True, help="Movie folder name (required)")
     parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
     parser.add_argument(
@@ -434,7 +443,9 @@ def _add_verify_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_verify_movie_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "candidate_root", type=Path, help="Movie library parent directory (required)"
+        "candidate_root",
+        type=Path,
+        help="Movie candidate folder (the organized item directory) (required)",
     )
     parser.add_argument("--folder-name", required=True, help="Movie folder name (required)")
     parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
@@ -573,7 +584,7 @@ def build_parser() -> argparse.ArgumentParser:
     _leaf(
         notion_sub,
         "row-create",
-        "Create a row in the data source",
+        "Create a row in the data source (Status defaults to Todo)",
         _add_notion_row_create_args,
         _run_notion_row_create,
     )
@@ -730,8 +741,12 @@ def _load_dotenv() -> None:
             _load_dotenv_file(share)
 
 
-def _emit(value: object) -> None:
-    print(json.dumps(value, ensure_ascii=False, indent=2))
+def _emit(value: dict[str, Any]) -> None:
+    payload: dict[str, Any] = {
+        **value,
+        "errors": list(value.get("errors") or []),
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def _path_list(paths: Sequence[Path]) -> list[str]:
@@ -801,6 +816,15 @@ def _run_qbit_list(args: argparse.Namespace) -> int:
 
 
 def _run_qbit_export(args: argparse.Namespace) -> int:
+    if args.dry_run:
+        _emit(
+            {
+                "dry_run": True,
+                "hash": args.hash,
+                "planned": {"exported": str(args.destination)},
+            }
+        )
+        return 0
     _qbit_client().export_torrent(args.hash, args.destination)
     _emit({"exported": str(args.destination), "hash": args.hash})
     return 0
@@ -912,6 +936,7 @@ def _run_notion_row_create(args: argparse.Namespace) -> int:
     properties: dict[str, Any] = {
         "名稱": {"title": [{"text": {"content": args.title}}]},
         "Destination": select(args.destination),
+        "狀態": select("Todo"),
     }
     if args.season is not None:
         properties["季度"] = number(args.season)
@@ -955,7 +980,7 @@ def _run_frames(args: argparse.Namespace) -> int:
         runtime_value = info.get("runtime_seconds")
         runtime = runtime_value if isinstance(runtime_value, float) else None
     outputs = frames(path, args.at, out_dir, runtime_seconds=runtime)
-    _emit(_path_list(outputs))
+    _emit({"frames": _path_list(outputs)})
     return 0
 
 

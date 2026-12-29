@@ -114,7 +114,7 @@ def test_normalize_flattens_common_properties() -> None:
             "Destination": _select("劇集"),
             "季度": {"number": 1},
             "發佈年份": {"number": 2023},
-            "狀態": _select("downloading"),
+            "狀態": _select("Downloading"),
             "Context": _rich_text("Job ID: x"),
             "TMDB ID": {"number": 209867},
             "備注": _rich_text("user note"),
@@ -127,7 +127,7 @@ def test_normalize_flattens_common_properties() -> None:
         "destination": "劇集",
         "season": 1,
         "release_year": 2023,
-        "status": "downloading",
+        "status": "Downloading",
         "context": "Job ID: x",
         "tmdb_id": 209867,
         "notes": "user note",
@@ -150,12 +150,12 @@ def test_normalize_missing_properties_are_none() -> None:
 
 def test_notion_filter_only_shapes_output(tmp_path: Path) -> None:
     pages = [
-        _page("p1", **{"狀態": _select("downloading")}),
-        _page("p2", **{"狀態": _select("done")}),
+        _page("p1", **{"狀態": _select("Downloading")}),
+        _page("p2", **{"狀態": _select("Done")}),
     ]
     client = _FakeNotion(pages)
 
-    report = collect_status(notion_client=client, notion_status="downloading")
+    report = collect_status(notion_client=client, notion_status="Downloading")
 
     assert client.calls[0]["data_source_id"] == NOTION_DATA_SOURCE_ID
     assert client.calls[0]["filter_value"] is None
@@ -168,8 +168,8 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
     _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
     notion = _FakeNotion(
         [
-            _page("p1", **{"狀態": _select("done")}),
-            _page("p2", **{"狀態": _select("downloading")}),
+            _page("p1", **{"狀態": _select("Done")}),
+            _page("p2", **{"狀態": _select("Downloading")}),
         ]
     )
     qbit = _FakeQBit([_torrent("h1")])
@@ -178,7 +178,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
         runtime_root=root,
         notion_client=notion,
         qbit_client=qbit,
-        notion_status="downloading",
+        notion_status="Downloading",
     )
 
     assert [row["page_id"] for row in report.notion_rows] == ["p2"]
@@ -189,7 +189,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
 def test_filtered_qbit_torrent_does_not_create_missing_mismatch(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p1", **{"狀態": _select("done")})])
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("Done")})])
     qbit = _FakeQBit(
         [
             _torrent("h1", state="uploading"),
@@ -289,7 +289,7 @@ def test_corrupt_job_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
 def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", stage="done", notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("done")})])
+    notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("Done")})])
     qbit = _FakeQBit([_torrent("h1", name="Unrelated")])
 
     report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
@@ -302,7 +302,7 @@ def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
 def test_same_name_never_matches(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p2", **{"名稱": _title("Release"), "狀態": _select("done")})])
+    notion = _FakeNotion([_page("p2", **{"名稱": _title("Release"), "狀態": _select("Done")})])
     qbit = _FakeQBit([_torrent("h2", name="Release")])
 
     report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
@@ -317,10 +317,10 @@ def test_same_name_never_matches(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("stage", "notion_status", "complete", "expected"),
     [
-        ("download", "downloading", True, "qbit_complete_notion_downloading"),
-        ("download", "downloaded", False, "notion_complete_qbit_incomplete"),
-        ("download", "done", True, "notion_complete_job_not_done"),
-        ("done", "organizing", True, "job_done_notion_incomplete"),
+        ("download", "Downloading", True, "qbit_complete_notion_downloading"),
+        ("download", "Downloaded", False, "notion_complete_qbit_incomplete"),
+        ("download", "Done", True, "notion_complete_job_not_done"),
+        ("done", "Organizing", True, "job_done_notion_incomplete"),
     ],
 )
 def test_mismatch_detection(
@@ -357,7 +357,7 @@ def test_mismatch_detection(
 def test_notion_complete_job_not_done(tmp_path: Path, stage: str, expected: bool) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one", stage=stage, notion_page_id="p1", qbit_hash="h1")
-    notion = _FakeNotion([_page("p1", **{"狀態": _select("done")})])
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("Done")})])
     qbit = _FakeQBit([_torrent("h1")])
 
     report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
