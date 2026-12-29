@@ -8,7 +8,6 @@ creates the missing ``.media-curator`` directories. Hard failures land in
 from __future__ import annotations
 
 import os
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,26 +23,18 @@ _ENV_TEMPLATE = Path(__file__).parent / "templates" / "env.sample"
 
 
 def home_env_path() -> Path | None:
-    """Per-host env location: APPDATA on Windows, XDG config elsewhere."""
-    if sys.platform == "win32":
-        appdata = os.environ.get("APPDATA")
-        if not appdata:
-            return None
-        return Path(appdata) / "media-curator" / ".env"
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    if xdg:
-        return Path(xdg) / "media-curator" / ".env"
-    userhome = os.environ.get("HOME")
-    if not userhome:
+    """Per-host env location: ~/.config/media-curator/.env on all platforms."""
+    try:
+        return Path.home() / ".config" / "media-curator" / ".env"
+    except RuntimeError:
         return None
-    return Path(userhome) / ".config" / "media-curator" / ".env"
 
 
 @dataclass
 class InitReport:
     """Result of one ``init`` run: layout, checks and hard errors."""
 
-    job_root: str
+    runtime_root: str
     layout: dict[str, Any] = field(default_factory=dict)
     checks: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -51,7 +42,7 @@ class InitReport:
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable view of the report."""
         return {
-            "job_root": self.job_root,
+            "runtime_root": self.runtime_root,
             "layout": self.layout,
             "checks": self.checks,
             "errors": self.errors,
@@ -142,19 +133,19 @@ def _env_file_value(text: str, name: str) -> str | None:
     return None
 
 
-def _without_job_root(text: str) -> str:
-    """Drop any MC_JOB_ROOT assignment from dotenv text."""
+def _without_runtime_root(text: str) -> str:
+    """Drop any MC_RUNTIME_ROOT assignment from dotenv text."""
     kept: list[str] = []
     for line in text.splitlines(keepends=True):
         parsed = _parse_env_assignment(line)
-        if parsed is not None and parsed[0] == "MC_JOB_ROOT":
+        if parsed is not None and parsed[0] == "MC_RUNTIME_ROOT":
             continue
         kept.append(line)
     return "".join(kept)
 
 
 def _seed_home_env(resolved_root: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
-    """Seed the per-host home file with MC_JOB_ROOT; never overwrite."""
+    """Seed the per-host home file with MC_RUNTIME_ROOT; never overwrite."""
     home_env = home_env_path()
     if home_env is None:
         checks.append(_check("env_home", False, "home directory could not be resolved; not seeded"))
@@ -165,10 +156,10 @@ def _seed_home_env(resolved_root: Path, checks: list[dict[str, Any]], errors: li
         except OSError as exc:
             checks.append(_check("env_home", False, f"cannot read {home_env}: {exc}"))
             return
-        value = _env_file_value(content, "MC_JOB_ROOT")
+        value = _env_file_value(content, "MC_RUNTIME_ROOT")
         expected = str(resolved_root)
         if value is None:
-            checks.append(_check("env_home", False, "MC_JOB_ROOT missing"))
+            checks.append(_check("env_home", False, "MC_RUNTIME_ROOT missing"))
         elif value != expected:
             checks.append(_check("env_home", False, f"differs: {value}"))
         else:
@@ -177,8 +168,8 @@ def _seed_home_env(resolved_root: Path, checks: list[dict[str, Any]], errors: li
     try:
         home_env.parent.mkdir(parents=True, exist_ok=True)
         home_env.write_text(
-            "# media-curator per-host settings: this host's mount of the job root\n"
-            f"MC_JOB_ROOT={resolved_root}\n",
+            "# media-curator per-host settings: this host's mount of the runtime data root\n"
+            f"MC_RUNTIME_ROOT={resolved_root}\n",
             encoding="utf-8",
         )
     except OSError as exc:
@@ -189,7 +180,7 @@ def _seed_home_env(resolved_root: Path, checks: list[dict[str, Any]], errors: li
 
 
 def _seed_share_env(resolved_root: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
-    """Seed the shared <job_root>/.media-curator/.env from the template; never overwrite."""
+    """Seed the shared <runtime_root>/.media-curator/.env from the template; never overwrite."""
     share_env = resolved_root / ".media-curator" / ".env"
     if share_env.exists():
         try:
@@ -198,19 +189,19 @@ def _seed_share_env(resolved_root: Path, checks: list[dict[str, Any]], errors: l
             checks.append(_check("env_share", False, f"cannot read {share_env}: {exc}"))
             return
         checks.append(_check("env_share", True, f"already present {share_env}"))
-        if _env_file_value(content, "MC_JOB_ROOT") is not None:
+        if _env_file_value(content, "MC_RUNTIME_ROOT") is not None:
             checks.append(
                 _check(
-                    "env_job_root_in_share",
+                    "env_runtime_root_in_share",
                     False,
-                    "MC_JOB_ROOT belongs in the per-host home file",
+                    "MC_RUNTIME_ROOT belongs in the per-host home file",
                 )
             )
         return
     try:
         share_env.parent.mkdir(parents=True, exist_ok=True)
         template = _ENV_TEMPLATE.read_text(encoding="utf-8")
-        share_env.write_text(_without_job_root(template), encoding="utf-8")
+        share_env.write_text(_without_runtime_root(template), encoding="utf-8")
     except OSError as exc:
         checks.append(_check("env_share", False, f"cannot create {share_env}: {exc}"))
         errors.append(f"Failed to create share env file {share_env}: {exc}")
@@ -231,7 +222,7 @@ def _top_level_dirs(root: Path) -> list[str]:
 
 
 def run_init(
-    job_root: Path,
+    runtime_root: Path,
     library_roots: dict[str, list[Path]],
     *,
     live: bool = False,
@@ -240,17 +231,19 @@ def run_init(
     ffmpeg_check: bool = True,
 ) -> InitReport:
     """Validate the workspace and create its ``.media-curator`` directories."""
-    job_root = Path(job_root)
-    resolved_root = job_root.expanduser().resolve()
+    runtime_root = Path(runtime_root)
+    resolved_root = runtime_root.expanduser().resolve()
     jobs_dir = resolved_root / ".media-curator" / "jobs"
     staging_dir = resolved_root / ".media-curator" / "staging"
     checks: list[dict[str, Any]] = []
     errors: list[str] = []
 
-    root_ok = job_root.is_dir()
-    checks.append(_check("job_root", root_ok, str(resolved_root) if root_ok else "not a directory"))
+    root_ok = runtime_root.is_dir()
+    checks.append(
+        _check("runtime_root", root_ok, str(resolved_root) if root_ok else "not a directory")
+    )
     if not root_ok:
-        errors.append(f"job_root does not exist or is not a directory: {job_root}")
+        errors.append(f"runtime_root does not exist or is not a directory: {runtime_root}")
     else:
         _ensure_dir("jobs_dir", jobs_dir, checks, errors)
         _ensure_dir("staging_dir", staging_dir, checks, errors)
@@ -328,7 +321,7 @@ def run_init(
         )
 
     return InitReport(
-        job_root=str(resolved_root),
+        runtime_root=str(resolved_root),
         layout=layout,
         checks=checks,
         errors=errors,

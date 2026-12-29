@@ -1,4 +1,4 @@
-"""Read-only host preflight: resolve the job root and report its setup state."""
+"""Read-only host preflight: resolve the runtime data root and report its setup state."""
 
 from __future__ import annotations
 
@@ -8,20 +8,21 @@ from typing import Any
 
 from media_curator import init as init_mod
 
-_NO_JOB_ROOT_MESSAGE = (
-    "MC_JOB_ROOT is not set on this host. Ask the user: set up a new job root, or use an "
-    "existing one. Then ask for the share root path as this host mounts it. Then run: "
-    "init --job-root <path>. Never guess the path. Never ask the user to write an env "
+_NO_RUNTIME_ROOT_MESSAGE = (
+    "MC_RUNTIME_ROOT is not set on this host. Ask the user: set up a new runtime data "
+    "root, or use an existing one. Then ask for the share root path as this host mounts "
+    "it. Then run: "
+    "init --runtime-root <path>. Never guess the path. Never ask the user to write an env "
     "file by hand."
 )
-_JOB_ROOT_MISSING_MESSAGE = (
-    "MC_JOB_ROOT={path} (from {source}) is not an existing directory on this host. "
+_RUNTIME_ROOT_MISSING_MESSAGE = (
+    "MC_RUNTIME_ROOT={path} (from {source}) is not an existing directory on this host. "
     "Ask the user to confirm this host's mount path. Do not run init or any task until "
     "it exists."
 )
 _NEEDS_INIT_MESSAGE = (
-    "{path} has no .media-curator/ directory. Ask the user: create a new job root at this "
-    "path, or use another path. Create only after the user confirms: run init --job-root "
+    "{path} has no .media-curator/ directory. Ask the user: create a new runtime data root at "
+    "this path, or use another path. Create only after the user confirms: run init --runtime-root "
     "{path}."
 )
 _NEEDS_CONTEXT_MESSAGE = (
@@ -29,7 +30,7 @@ _NEEDS_CONTEXT_MESSAGE = (
     "Ask the user about every entry in top_level_dirs: which Destination value it serves, "
     "or that it is not a library. Never infer from a name. Write the answers into "
     "Environment, then remove the STATUS: template line only after the user approves. "
-    "Missing file: run init --job-root {path} first. Start no task before this is done."
+    "Missing file: run init --runtime-root {path} first. Start no task before this is done."
 )
 _READY_MESSAGE = (
     "Host is ready. Report the observed state and suggest one next step. Write nothing "
@@ -42,12 +43,12 @@ def _read_env_value(path: Path) -> str | None:
         text = path.read_text(encoding="utf-8")
     except OSError, UnicodeDecodeError:
         return None
-    value = init_mod._env_file_value(text, "MC_JOB_ROOT")
+    value = init_mod._env_file_value(text, "MC_RUNTIME_ROOT")
     return value if value else None
 
 
-def _resolve_job_root() -> tuple[str | None, str | None]:
-    env_value = os.environ.get("MC_JOB_ROOT")
+def _resolve_runtime_root() -> tuple[str | None, str | None]:
+    env_value = os.environ.get("MC_RUNTIME_ROOT")
     if env_value:
         return env_value, "real_env"
     env_file = os.environ.get("MC_ENV_FILE")
@@ -75,50 +76,52 @@ def _context_ready(path: Path) -> bool:
 
 
 def run_preflight() -> dict[str, Any]:
-    raw_root, resolved_from = _resolve_job_root()
+    raw_root, resolved_from = _resolve_runtime_root()
     if raw_root is None or resolved_from is None:
         return {
-            "state": "no_job_root",
-            "job_root": None,
+            "state": "no_runtime_root",
+            "runtime_root": None,
             "resolved_from": None,
             "context_file": None,
             "top_level_dirs": [],
-            "message": _NO_JOB_ROOT_MESSAGE,
+            "message": _NO_RUNTIME_ROOT_MESSAGE,
         }
     root = Path(raw_root)
-    job_root = str(root)
+    runtime_root = str(root)
     if not root.is_dir():
         return {
-            "state": "job_root_missing",
-            "job_root": job_root,
+            "state": "runtime_root_missing",
+            "runtime_root": runtime_root,
             "resolved_from": resolved_from,
             "context_file": None,
             "top_level_dirs": [],
-            "message": _JOB_ROOT_MISSING_MESSAGE.format(path=job_root, source=resolved_from),
+            "message": _RUNTIME_ROOT_MISSING_MESSAGE.format(
+                path=runtime_root, source=resolved_from
+            ),
         }
     context_file = str(root / ".media-curator" / "CONTEXT.md")
     if not (root / ".media-curator").is_dir():
         return {
             "state": "needs_init",
-            "job_root": job_root,
+            "runtime_root": runtime_root,
             "resolved_from": resolved_from,
             "context_file": context_file,
             "top_level_dirs": [],
-            "message": _NEEDS_INIT_MESSAGE.format(path=job_root),
+            "message": _NEEDS_INIT_MESSAGE.format(path=runtime_root),
         }
     top_level_dirs = init_mod._top_level_dirs(root)
     if not _context_ready(Path(context_file)):
         return {
             "state": "needs_context",
-            "job_root": job_root,
+            "runtime_root": runtime_root,
             "resolved_from": resolved_from,
             "context_file": context_file,
             "top_level_dirs": top_level_dirs,
-            "message": _NEEDS_CONTEXT_MESSAGE.format(context_file=context_file, path=job_root),
+            "message": _NEEDS_CONTEXT_MESSAGE.format(context_file=context_file, path=runtime_root),
         }
     return {
         "state": "ready",
-        "job_root": job_root,
+        "runtime_root": runtime_root,
         "resolved_from": resolved_from,
         "context_file": context_file,
         "top_level_dirs": top_level_dirs,

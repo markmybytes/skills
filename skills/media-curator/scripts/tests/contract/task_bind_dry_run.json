@@ -3,7 +3,7 @@
   "stage": "download",
   "notion_page_id": "page-1",
   "qbit_hash": "abc123",
-  "job_root": "<PATH>/jobroot",
+  "runtime_root": "<PATH>/jobroot",
   "staging_root": "<PATH>/staging",
   "library_root": "<PATH>/library",
   "qbit_name": "Release",

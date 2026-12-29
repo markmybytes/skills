@@ -15,9 +15,9 @@ services, deploy) live in `workflow.md`. The doc map is `README.md`.
 
 | Term | Meaning |
 |---|---|
-| `job_root` | The media root that holds `.media-curator/jobs/<job_id>/job.json`. The job file is `<job_root>/.media-curator/jobs/<job_id>/job.json`. |
-| `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<job_root>/.media-curator/staging/<job_id>/`. |
-| `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `job_root`. |
+| `runtime_root` | The media root that holds `.media-curator/jobs/<job_id>/job.json`. The job file is `<runtime_root>/.media-curator/jobs/<job_id>/job.json`. |
+| `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<runtime_root>/.media-curator/staging/<job_id>/`. |
+| `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `runtime_root`. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
 | `organize_output_root` | Parent where series organize writes output. The CLI creates the series directory under it. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie library parent>/<movie folder>` for movies. Deploy consumes this path. |
@@ -27,10 +27,10 @@ services, deploy) live in `workflow.md`. The doc map is `README.md`.
 Composition:
 
 ```text
-job_root           <media root>
-job.json           <job_root>/.media-curator/jobs/<job_id>/job.json
+runtime_root           <media root>
+job.json           <runtime_root>/.media-curator/jobs/<job_id>/job.json
 
-staging_root       <job_root>/.media-curator/staging/<job_id>/  # derived default
+staging_root       <runtime_root>/.media-curator/staging/<job_id>/  # derived default
 source_path        Z:/Downloads/<release>         # opened by the CLI on this host
 
 series candidate   <organize_output_root>/<series dir>
@@ -39,8 +39,8 @@ deploy new         candidate_root -> destination_root
 deploy replace     candidate_root -> target_root
 ```
 
-A wrong `job_root` is an error, not an empty success: the job must resolve at
-`<job_root>/.media-curator/jobs/<job_id>/job.json`.
+A wrong `runtime_root` is an error, not an empty success: the job must resolve at
+`<runtime_root>/.media-curator/jobs/<job_id>/job.json`.
 
 For movies, `task organize movie` and `task verify movie` take the movie library
 parent as their positional path and build the item path with `--folder-name`. The
@@ -81,7 +81,7 @@ what the CLI executed on this host.
 Location:
 
 ```text
-<job_root>/.media-curator/jobs/<job_id>/
+<runtime_root>/.media-curator/jobs/<job_id>/
 ├─ job.json             # CLI-written
 ├─ episode-map.json     # agent-written
 └─ inventory.json       # agent-written inventory output
@@ -97,7 +97,7 @@ Required keys:
 {
   "job_id": "uuid",
   "stage": "download",
-  "job_root": "/path/media",
+  "runtime_root": "/path/media",
   "staging_root": "/path/staging",
   "library_root": "/path/library",
   "notion_page_id": "uuid",
@@ -139,7 +139,7 @@ Bind:
 
 ```bash
 media-curator task bind \
-  --job-root <job-root> \
+  --runtime-root <runtime-root> \
   [--staging-root <staging-root>] \
   --library-root <library-root> \
   --qbit-hash <hash> \
@@ -152,7 +152,7 @@ media-curator task bind \
 ```
 
 `--staging-root` is optional. When omitted, it derives
-`<job_root>/.media-curator/staging/<job_id>/` (D21).
+`<runtime_root>/.media-curator/staging/<job_id>/` (D21).
 
 The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` exists
 (lowercase ascii, hyphen-separated, total ≤16 chars). Multi-item releases

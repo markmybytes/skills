@@ -36,7 +36,7 @@ def _job(
     return {
         "job_id": job_id,
         "stage": stage,
-        "job_root": "/media",
+        "runtime_root": "/media",
         "notion_page_id": page_id,
         "qbit_hash": torrent_hash,
         "verify_status": verify_status,

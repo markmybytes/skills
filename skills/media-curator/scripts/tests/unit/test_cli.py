@@ -32,7 +32,7 @@ _MC_ENV = (
     "MC_QBIT_PROXY_PASSWORD",
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
-    "MC_JOB_ROOT",
+    "MC_RUNTIME_ROOT",
 )
 
 
@@ -124,7 +124,7 @@ def test_env_file_falls_back_to_project_root(
 
 def test_env_candidates_never_touch_the_skill_package(monkeypatch: pytest.MonkeyPatch) -> None:
     """D25: upgrades replace the package, so no fixed-path candidate lives in it."""
-    monkeypatch.setattr(os, "environ", {"MC_JOB_ROOT": "Z:/media"})
+    monkeypatch.setattr(os, "environ", {"MC_RUNTIME_ROOT": "Z:/media"})
     monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
     package_root = Path(cli.__file__).resolve().parent.parent
     fixed = [p for p in cli._dotenv_paths() if p.is_absolute()]
@@ -147,7 +147,7 @@ def test_env_precedence_mc_env_file_wins(
     assert os.environ["MC_QBIT_URL"] == "http://explicit:8080"
 
 
-def test_env_precedence_job_root_after_cwd(
+def test_env_precedence_runtime_root_after_cwd(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     share = tmp_path / "share"
@@ -164,13 +164,13 @@ def test_env_precedence_job_root_after_cwd(
 
     assert "MC_QBIT_URL" not in os.environ
 
-    monkeypatch.setattr(os, "environ", {"MC_JOB_ROOT": str(share)})
+    monkeypatch.setattr(os, "environ", {"MC_RUNTIME_ROOT": str(share)})
     assert main([]) == 0
     capsys.readouterr()
     assert os.environ["MC_QBIT_URL"] == "http://share:8080"
 
 
-def test_env_home_file_sets_job_root_for_share_file(
+def test_env_home_file_sets_runtime_root_for_share_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = tmp_path / "home" / "media-curator" / ".env"
@@ -178,7 +178,7 @@ def test_env_home_file_sets_job_root_for_share_file(
     share = tmp_path / "share"
     (share / ".media-curator").mkdir(parents=True)
     home.write_text(
-        f"MC_JOB_ROOT={share}\nMC_QBIT_URL=http://home:8080\n",
+        f"MC_RUNTIME_ROOT={share}\nMC_QBIT_URL=http://home:8080\n",
         encoding="utf-8",
     )
     (share / ".media-curator" / ".env").write_text(
@@ -193,7 +193,7 @@ def test_env_home_file_sets_job_root_for_share_file(
     assert main([]) == 0
     capsys.readouterr()
 
-    assert os.environ["MC_JOB_ROOT"] == str(share)
+    assert os.environ["MC_RUNTIME_ROOT"] == str(share)
     assert os.environ["MC_QBIT_URL"] == "http://home:8080"
     assert os.environ["MC_NOTION_TOKEN"] == "share-token"
 
@@ -206,7 +206,7 @@ def test_env_file_parses_quoted_values(
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text(
         'MC_NOTION_TOKEN="token with spaces"\n'
-        "export MC_JOB_ROOT='/tmp/job'\n"
+        "export MC_RUNTIME_ROOT='/tmp/job'\n"
         "MC_QBIT_API_KEY=plain\n",
         encoding="utf-8",
     )
@@ -215,7 +215,7 @@ def test_env_file_parses_quoted_values(
     capsys.readouterr()
 
     assert os.environ["MC_NOTION_TOKEN"] == "token with spaces"
-    assert os.environ["MC_JOB_ROOT"] == "/tmp/job"
+    assert os.environ["MC_RUNTIME_ROOT"] == "/tmp/job"
     assert os.environ["MC_QBIT_API_KEY"] == "plain"
 
 
@@ -852,7 +852,7 @@ def test_status_command(
     assert payload["errors"] == []
     assert payload["warnings"] == []
     assert captured["job_path"] == job
-    assert captured["job_root"] is None
+    assert captured["runtime_root"] is None
     assert captured["data_source_id"] == "data-source-1"
     assert captured["include_notion"] is True
     assert captured["include_qbit"] is True
@@ -865,14 +865,14 @@ def test_status_source_flags_set_include_flags(
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "notion", "--job-root", str(tmp_path)]) == 1
+    assert main(["status", "--source", "notion", "--runtime-root", str(tmp_path)]) == 1
     capsys.readouterr()
     assert captured["include_notion"] is True
     assert captured["include_qbit"] is False
 
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
 
-    assert main(["status", "--source", "qbittorrent", "--job-root", str(tmp_path)]) == 0
+    assert main(["status", "--source", "qbittorrent", "--runtime-root", str(tmp_path)]) == 0
     capsys.readouterr()
     assert captured["include_notion"] is False
     assert captured["include_qbit"] is True
@@ -886,7 +886,7 @@ def test_status_exits_zero_with_mismatches(
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("episode mismatch",))
 
-    assert main(["status", "--job-root", str(tmp_path)]) == 0
+    assert main(["status", "--runtime-root", str(tmp_path)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["mismatches"] == ["episode mismatch"]
@@ -899,13 +899,13 @@ def test_status_source_env_falls_back(
     monkeypatch.setenv("MC_NOTION_TOKEN", "token")
     monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
-    monkeypatch.setenv("MC_JOB_ROOT", str(tmp_path))
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(tmp_path))
     captured = _patch_status_api(monkeypatch)
 
     assert main(["status", "--stage", "organize"]) == 0
     capsys.readouterr()
 
-    assert captured["job_root"] == tmp_path
+    assert captured["runtime_root"] == tmp_path
     assert captured["stage"] == "organize"
 
 
@@ -931,7 +931,7 @@ def test_status_report_errors_exit_one(
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
     _patch_status_api(monkeypatch, mismatches=("mismatch",), errors=("notion query failed",))
 
-    assert main(["status", "--job-root", str(tmp_path)]) == 1
+    assert main(["status", "--runtime-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["mismatches"] == ["mismatch"]
@@ -941,7 +941,7 @@ def test_status_report_errors_exit_one(
 def test_status_requires_job_source(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("MC_JOB_ROOT", raising=False)
+    monkeypatch.delenv("MC_RUNTIME_ROOT", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
@@ -949,10 +949,10 @@ def test_status_requires_job_source(
 
     payload = json.loads(capsys.readouterr().out)
     assert "job" in payload["errors"][0]
-    assert "MC_JOB_ROOT" in payload["errors"][0]
+    assert "MC_RUNTIME_ROOT" in payload["errors"][0]
     assert payload["jobs"] == []
     assert captured["job_path"] is None
-    assert captured["job_root"] is None
+    assert captured["runtime_root"] is None
 
 
 def test_status_requires_notion_data_source(
@@ -962,7 +962,7 @@ def test_status_requires_notion_data_source(
     monkeypatch.delenv("MC_NOTION_DATA_SOURCE_ID", raising=False)
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "notion", "--job-root", str(tmp_path)]) == 1
+    assert main(["status", "--source", "notion", "--runtime-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert "MC_NOTION_DATA_SOURCE_ID" in payload["errors"][0]
@@ -979,7 +979,7 @@ def test_status_job_source_skips_clients(
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
-    assert main(["status", "--source", "job", "--job-root", str(tmp_path)]) == 0
+    assert main(["status", "--source", "job", "--runtime-root", str(tmp_path)]) == 0
     capsys.readouterr()
 
     assert captured["notion_client"] is None
@@ -1183,7 +1183,7 @@ _SYNC_ENV = {
 def _set_sync_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in _SYNC_ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("MC_JOB_ROOT", raising=False)
+    monkeypatch.delenv("MC_RUNTIME_ROOT", raising=False)
 
 
 def _patch_sync_api(
@@ -1248,7 +1248,7 @@ def test_task_sync_dry_run_shows_planned(
     planned = ({"job_id": "c1", "from": "downloading", "to": "downloaded"},)
     captured = _patch_sync_api(monkeypatch, planned=planned)
 
-    assert main(["task", "sync", "--job-root", str(tmp_path), "--dry-run"]) == 0
+    assert main(["task", "sync", "--runtime-root", str(tmp_path), "--dry-run"]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["planned"] == list(planned)
@@ -1256,7 +1256,7 @@ def test_task_sync_dry_run_shows_planned(
     assert payload["mismatches"] == [{"kind": "notion_complete_job_not_done"}]
     assert captured["sync"]["dry_run"] is True
     assert captured["sync"]["report"] is captured["report"]
-    assert captured["collect"]["job_root"] == tmp_path
+    assert captured["collect"]["runtime_root"] == tmp_path
     assert captured["collect"]["job_path"] is None
     assert captured["collect"]["data_source_id"] == "data-source-1"
 
@@ -1285,7 +1285,7 @@ def test_task_sync_requires_env(
     monkeypatch.setattr(cli, "collect_status", lambda **_: pytest.fail("collect requested"))
     monkeypatch.setattr(cli, "sync_status", lambda *_, **__: pytest.fail("sync requested"))
 
-    assert main(["task", "sync", "--job-root", str(tmp_path)]) == 1
+    assert main(["task", "sync", "--runtime-root", str(tmp_path)]) == 1
 
     errors = json.loads(capsys.readouterr().out)["errors"]
     for name in _SYNC_ENV:
@@ -1301,7 +1301,7 @@ def test_task_sync_works_with_cookie_auth_and_no_api_key(
     monkeypatch.setenv("MC_QBIT_PASSWORD", "s3cret")
     captured = _patch_sync_api(monkeypatch)
 
-    assert main(["task", "sync", "--job-root", str(tmp_path), "--dry-run"]) == 0
+    assert main(["task", "sync", "--runtime-root", str(tmp_path), "--dry-run"]) == 0
     capsys.readouterr()
 
     qbit_config = captured["collect"]["qbit_client"].config
@@ -1319,7 +1319,7 @@ def test_task_sync_requires_job_source(
     assert main(["task", "sync"]) == 1
 
     errors = json.loads(capsys.readouterr().out)["errors"]
-    assert "MC_JOB_ROOT" in errors[0]
+    assert "MC_RUNTIME_ROOT" in errors[0]
 
 
 def test_task_sync_partial_report_errors_exit_one(
@@ -1328,7 +1328,7 @@ def test_task_sync_partial_report_errors_exit_one(
     _set_sync_env(monkeypatch)
     captured = _patch_sync_api(monkeypatch, report_errors=("notion query failed",))
 
-    assert main(["task", "sync", "--job-root", str(tmp_path)]) == 1
+    assert main(["task", "sync", "--runtime-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == ["notion query failed"]
@@ -1342,7 +1342,7 @@ def test_task_sync_sync_errors_exit_one(
     _set_sync_env(monkeypatch)
     _patch_sync_api(monkeypatch, sync_errors=("Notion update failed for page p1",))
 
-    assert main(["task", "sync", "--job-root", str(tmp_path)]) == 1
+    assert main(["task", "sync", "--runtime-root", str(tmp_path)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == ["Notion update failed for page p1"]
@@ -1387,7 +1387,7 @@ def test_flat_aliases_are_gone(flat: list[str], capsys: pytest.CaptureFixture[st
             "h",
             "--media-root",
             "m",
-            "--job-root",
+            "--runtime-root",
             "c",
             "--staging-root",
             "s",
@@ -1500,7 +1500,7 @@ def test_qbittorrent_export_canonical(
     assert json.loads(capsys.readouterr().out)["hash"] == "abc"
 
 
-def test_status_reads_real_job_root(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_status_reads_real_runtime_root(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     job_dir = tmp_path / "job-1"
     job_dir.mkdir()
     (job_dir / "job.json").write_text(
@@ -1508,7 +1508,7 @@ def test_status_reads_real_job_root(tmp_path: Path, capsys: pytest.CaptureFixtur
             {
                 "job_id": "job-1",
                 "stage": "organize",
-                "job_root": str(tmp_path / "job"),
+                "runtime_root": str(tmp_path / "job"),
                 "staging_root": str(tmp_path / "staging"),
                 "library_root": str(tmp_path / "library"),
                 "notion_page_id": "page-1",
@@ -1518,7 +1518,7 @@ def test_status_reads_real_job_root(tmp_path: Path, capsys: pytest.CaptureFixtur
         encoding="utf-8",
     )
 
-    assert main(["status", "--source", "job", "--job-root", str(tmp_path)]) == 0
+    assert main(["status", "--source", "job", "--runtime-root", str(tmp_path)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert [item["job_id"] for item in payload["jobs"]] == ["job-1"]
@@ -1942,7 +1942,7 @@ def _job_file(tmp_path: Path, stage: str = "download", **fields: Any) -> Path:
     data: dict[str, Any] = {
         "job_id": "job-1",
         "stage": stage,
-        "job_root": str(tmp_path / "job"),
+        "runtime_root": str(tmp_path / "job"),
         "staging_root": str(tmp_path / "staging"),
         "library_root": str(tmp_path / "library"),
         "notion_page_id": "page-1",
@@ -1965,7 +1965,7 @@ def _bind_argv(tmp_path: Path, *extra: str) -> list[str]:
         "page-1",
         "--qbit-hash",
         "abc123",
-        "--job-root",
+        "--runtime-root",
         str(tmp_path),
         "--staging-root",
         str(tmp_path / "staging"),
@@ -2043,11 +2043,11 @@ def test_bind_dry_run_never_writes(tmp_path: Path, capsys: pytest.CaptureFixture
 def test_bind_invalid_root_exits_one(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     job_path = tmp_path / "job.json"
     argv = _bind_argv(tmp_path, "--job", str(job_path))
-    argv[argv.index("--job-root") + 1] = ""
+    argv[argv.index("--runtime-root") + 1] = ""
 
     assert main(argv) == 1
 
-    assert "job_root must not be empty" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert "runtime_root must not be empty" in json.loads(capsys.readouterr().out)["errors"][0]
     assert not job_path.exists()
 
 

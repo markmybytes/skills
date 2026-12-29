@@ -95,7 +95,7 @@ def _write_job(root: Path, name: str, **fields: Any) -> Path:
     data: dict[str, Any] = {
         "job_id": name,
         "stage": "download",
-        "job_root": "/m",
+        "runtime_root": "/m",
         "staging_root": "/s",
         "library_root": "/l",
         "notion_page_id": "page-1",
@@ -175,7 +175,7 @@ def test_filtered_notion_row_does_not_create_missing_mismatch(tmp_path: Path) ->
     qbit = _FakeQBit([_torrent("h1")])
 
     report = collect_status(
-        job_root=root,
+        runtime_root=root,
         notion_client=notion,
         qbit_client=qbit,
         notion_status="downloading",
@@ -198,7 +198,7 @@ def test_filtered_qbit_torrent_does_not_create_missing_mismatch(tmp_path: Path) 
     )
 
     report = collect_status(
-        job_root=root,
+        runtime_root=root,
         notion_client=notion,
         qbit_client=qbit,
         qbit_state="downloading",
@@ -236,7 +236,7 @@ def test_stage_filter(tmp_path: Path) -> None:
     _write_job(root, "one", stage="download")
     _write_job(root, "two", stage="done")
 
-    report = collect_status(job_root=root, stage="done")
+    report = collect_status(runtime_root=root, stage="done")
 
     assert [item["job_id"] for item in report.jobs] == ["two"]
 
@@ -250,12 +250,12 @@ def test_job_path_loads_one(tmp_path: Path) -> None:
     assert report.errors == []
 
 
-def test_job_root_globs_every_job(tmp_path: Path) -> None:
+def test_runtime_root_globs_every_job(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "one")
     _write_job(root, "two")
 
-    report = collect_status(job_root=root)
+    report = collect_status(runtime_root=root)
 
     assert [item["job_id"] for item in report.jobs] == ["one", "two"]
 
@@ -277,7 +277,7 @@ def test_corrupt_job_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
     (root / "bad").mkdir(parents=True)
     (root / "bad" / "job.json").write_text("{not json", encoding="utf-8")
 
-    report = collect_status(job_root=root)
+    report = collect_status(runtime_root=root)
 
     assert [item["job_id"] for item in report.jobs] == ["good"]
     job_warnings = [warning for warning in report.warnings if "job" in warning.lower()]
@@ -292,7 +292,7 @@ def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:
     notion = _FakeNotion([_page("p1", **{"名稱": _title("Other"), "狀態": _select("done")})])
     qbit = _FakeQBit([_torrent("h1", name="Unrelated")])
 
-    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
 
     assert report.mismatches == []
     assert report.unmatched_notion == []
@@ -305,7 +305,7 @@ def test_same_name_never_matches(tmp_path: Path) -> None:
     notion = _FakeNotion([_page("p2", **{"名稱": _title("Release"), "狀態": _select("done")})])
     qbit = _FakeQBit([_torrent("h2", name="Release")])
 
-    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
 
     kinds = sorted(item["kind"] for item in report.mismatches)
     assert kinds == ["missing_notion_page", "missing_qbit_torrent"]
@@ -344,7 +344,7 @@ def test_mismatch_detection(
         ]
     )
 
-    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
 
     assert expected in [item["kind"] for item in report.mismatches]
     assert report.errors == []
@@ -360,7 +360,7 @@ def test_notion_complete_job_not_done(tmp_path: Path, stage: str, expected: bool
     notion = _FakeNotion([_page("p1", **{"狀態": _select("done")})])
     qbit = _FakeQBit([_torrent("h1")])
 
-    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
 
     kinds = [item["kind"] for item in report.mismatches]
     assert ("notion_complete_job_not_done" in kinds) is expected
@@ -374,7 +374,7 @@ def test_partial_source_failure_keeps_other_data(tmp_path: Path) -> None:
     notion = _FakeNotion([], error=RuntimeError("notion down"))
     qbit = _FakeQBit([_torrent("h1")])
 
-    report = collect_status(job_root=root, notion_client=notion, qbit_client=qbit)
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
 
     assert report.notion_rows == []
     assert [torrent["hash"] for torrent in report.torrents] == ["h1"]

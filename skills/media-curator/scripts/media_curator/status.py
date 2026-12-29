@@ -108,7 +108,7 @@ def normalize_notion_page(page: dict[str, Any]) -> dict[str, Any]:
 def _load_jobs(
     *,
     job_path: Path | None,
-    job_root: Path | None,
+    runtime_root: Path | None,
     warnings: list[str],
     errors: list[str],
 ) -> list[dict[str, Any]]:
@@ -118,10 +118,10 @@ def _load_jobs(
         except (OSError, ValueError) as exc:
             errors.append(f"Failed to load job {job_path}: {exc}")
             return []
-    if job_root is None:
+    if runtime_root is None:
         return []
     loaded: list[dict[str, Any]] = []
-    for path in sorted(Path(job_root).glob("*/job.json")):
+    for path in sorted(Path(runtime_root).glob("*/job.json")):
         try:
             loaded.append(job_state.load(path))
         except (OSError, ValueError) as exc:
@@ -269,7 +269,7 @@ def _job_mismatches(
 
 def collect_status(
     *,
-    job_root: Path | None = None,
+    runtime_root: Path | None = None,
     job_path: Path | None = None,
     stage: str | None = None,
     notion_status: str | None = None,
@@ -288,7 +288,7 @@ def collect_status(
     report = StatusReport()
     jobs = _load_jobs(
         job_path=job_path,
-        job_root=job_root,
+        runtime_root=runtime_root,
         warnings=report.warnings,
         errors=report.errors,
     )
@@ -337,7 +337,7 @@ def collect_status(
     )
 
     # Unmatched lists only make sense when a job source was requested.
-    if job_path is not None or job_root is not None:
+    if job_path is not None or runtime_root is not None:
         referenced_pages = {
             item["notion_page_id"] for item in jobs if isinstance(item.get("notion_page_id"), str)
         }

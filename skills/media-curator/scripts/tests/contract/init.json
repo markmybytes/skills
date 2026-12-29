@@ -1,5 +1,5 @@
 {
-  "job_root": "<PATH>/media",
+  "runtime_root": "<PATH>/media",
   "layout": {
     "job_files": "<PATH>/media/.media-curator/jobs",
     "staging_pattern": "<PATH>/media/.media-curator/staging/<job_id>/",
@@ -18,7 +18,7 @@
   },
   "checks": [
     {
-      "name": "job_root",
+      "name": "runtime_root",
       "ok": true,
       "detail": "<PATH>/media"
     },

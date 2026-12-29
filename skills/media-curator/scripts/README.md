@@ -7,26 +7,38 @@ this project, but file and API operations stay deterministic here.
 Path names come from `../references/formats.md` (§Path vocabulary). The
 reference map is `../references/README.md`.
 
+## Install and invoke
+
+```bash
+uv tool install <path-to-scripts-dir>
+# or
+pip install <path-to-scripts-dir>
+media-curator <command>
+```
+
+`--help` on any command is the authoritative usage. From a repo checkout,
+run the CLI with `uv run --project scripts media-curator <command>`.
+
 ## Setup
 
 ```bash
 uv sync --extra dev
+# or
+pip install -e ".[dev]"
 ```
 
 ## Environment
 
 Env files never live inside the skill package. `init` seeds both files
 when absent and never overwrites. The per-host home file holds only
-`MC_JOB_ROOT=<this host's mount of the share root>`. On Windows it is
-`%APPDATA%\media-curator\.env`. Elsewhere it is
-`~/.config/media-curator/.env` or
-`$XDG_CONFIG_HOME/media-curator/.env`. The shared file
-`<job_root>/.media-curator/.env` holds secrets and endpoints only. Load
+`MC_RUNTIME_ROOT=<this host's mount of the share root>`. On all platforms it
+is `~/.config/media-curator/.env`. The shared file
+`<runtime_root>/.media-curator/.env` holds secrets and endpoints only. Load
 order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
 share file. Earlier sources win. Fill the secret keys in the shared file.
 
 ```text
-MC_JOB_ROOT           # home file only: this host's mount of the share root
+MC_RUNTIME_ROOT           # home file only: this host's mount of the share root
 
 MC_QBIT_URL           # share file
 MC_QBIT_AUTH          # share file: auto | none | cookie | bearer; default auto
@@ -71,53 +83,53 @@ dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. The CLI reports a torrent with no matching row and matches it on
 normalized title + season against candidate rows. It stops on zero or
 multiple matches and never creates rows silently. Row creation goes through
-the approved `notion row-create` flow (decision #10): dry-run plan, user
+the approved `notion row-create` flow: dry-run plan, user
 approval, then create.
 
 ## Commands
 
 ```bash
-uv run media-curator preflight
-uv run media-curator init --job-root <job-root> [--library-root <Destination value>=<path>]... [--live]
-uv run media-curator status
-uv run media-curator status --source job --job-root <job-root>
-uv run media-curator inventory <path>
+media-curator preflight
+media-curator init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
+media-curator status
+media-curator status --source job --runtime-root <runtime-root>
+media-curator inventory <path>
 
-uv run media-curator qbittorrent list
-uv run media-curator qbittorrent list --complete
-uv run media-curator qbittorrent export <hash> release.torrent
-uv run media-curator qbittorrent files <hash>
+media-curator qbittorrent list
+media-curator qbittorrent list --complete
+media-curator qbittorrent export <hash> release.torrent
+media-curator qbittorrent files <hash>
 
-uv run media-curator notion list
-uv run media-curator notion list --status todo --destination <value>
-uv run media-curator notion set-status <page-id> downloading|organizing|verifying --dry-run
-uv run media-curator notion set-context <page-id> --file <context-file> --dry-run
-uv run media-curator notion attach-torrent <page-id> <torrent-file> --dry-run
-uv run media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] --dry-run
+media-curator notion list
+media-curator notion list [--status <status>] [--destination <value>] [--limit N]
+media-curator notion set-status <page-id> downloading|organizing|verifying [--dry-run]
+media-curator notion set-context <page-id> --file <context-file> [--dry-run]
+media-curator notion attach-torrent <page-id> <torrent-file> [--property <name>] [--dry-run]
+media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] [--dry-run]
 
-uv run media-curator diff <a_root> <b_root>
-uv run media-curator probe <video-file>
-uv run media-curator frames <video-file> [--at 25,50,75] [--out <dir>]
+media-curator diff <a_root> <b_root>
+media-curator probe <video-file>
+media-curator frames <video-file> [--at 25,50,75] [--out <dir>] [--runtime <seconds>]
 
-uv run media-curator task sync --job <job.json> --dry-run
+media-curator task sync [--job <job.json>] [--runtime-root <runtime-root>] --dry-run
 
-uv run media-curator task bind --job-root <job-root> --staging-root <staging-root> --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job-suffix <slug>] [--job <job.json>]
+media-curator task bind --runtime-root <runtime-root> [--staging-root <staging-root>] --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job-suffix <slug>] [--job <job.json>] [--dry-run]
 
-uv run media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> --dry-run
+media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> [--dry-run]
 
-uv run media-curator task split <staging_root> --plan <split-plan.json> [--copy] --dry-run
+media-curator task split <staging_root> --plan <split-plan.json> [--copy] [--dry-run]
 
-uv run media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--no-nfo]
-uv run media-curator task organize movie <staging_root> <movie_library_parent> --folder-name <movie-folder> --job <job.json> --dry-run
+media-curator task organize series <staging_root> <organize_output_root> --mapping <episode-map.json> --job <job.json> [--transfer move|copy] [--force-nfo] [--no-nfo] [--dry-run]
+media-curator task organize movie <staging_root> <movie_library_parent> --folder-name <movie-folder> [--main-video <name>] --job <job.json> --dry-run
 
-uv run media-curator task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> --force
+media-curator task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> [--force] [--dry-run]
 
-uv run media-curator task verify series <candidate_root> --mapping <episode-map.json> --job <job.json>
-uv run media-curator task verify movie <candidate_root> --folder-name <movie-folder> --job <job.json>
+media-curator task verify series <candidate_root> --mapping <episode-map.json> --job <job.json>
+media-curator task verify movie <candidate_root> --folder-name <movie-folder> --job <job.json>
 
-uv run media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> --dry-run
-uv run media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series --season <n> --job <job.json> [--delete]
-uv run media-curator task deploy finalize --job <job.json> --candidate-root <item> --destination-root <library-target> --dry-run
+media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> --dry-run
+media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series [--season <n>] --job <job.json> [--delete] [--dry-run]
+media-curator task deploy finalize --job <job.json> --candidate-root <item> --destination-root <library-target> [--dry-run]
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
@@ -131,9 +143,9 @@ Outside the standard pipeline. Use only when the user explicitly asks for
 subtitle placement. Missing subtitles never block the standard workflow.
 
 ```bash
-uv run media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --job <job.json>
-uv run media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json>
-uv run media-curator task subtitles resolve <staging_root> --plan <rename-plan.json> --dry-run
+media-curator task subtitles series <staging_root> <candidate_root> --mapping <episode-map.json> --job <job.json> [--dry-run]
+media-curator task subtitles movie <staging_root> <candidate_root> --folder-name <movie-folder> --job <job.json> [--dry-run]
+media-curator task subtitles resolve <staging_root> --plan <rename-plan.json> [--dry-run]
 ```
 
 `unpaired` subtitles are a review list and block the `task subtitles` command

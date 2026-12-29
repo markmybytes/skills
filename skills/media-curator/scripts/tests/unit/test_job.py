@@ -13,7 +13,7 @@ def _state(**overrides: object) -> dict[str, object]:
     data: dict[str, object] = {
         "job_id": "frieren-s01",
         "stage": "download",
-        "job_root": "/media/anime",
+        "runtime_root": "/media/anime",
         "staging_root": "/media/staging",
         "library_root": "/media/library",
         "notion_page_id": "page-1",
@@ -103,14 +103,14 @@ class TestSaveAndLoad:
     def test_load_migrates_legacy_keys(self, tmp_path: Path) -> None:
         path = tmp_path / "job.json"
         legacy = _state()
-        del legacy["job_root"]
+        del legacy["runtime_root"]
         legacy["media_root"] = "/media/legacy"
         legacy["source"] = "/downloads/release"
         path.write_text(json.dumps(legacy), encoding="utf-8")
 
         loaded = job.load(path)
 
-        assert loaded["job_root"] == "/media/legacy"
+        assert loaded["runtime_root"] == "/media/legacy"
         assert loaded["source_path"] == "/downloads/release"
         assert "media_root" not in loaded
         assert "source" not in loaded
@@ -146,7 +146,7 @@ class TestUpdate:
 
         assert updated["verify_status"] is None
 
-    @pytest.mark.parametrize("root", ["job_root", "staging_root", "library_root"])
+    @pytest.mark.parametrize("root", ["runtime_root", "staging_root", "library_root"])
     def test_update_rejects_bound_roots(self, tmp_path: Path, root: str) -> None:
         path = tmp_path / "job.json"
         job.save(path, _state())
@@ -242,7 +242,7 @@ class TestBind:
         fields: dict[str, Any] = {
             "notion_page_id": "page-1",
             "qbit_hash": "abc123",
-            "job_root": str(tmp_path / "job"),
+            "runtime_root": str(tmp_path / "job"),
             "staging_root": str(tmp_path / "staging"),
             "library_root": str(tmp_path / "library"),
         }
@@ -258,7 +258,7 @@ class TestBind:
         assert state["stage"] == "download"
         assert state["notion_page_id"] == "page-1"
         assert state["qbit_hash"] == "abc123"
-        assert state["job_root"] == str((tmp_path / "job").resolve())
+        assert state["runtime_root"] == str((tmp_path / "job").resolve())
         assert state["staging_root"] == str((tmp_path / "staging").resolve())
         assert state["library_root"] == str((tmp_path / "library").resolve())
         assert job.load(path) == state
@@ -275,7 +275,7 @@ class TestBind:
     def test_sets_download_when_stage_missing(self, tmp_path: Path) -> None:
         path = tmp_path / "job.json"
         path.write_text(
-            json.dumps({"job_id": "keep-me", "job_root": str(tmp_path)}),
+            json.dumps({"job_id": "keep-me", "runtime_root": str(tmp_path)}),
             encoding="utf-8",
         )
 
@@ -355,7 +355,7 @@ class TestBind:
         assert state["notion_page_id"] == "page-1"
         assert state["qbit_hash"] == "abc123"
 
-    @pytest.mark.parametrize("root", ["job_root", "staging_root", "library_root"])
+    @pytest.mark.parametrize("root", ["runtime_root", "staging_root", "library_root"])
     @pytest.mark.parametrize("value", ["", "."])
     def test_invalid_root_raises_before_write(self, tmp_path: Path, root: str, value: str) -> None:
         path = tmp_path / "job.json"
@@ -382,7 +382,7 @@ class TestBind:
             path,
             notion_page_id="page-1",
             qbit_hash="abc123",
-            job_root=str(tmp_path / "job"),
+            runtime_root=str(tmp_path / "job"),
             staging_root=str(tmp_path / "staging"),
             library_root=str(tmp_path / "library"),
         )

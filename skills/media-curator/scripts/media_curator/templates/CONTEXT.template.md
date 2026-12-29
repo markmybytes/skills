@@ -11,7 +11,7 @@ mark superseded. Per-show lessons are ordinary entries tagged
 
 ## Environment
 
-Skill-required environment = this host's mount (`MC_JOB_ROOT`) plus the
+Skill-required environment = this host's mount (`MC_RUNTIME_ROOT`) plus the
 Destination → library-root lookup below. Paths are share-relative. Compose
 absolute at runtime: `<this host's mount of the share root> + <relative
 path>`. Never copy an absolute path out of this block. Keys are the user's

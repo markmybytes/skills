@@ -22,7 +22,7 @@ def _make_job(tmp_path: Path, *, staging_root: str = "/bound/staging") -> Path:
         {
             "job_id": "frieren-s01",
             "stage": "download",
-            "job_root": "/m",
+            "runtime_root": "/m",
             "staging_root": staging_root,
             "library_root": "/l",
             "notion_page_id": "page-1",

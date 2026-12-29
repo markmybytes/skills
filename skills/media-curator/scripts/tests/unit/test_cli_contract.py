@@ -53,7 +53,7 @@ _MC_ENV = (
     "MC_QBIT_PROXY_PASSWORD",
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
-    "MC_JOB_ROOT",
+    "MC_RUNTIME_ROOT",
 )
 
 _ISO_TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$")
@@ -125,7 +125,7 @@ def _job_file(tmp_path: Path, *, stage: str = "download", **fields: Any) -> Path
     data: dict[str, Any] = {
         "job_id": "job-1",
         "stage": stage,
-        "job_root": str(tmp_path / "job"),
+        "runtime_root": str(tmp_path / "job"),
         "staging_root": str(tmp_path / "staging"),
         "library_root": str(tmp_path / "library"),
         "notion_page_id": "page-1",
@@ -200,12 +200,12 @@ def _mapping_series(tmp_path: Path, *, original_language: str | None = "zh") -> 
 def _build_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
-    job_root = tmp_path / "jobs"
+    runtime_root = tmp_path / "jobs"
     _write_job(
-        job_root / "job-1" / "job.json",
+        runtime_root / "job-1" / "job.json",
         job_id="job-1",
         stage="organize",
-        job_root=str(tmp_path / "job"),
+        runtime_root=str(tmp_path / "job"),
         staging_root=str(tmp_path / "staging"),
         library_root=str(tmp_path / "library"),
         notion_page_id="page-1",
@@ -243,7 +243,7 @@ def _build_status(
         lambda: FakeNotionClient({"results": pages, "has_more": False, "next_cursor": None}),
     )
     monkeypatch.setattr(cli, "_qbit_client", lambda: FakeQBitClient(torrents))
-    return _run(["status", "--job-root", str(job_root)], capsys)
+    return _run(["status", "--runtime-root", str(runtime_root)], capsys)
 
 
 def _build_inventory(
@@ -306,23 +306,23 @@ def _build_notion_list(
 def _build_task_sync_dry_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
-    job_root = tmp_path / "jobs"
+    runtime_root = tmp_path / "jobs"
     _write_job(
-        job_root / "job-1" / "job.json",
+        runtime_root / "job-1" / "job.json",
         job_id="job-1",
         stage="organize",
-        job_root=str(tmp_path / "job"),
+        runtime_root=str(tmp_path / "job"),
         staging_root=str(tmp_path / "staging"),
         library_root=str(tmp_path / "library"),
         notion_page_id="page-1",
         qbit_hash="abc123",
     )
     _write_job(
-        job_root / "job-2" / "job.json",
+        runtime_root / "job-2" / "job.json",
         job_id="job-2",
         stage="done",
         verify_status="passed",
-        job_root=str(tmp_path / "job"),
+        runtime_root=str(tmp_path / "job"),
         staging_root=str(tmp_path / "staging"),
         library_root=str(tmp_path / "library"),
         notion_page_id="page-2",
@@ -361,17 +361,17 @@ def _build_task_sync_dry_run(
         lambda: FakeNotionClient({"results": pages, "has_more": False, "next_cursor": None}),
     )
     monkeypatch.setattr(cli, "_qbit_client", lambda: FakeQBitClient(torrents))
-    return _run(["task", "sync", "--job-root", str(job_root), "--dry-run"], capsys)
+    return _run(["task", "sync", "--runtime-root", str(runtime_root), "--dry-run"], capsys)
 
 
 def _build_init(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
-    job_root = tmp_path / "media"
-    job_root.mkdir()
+    runtime_root = tmp_path / "media"
+    runtime_root.mkdir()
     for name in ("alpha", "beta", ".hidden"):
-        (job_root / name).mkdir()
-    (job_root / "readme.txt").write_text("ignored", encoding="utf-8")
+        (runtime_root / name).mkdir()
+    (runtime_root / "readme.txt").write_text("ignored", encoding="utf-8")
     movies = tmp_path / "movies"
     movies.mkdir()
     series = tmp_path / "series"
@@ -396,8 +396,8 @@ def _build_init(
     return _run(
         [
             "init",
-            "--job-root",
-            str(job_root),
+            "--runtime-root",
+            str(runtime_root),
             "--library-root",
             f"電影={movies}",
             "--library-root",
@@ -413,7 +413,7 @@ def _build_preflight(
 ) -> tuple[int, dict[str, Any]]:
     root = tmp_path / "media"
     root.mkdir()
-    monkeypatch.setenv("MC_JOB_ROOT", str(root))
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
     return _run(["preflight"], capsys)
 
 
@@ -429,7 +429,7 @@ def _build_task_bind_dry_run(
             "page-1",
             "--qbit-hash",
             "abc123",
-            "--job-root",
+            "--runtime-root",
             str(tmp_path / "jobroot"),
             "--staging-root",
             str(tmp_path / "staging"),

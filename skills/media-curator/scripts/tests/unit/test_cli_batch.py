@@ -28,7 +28,7 @@ _MC_ENV = (
     "MC_QBIT_PROXY_PASSWORD",
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
-    "MC_JOB_ROOT",
+    "MC_RUNTIME_ROOT",
 )
 
 
@@ -45,7 +45,7 @@ def _job_file(tmp_path: Path, stage: str = "download", **fields: Any) -> Path:
     data: dict[str, Any] = {
         "job_id": "job-1",
         "stage": stage,
-        "job_root": str(tmp_path / "job"),
+        "runtime_root": str(tmp_path / "job"),
         "staging_root": str(tmp_path / "staging"),
         "library_root": str(tmp_path / "library"),
         "notion_page_id": "page-1",
@@ -68,7 +68,7 @@ def _bind_argv(tmp_path: Path, *extra: str) -> list[str]:
         "page-1",
         "--qbit-hash",
         "abc123",
-        "--job-root",
+        "--runtime-root",
         str(tmp_path),
         "--staging-root",
         str(tmp_path / "staging"),
@@ -673,7 +673,7 @@ def test_job_suffix_composes_default_job_id_and_path(
         "page-1",
         "--qbit-hash",
         "0123456789abcdef",
-        "--job-root",
+        "--runtime-root",
         str(tmp_path),
         "--staging-root",
         str(tmp_path / "staging"),
@@ -707,7 +707,7 @@ def _bind_argv_no_staging(tmp_path: Path, *extra: str) -> list[str]:
         "page-1",
         "--qbit-hash",
         "0123456789abcdef",
-        "--job-root",
+        "--runtime-root",
         str(tmp_path),
         "--library-root",
         str(tmp_path / "library"),

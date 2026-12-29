@@ -54,7 +54,7 @@ not part of the canonical flow and no task writes them.
 - `task subtitles series` and `task subtitles movie` are standalone auxiliary
   commands. They do not advance the stage and are never required for `Done`.
 - No path writes `備注`. No path creates a Notion row silently. Row creation
-  requires the approved `notion row-create` flow (decision #10): dry-run
+  requires the approved `notion row-create` flow : dry-run
   prints the planned properties, the user approves, then the run creates the
   page.
 - A torrent with no matching row: attempt normalized title + season matching
@@ -73,12 +73,12 @@ not part of the canonical flow and no task writes them.
 
 | 參與者 | 責任 |
 |---|---|
-| 用戶 | 建立 todo row、揀 torrent、啟動 qBit、批准模糊 mapping 同替換、執行 TMM |
+| 用戶 | 建立 todo row、揀 torrent、啟動 qBit、批准模糊 mapping 同替換、執行可選手動 scrape |
 | Agent | 匹配 torrent 同 row、研究集數身份、要求批准、用 `notion set-context` 寫 `Context`、可選觸發 Jellyfin scan |
 | `media-curator` CLI | 確定性 qBit export、staging、`task sync` 狀態、`notion list`／`set-status`／`set-context`／`attach-torrent`、檔案放置、NFO、驗證、deploy new／replace |
 | qBittorrent | 下載同做種狀態 |
 | Notion | 意圖、狀態、Context、`.torrent` 附件 |
-| tinyMediaManager | 可選手動 metadata／artwork enrichment |
+| 手動 scraper（用戶自選工具） | 可選手動 metadata／artwork enrichment |
 | Jellyfin | 可選 library scan 同播放驗證 |
 
 ## Flowchart
@@ -147,8 +147,8 @@ flowchart TD
     E7[入口：candidate 已驗證或 done request] --> DONE
     DONE --> POST{Done 後可選工作？}
     POST -->|沒有| END[出口：done]
-    POST -->|TMM| TMM[用戶手動執行 TMM]
-    TMM --> JF[可選 Jellyfin scan]
+    POST -->|scrape| SC[用戶手動執行 scraper]
+    SC --> JF[可選 Jellyfin scan]
     POST -->|只做 Jellyfin| JF
     JF --> END
 ```
@@ -166,7 +166,7 @@ Entries:
 | `deploy new` | 新 series／movie candidate 已通過驗證 | Candidate path；不存在嘅 destination | Rename candidate 入 library |
 | `deploy replace` | 已有 series candidate 已通過驗證 | Target show；scope；用戶批准 | 繼承、backup、swap（語義見 §Deploy） |
 | `done` | Candidate 已驗證並放入 library | Verify report；最終路徑 | `task sync` 應用 `done` |
-| `post-done` | 用戶要做 metadata 或 library scan | TMM 確認或 Jellyfin config | 執行可選手動／自動步驟 |
+| `post-done` | 用戶要做 metadata 或 library scan | 手動 scrape 確認或 Jellyfin config | 執行可選手動／自動步驟 |
 
 Exits:
 
@@ -182,8 +182,8 @@ Exits:
 | `BLOCK_VERIFY` | Candidate video／NFO 驗證失敗 | `blocked` | 重跑 organize 或修正 mapping |
 | `WAIT_REPLACE` | Replacement scope／target 未批准 | `verifying` | 用戶批准 replacement |
 | `BLOCK_RENAME` | Promote／replace rename 失敗 | `blocked` | 需要時 restore backup；重試 |
-| `DONE` | 檔案整理完成 | `done` | 可選 TMM／Jellyfin |
-| `POST_DONE` | TMM／Jellyfin 已完成 | `done` | 不需要 |
+| `DONE` | 檔案整理完成 | `done` | 可選手動 scrape／Jellyfin |
+| `POST_DONE` | 手動 scrape／Jellyfin 已完成 | `done` | 不需要 |
 
 判斷條件（qBit 完成條件、匹配規則、整理規則、TMDB 規則、Done 條件）
 喺 `SKILL.md` 各節 — 呢度唔重複。
@@ -233,7 +233,7 @@ media-curator qbittorrent list
 media-curator qbittorrent list --complete
 media-curator qbittorrent export <hash> <path>
 media-curator qbittorrent files <hash>
-media-curator status --source job --job-root <job-root>
+media-curator status --source job --runtime-root <runtime-root>
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
@@ -290,7 +290,7 @@ Commands and endpoints:
 | `notion set-status <page-id> downloading\|organizing\|verifying` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
 | `notion set-context <page-id> --file <context-file>` | `PATCH /v1/pages/{page-id}`, `Context` rich text | whole `Context` block |
 | `notion attach-torrent <page-id> <torrent-file>` | file upload, then `PATCH /v1/pages/{page-id}`, `Torrent 檔案` | one `.torrent`, max 20 MB |
-| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row, after dry-run + user approval (decision #10) |
+| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row, after dry-run + user approval  |
 | `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select | evidence status |
 
 `task sync` safe transitions:
@@ -301,7 +301,7 @@ Commands and endpoints:
 | Job `done` + verification passed + row not `blocked`/`done` | `done` |
 | qBit `error`/`missingFiles` + row not `blocked`/`done` | `blocked` |
 | `blocked` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
-| Missing row or torrent | Zero matches: report facts + row-creation proposal, stop until user decides (decision #10). Multiple matches: ask, stop. Never create a row silently |
+| Missing row or torrent | Zero matches: report facts + row-creation proposal, stop until user decides . Multiple matches: ask, stop. Never create a row silently |
 | Notion `done` | Never overwritten |
 
 Context block — `notion set-context` replaces the entire `Context` property
@@ -322,13 +322,12 @@ Last result:
 
 Do not overwrite `備注`. The agent does not create a row silently. Zero-match
 torrents get a row-creation proposal and proceed only after explicit user
-approval（decision #10，已實現：`notion row-create`）.
+approval via `notion row-create`.
 
-### tinyMediaManager
+### Manual scraper
 
-- Manual only.
-- Do not call its API.
-- Optional after `done`.
+- User-run metadata tool, optional after `done`. The CLI never calls it.
+- NFOs already carry the authoritative season and episode numbers, so a scraper pass cannot renumber the release.
 
 ### Jellyfin
 
@@ -345,7 +344,7 @@ Supported execution:
 - Windows, macOS, or Linux agent hosts.
 
 Required paths: `source_path`, `staging_root`, `candidate_root` (outside the
-active Jellyfin library), `library_root`, `job_root` — see `formats.md`.
+active Jellyfin library), `library_root`, `runtime_root` — see `formats.md`.
 
 Notion setup: REST per §Services. Share database
 `428494c3-1912-81c9-bc35-000b5d0b5b22` with the integration or reads and
@@ -459,7 +458,7 @@ Full torrent-content × existing-media judgement lives in `analysis.md`
 | Single new media, target does not exist | `task deploy new` |
 | Existing media, different release group | `task deploy replace` after explicit approval |
 | Existing media, minor update or additional files | Manual (matrix group 5) — present diff, ask intent, record in `Context` |
-| Season folder missing on target | Pure add via `deploy replace --scope season` (decision #2) |
+| Season folder missing on target | Pure add via `deploy replace --scope season`  |
 | Finished multi-episode collection | One staging root with per-file mapping |
 | Active / on-air RSS | Blocked — wait for the collection to finish |
 | One torrent with multiple TV seasons | Season-by-season replace, or series scope with explicit approval |
@@ -480,8 +479,8 @@ asks.
 | `downloading`, qBit errored or torrent missing | `task sync` (writes `blocked` on evidence). Report the evidence |
 | qBit complete, no `downloading` row matches | Propose `notion row-create` with the facts. Ask first |
 | Multiple candidate matches | Ask the user which row or torrent to use |
-| `downloaded`, staging present | Map episodes (§5 of SKILL.md) |
-| `organizing`, candidate organized | `task verify` (§6–8 of SKILL.md) |
-| `verifying`, verify passed | Deploy with approval (§9 of SKILL.md) |
+| `downloaded`, staging present | Map episodes (SKILL.md Stages 4) |
+| `organizing`, candidate organized | `task verify` (SKILL.md Stages 5) |
+| `verifying`, verify passed | Deploy with approval (SKILL.md Stages 6) |
 | `blocked` | Report the evidence. Ask what to do |
-| `done` | Nothing to do. Offer optional TMM or Jellyfin steps |
+| `done` | Nothing to do. Offer optional manual scrape or Jellyfin steps |

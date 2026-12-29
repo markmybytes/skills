@@ -1,4 +1,4 @@
-"""Structural and smoke tests for the synthetic fixture trees (status.md Part 2)."""
+"""Structural and smoke tests for the synthetic fixture trees."""
 
 from __future__ import annotations
 

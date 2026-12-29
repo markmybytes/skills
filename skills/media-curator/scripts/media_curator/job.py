@@ -3,7 +3,7 @@
 The schema is fixed: every job carries ``REQUIRED_KEYS``, gains
 ``OPTIONAL_KEYS`` as a run progresses, and has its timestamps managed here.
 Unknown keys are rejected so a typo never silently lands in state. Legacy
-``media_root``/``source`` files are migrated to ``job_root`` and
+``media_root``/``source`` files are migrated to ``runtime_root`` and
 ``source_path`` on load; nothing else is aliased.
 """
 
@@ -21,7 +21,7 @@ from typing import Any
 REQUIRED_KEYS = (
     "job_id",
     "stage",
-    "job_root",
+    "runtime_root",
     "staging_root",
     "library_root",
     "notion_page_id",
@@ -50,7 +50,7 @@ HISTORY_LIMIT = 50
 STAGE_RANKS = {"download": 0, "stage": 1, "organize": 2, "verify": 3, "done": 4}
 
 _TIMESTAMP_KEYS = ("created_at", "updated_at")
-_ALIASES = (("media_root", "job_root"), ("source", "source_path"))
+_ALIASES = (("media_root", "runtime_root"), ("source", "source_path"))
 
 
 def _timestamp() -> str:
@@ -237,7 +237,7 @@ def merge(
     *,
     notion_page_id: str,
     qbit_hash: str,
-    job_root: str | Path,
+    runtime_root: str | Path,
     staging_root: str | Path,
     library_root: str | Path,
     qbit_name: str | None = None,
@@ -265,7 +265,7 @@ def merge(
         if existing and existing != value:
             raise ValueError(f"Job {target} is already bound to {key} {existing!r}, not {value!r}")
     resolved = {
-        "job_root": _resolved_root("job_root", job_root),
+        "runtime_root": _resolved_root("runtime_root", runtime_root),
         "staging_root": _resolved_root("staging_root", staging_root),
         "library_root": _resolved_root("library_root", library_root),
     }
@@ -294,7 +294,7 @@ def bind(
     *,
     notion_page_id: str,
     qbit_hash: str,
-    job_root: str | Path,
+    runtime_root: str | Path,
     staging_root: str | Path,
     library_root: str | Path,
     qbit_name: str | None = None,
@@ -307,7 +307,7 @@ def bind(
         path,
         notion_page_id=notion_page_id,
         qbit_hash=qbit_hash,
-        job_root=job_root,
+        runtime_root=runtime_root,
         staging_root=staging_root,
         library_root=library_root,
         qbit_name=qbit_name,

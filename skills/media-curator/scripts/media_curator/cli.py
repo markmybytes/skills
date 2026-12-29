@@ -64,36 +64,44 @@ def _add_preflight_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--job", type=Path)
-    parser.add_argument("--job-root", type=Path)
-    parser.add_argument("--stage")
-    parser.add_argument("--notion-status")
-    parser.add_argument("--qbit-state")
+    parser.add_argument("--job", type=Path, help="Job JSON file (optional)")
+    parser.add_argument("--runtime-root", type=Path, help="Runtime data root directory (optional)")
+    parser.add_argument("--stage", help="Filter jobs by stage (optional)")
+    parser.add_argument("--notion-status", help="Filter Notion rows by 狀態 value (optional)")
+    parser.add_argument("--qbit-state", help="Filter torrents by qBittorrent state (optional)")
     parser.add_argument(
         "--source",
         choices=("all", "notion", "qbittorrent", "job"),
         default="all",
+        help="Sources to query: all, notion, qbittorrent, or job (default: all, optional)",
     )
 
 
 def _add_task_sync_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--job", type=Path)
-    parser.add_argument("--job-root", type=Path)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--job", type=Path, help="Job JSON file (optional)")
+    parser.add_argument("--runtime-root", type=Path, help="Runtime data root directory (optional)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_inventory_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("path", type=Path)
+    parser.add_argument("path", type=Path, help="Directory to inventory (required)")
 
 
 def _add_qbit_list_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--hash", action="append", default=[])
-    parser.add_argument("--complete", action="store_true", help="Only complete torrents")
+    parser.add_argument(
+        "--hash",
+        action="append",
+        default=[],
+        help="Torrent info hash to match, repeatable (optional)",
+    )
+    parser.add_argument("--complete", action="store_true", help="Only complete torrents (optional)")
 
 
 def _add_qbit_export_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("hash")
-    parser.add_argument("destination", type=Path)
+    parser.add_argument("hash", help="Torrent info hash (required)")
+    parser.add_argument("destination", type=Path, help="Output .torrent file path (required)")
 
 
 def _positive_int(value: str) -> int:
@@ -146,77 +154,121 @@ def _group_library_roots(items: Sequence[tuple[str, Path]]) -> dict[str, list[Pa
 
 
 def _add_init_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--job-root", type=Path, required=True)
+    parser.add_argument(
+        "--runtime-root", type=Path, required=True, help="Runtime data root directory (required)"
+    )
     parser.add_argument(
         "--library-root",
         action="append",
         default=[],
         type=_parse_library_root,
         metavar="KEY=VALUE",
-        help="Library parent as KEY=VALUE (repeatable)",
+        help="Library parent as KEY=VALUE, repeatable (optional)",
     )
-    parser.add_argument("--live", action="store_true")
+    parser.add_argument(
+        "--live", action="store_true", help="Run live Notion and qBittorrent pings (optional)"
+    )
 
 
 def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--status")
-    parser.add_argument("--destination", type=_non_empty)
-    parser.add_argument("--limit", type=_positive_int, default=100)
+    parser.add_argument("--status", help="Filter rows by 狀態 value (optional)")
+    parser.add_argument(
+        "--destination", type=_non_empty, help="Filter rows by Destination value (optional)"
+    )
+    parser.add_argument(
+        "--limit",
+        type=_positive_int,
+        default=100,
+        help="Maximum rows to return (default: 100, optional)",
+    )
 
 
 def _add_notion_set_status_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("page_id")
-    parser.add_argument("status", choices=NOTION_STATUS_CHOICES)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("page_id", help="Notion page id (required)")
+    parser.add_argument("status", choices=NOTION_STATUS_CHOICES, help="New 狀態 value (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_notion_set_context_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("page_id")
-    parser.add_argument("--file", dest="context_file", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("page_id", help="Notion page id (required)")
+    parser.add_argument(
+        "--file",
+        dest="context_file",
+        type=Path,
+        required=True,
+        help="File with the full Context block (required)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_notion_attach_torrent_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("page_id")
-    parser.add_argument("torrent_file", type=Path)
-    parser.add_argument("--property", default=TORRENT_PROPERTY)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("page_id", help="Notion page id (required)")
+    parser.add_argument("torrent_file", type=Path, help="Path to the .torrent file (required)")
+    parser.add_argument(
+        "--property", default=TORRENT_PROPERTY, help="Target Notion files property (optional)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_notion_row_create_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--destination", type=_non_empty, required=True)
-    parser.add_argument("--season", type=int)
-    parser.add_argument("--year", type=int)
-    parser.add_argument("--tmdb-id", type=int)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--title", required=True, help="Row title (required)")
+    parser.add_argument(
+        "--destination", type=_non_empty, required=True, help="Destination select value (required)"
+    )
+    parser.add_argument("--season", type=int, help="Season number (optional)")
+    parser.add_argument("--year", type=int, help="Release year (optional)")
+    parser.add_argument("--tmdb-id", type=int, help="TMDB id (optional)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_qbit_files_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("hash")
+    parser.add_argument("hash", help="Torrent info hash (required)")
 
 
 def _add_diff_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("a_root", type=Path)
-    parser.add_argument("b_root", type=Path)
+    parser.add_argument("a_root", type=Path, help="First directory tree (required)")
+    parser.add_argument("b_root", type=Path, help="Second directory tree (required)")
 
 
 def _add_probe_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("file", type=Path)
+    parser.add_argument("file", type=Path, help="Media file to probe (required)")
 
 
 def _add_frames_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("file", type=Path)
-    parser.add_argument("--at", type=_frame_positions, default=_frame_positions("25,50,75"))
-    parser.add_argument("--out", type=Path)
-    parser.add_argument("--runtime", type=float)
+    parser.add_argument("file", type=Path, help="Video file to extract frames from (required)")
+    parser.add_argument(
+        "--at",
+        type=_frame_positions,
+        default=_frame_positions("25,50,75"),
+        help="Comma-separated frame percentages, 1-100 (default: 25,50,75, optional)",
+    )
+    parser.add_argument(
+        "--out", type=Path, help="JPEG output directory (optional; defaults to a temp dir)"
+    )
+    parser.add_argument(
+        "--runtime", type=float, help="Runtime in seconds to override probe (optional)"
+    )
 
 
 def _add_finalize_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--candidate-root", type=Path, required=True)
-    parser.add_argument("--destination-root", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--candidate-root", type=Path, required=True, help="Candidate directory (required)"
+    )
+    parser.add_argument(
+        "--destination-root", type=Path, required=True, help="Library destination (required)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the state without writing (optional)"
+    )
 
 
 def _add_stage_args(parser: argparse.ArgumentParser) -> None:
@@ -224,127 +276,203 @@ def _add_stage_args(parser: argparse.ArgumentParser) -> None:
         "--source-path",
         type=Path,
         required=True,
-        help="CLI-readable source path to stage from",
+        help="CLI-readable source path to stage from (required)",
     )
-    parser.add_argument("--staging-root", type=Path, required=True)
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--staging-root", type=Path, required=True, help="Media-side staging root (required)"
+    )
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_bind_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--notion-page", required=True)
-    parser.add_argument("--qbit-hash", required=True)
-    parser.add_argument("--job-root", type=Path, required=True)
-    parser.add_argument("--staging-root", type=Path)
-    parser.add_argument("--library-root", type=Path, required=True)
-    parser.add_argument("--qbit-name")
+    parser.add_argument("--notion-page", required=True, help="Notion page id (required)")
+    parser.add_argument("--qbit-hash", required=True, help="qBittorrent info hash (required)")
     parser.add_argument(
-        "--source-path",
-        help="CLI-readable source path for staging",
+        "--runtime-root", type=Path, required=True, help="Runtime data root directory (required)"
     )
-    parser.add_argument("--tmdb-id", type=int)
-    parser.add_argument("--job-suffix", type=_job_suffix)
-    parser.add_argument("--job", type=Path)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--staging-root",
+        type=Path,
+        help="Media-side staging root (optional; derives under the runtime root)",
+    )
+    parser.add_argument(
+        "--library-root", type=Path, required=True, help="Library parent directory (required)"
+    )
+    parser.add_argument("--qbit-name", help="Torrent name (optional)")
+    parser.add_argument("--source-path", help="CLI-readable source path for staging (optional)")
+    parser.add_argument("--tmdb-id", type=int, help="TMDB id (optional)")
+    parser.add_argument(
+        "--job-suffix",
+        type=_job_suffix,
+        help="Job id suffix, lowercase letters/digits with hyphens, max 16 chars (optional)",
+    )
+    parser.add_argument(
+        "--job", type=Path, help="Job JSON file (optional; defaults under the runtime root)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_split_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging_root", type=Path)
-    parser.add_argument("--plan", type=Path, required=True)
-    parser.add_argument("--copy", action="store_true")
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("staging_root", type=Path, help="Staging root to split (required)")
+    parser.add_argument("--plan", type=Path, required=True, help="Split plan JSON file (required)")
+    parser.add_argument(
+        "--copy", action="store_true", help="Copy files instead of moving them (optional)"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_subtitles_resolve_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging_root", type=Path)
-    parser.add_argument("--plan", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "staging_root", type=Path, help="Staging root holding the subtitles (required)"
+    )
+    parser.add_argument("--plan", type=Path, required=True, help="Rename plan JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_subtitles_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging_root", type=Path)
-    parser.add_argument("candidate_root", type=Path)
-    parser.add_argument("--mapping", type=Path, required=True)
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "staging_root", type=Path, help="Staging root with subtitle sidecars (required)"
+    )
+    parser.add_argument(
+        "candidate_root", type=Path, help="Organized candidate directory (required)"
+    )
+    parser.add_argument(
+        "--mapping", type=Path, required=True, help="Episode map JSON file (required)"
+    )
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_organize_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging_root", type=Path)
-    parser.add_argument("organize_root", type=Path)
-    parser.add_argument("--mapping", type=Path, required=True)
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--force-nfo", action="store_true")
-    parser.add_argument("--no-nfo", action="store_true", help="Skip NFO generation")
+    parser.add_argument("staging_root", type=Path, help="Staging root to organize (required)")
+    parser.add_argument(
+        "organize_root", type=Path, help="Series output parent directory (required)"
+    )
+    parser.add_argument(
+        "--mapping", type=Path, required=True, help="Episode map JSON file (required)"
+    )
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
+    parser.add_argument(
+        "--force-nfo", action="store_true", help="Regenerate existing NFO files (optional)"
+    )
+    parser.add_argument("--no-nfo", action="store_true", help="Skip NFO generation (optional)")
     parser.add_argument(
         "--transfer",
         choices=("move", "copy"),
         default="move",
+        help="Transfer mode: move or copy (default: move, optional)",
     )
 
 
 def _add_organize_movie_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging_root", type=Path)
-    parser.add_argument("candidate_root", type=Path)
-    parser.add_argument("--folder-name", required=True)
-    parser.add_argument("--job", type=Path, required=True)
+    parser.add_argument("staging_root", type=Path, help="Staging root to organize (required)")
+    parser.add_argument(
+        "candidate_root", type=Path, help="Movie library parent directory (required)"
+    )
+    parser.add_argument("--folder-name", required=True, help="Movie folder name (required)")
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
     parser.add_argument(
         "--main-video",
         default=None,
         help="exact filename of the main video; required when the staging "
-        "tree holds several videos, ignored with a single video",
+        "tree holds several videos, ignored with a single video (optional)",
     )
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_subtitles_movie_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("staging_root", type=Path)
-    parser.add_argument("candidate_root", type=Path)
-    parser.add_argument("--folder-name", required=True)
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "staging_root", type=Path, help="Staging root with subtitle sidecars (required)"
+    )
+    parser.add_argument(
+        "candidate_root", type=Path, help="Movie library parent directory (required)"
+    )
+    parser.add_argument("--folder-name", required=True, help="Movie folder name (required)")
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_nfo_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("candidate_root", type=Path)
-    parser.add_argument("--mapping", type=Path, required=True)
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--force", action="store_true")
+    parser.add_argument("candidate_root", type=Path, help="Candidate directory (required)")
+    parser.add_argument(
+        "--mapping", type=Path, required=True, help="Episode map JSON file (required)"
+    )
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="Overwrite mismatched NFO files (optional)"
+    )
 
 
 def _add_verify_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("candidate_root", type=Path)
-    parser.add_argument("--mapping", type=Path, required=True)
-    parser.add_argument("--job", type=Path, required=True)
+    parser.add_argument("candidate_root", type=Path, help="Candidate directory (required)")
+    parser.add_argument(
+        "--mapping", type=Path, required=True, help="Episode map JSON file (required)"
+    )
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
 
 
 def _add_verify_movie_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("candidate_root", type=Path)
-    parser.add_argument("--folder-name", required=True)
-    parser.add_argument("--job", type=Path, required=True)
+    parser.add_argument(
+        "candidate_root", type=Path, help="Movie library parent directory (required)"
+    )
+    parser.add_argument("--folder-name", required=True, help="Movie folder name (required)")
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
 
 
 def _add_promote_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--candidate-root", type=Path, required=True)
-    parser.add_argument("--destination-root", type=Path, required=True)
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--candidate-root", type=Path, required=True, help="Candidate directory (required)"
+    )
+    parser.add_argument(
+        "--destination-root", type=Path, required=True, help="Library destination (required)"
+    )
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _add_replace_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--candidate-root", type=Path, required=True)
-    parser.add_argument("--target-root", type=Path, required=True)
-    parser.add_argument("--scope", choices=("series", "season"), required=True)
-    parser.add_argument("--season", type=int)
+    parser.add_argument(
+        "--candidate-root", type=Path, required=True, help="Candidate directory (required)"
+    )
+    parser.add_argument(
+        "--target-root", type=Path, required=True, help="Existing show directory (required)"
+    )
+    parser.add_argument(
+        "--scope", choices=("series", "season"), required=True, help="Replacement scope (required)"
+    )
+    parser.add_argument("--season", type=int, help="Season number for season scope (optional)")
     parser.add_argument(
         "--delete",
         action="store_true",
-        help="--delete deletes nothing; target-unique files are moved into the backup",
+        help="--delete deletes nothing; target-unique files are moved into the backup (optional)",
     )
-    parser.add_argument("--job", type=Path, required=True)
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
 
 
 def _leaf(
@@ -355,7 +483,7 @@ def _leaf(
     handler: Handler,
 ) -> argparse.ArgumentParser:
     parser: argparse.ArgumentParser = subparsers.add_parser(
-        name, help=help_text, allow_abbrev=False
+        name, help=help_text, description=help_text, allow_abbrev=False
     )
     add_arguments(parser)
     parser.set_defaults(handler=handler)
@@ -369,13 +497,15 @@ def build_parser() -> argparse.ArgumentParser:
         description="Deterministic media organization worker",
         allow_abbrev=False,
     )
-    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument(
+        "--version", action="version", version=__version__, help="Show the version and exit"
+    )
     subparsers = parser.add_subparsers(dest="command")
 
     _leaf(
         subparsers,
         "preflight",
-        "Check this host's job-root setup (read-only)",
+        "Check this host's runtime data root setup (read-only)",
         _add_preflight_args,
         _run_preflight,
     )
@@ -399,7 +529,10 @@ def build_parser() -> argparse.ArgumentParser:
     _leaf(subparsers, "frames", "Extract JPEG frames from a video", _add_frames_args, _run_frames)
 
     qbittorrent = subparsers.add_parser(
-        "qbittorrent", help="qBittorrent source commands", allow_abbrev=False
+        "qbittorrent",
+        help="qBittorrent source commands",
+        description="qBittorrent source commands",
+        allow_abbrev=False,
     )
     qbit_sub = qbittorrent.add_subparsers(dest="action", required=True)
     _leaf(qbit_sub, "list", "List torrents as JSON", _add_qbit_list_args, _run_qbit_list)
@@ -408,7 +541,12 @@ def build_parser() -> argparse.ArgumentParser:
         qbit_sub, "files", "List a torrent's files as JSON", _add_qbit_files_args, _run_qbit_files
     )
 
-    notion = subparsers.add_parser("notion", help="Notion source commands", allow_abbrev=False)
+    notion = subparsers.add_parser(
+        "notion",
+        help="Notion source commands",
+        description="Notion source commands",
+        allow_abbrev=False,
+    )
     notion_sub = notion.add_subparsers(dest="action", required=True)
     _leaf(notion_sub, "list", "List Notion rows as JSON", _add_notion_list_args, _run_notion_list)
     _leaf(
@@ -440,7 +578,9 @@ def build_parser() -> argparse.ArgumentParser:
         _run_notion_row_create,
     )
 
-    task = subparsers.add_parser("task", help="Curation task steps", allow_abbrev=False)
+    task = subparsers.add_parser(
+        "task", help="Curation task steps", description="Curation task steps", allow_abbrev=False
+    )
     task_sub = task.add_subparsers(dest="action", required=True)
     _leaf(task_sub, "sync", "Sync Notion status from jobs", _add_task_sync_args, _run_task_sync)
     _leaf(task_sub, "stage", "Copy qBit content to media staging", _add_stage_args, _run_stage)
@@ -455,7 +595,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     organize = task_sub.add_parser(
-        "organize", help="Place a release into a library", allow_abbrev=False
+        "organize",
+        help="Place a release into a library",
+        description="Place a release into a library",
+        allow_abbrev=False,
     )
     organize_sub = organize.add_subparsers(dest="kind", required=True)
     _leaf(organize_sub, "series", "Place mapped episodes", _add_organize_args, _run_organize)
@@ -468,7 +611,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     subtitles = task_sub.add_parser(
-        "subtitles", help="Place staged subtitle sidecars", allow_abbrev=False
+        "subtitles",
+        help="Place staged subtitle sidecars",
+        description="Place staged subtitle sidecars",
+        allow_abbrev=False,
     )
     subtitles_sub = subtitles.add_subparsers(dest="kind", required=True)
     _leaf(
@@ -493,7 +639,12 @@ def build_parser() -> argparse.ArgumentParser:
         _run_subtitles_resolve,
     )
 
-    verify = task_sub.add_parser("verify", help="Verify library contents", allow_abbrev=False)
+    verify = task_sub.add_parser(
+        "verify",
+        help="Verify library contents",
+        description="Verify library contents",
+        allow_abbrev=False,
+    )
     verify_sub = verify.add_subparsers(dest="kind", required=True)
     _leaf(
         verify_sub, "series", "Verify mapped paths and NFO contents", _add_verify_args, _run_verify
@@ -502,7 +653,9 @@ def build_parser() -> argparse.ArgumentParser:
         verify_sub, "movie", "Verify one organized movie", _add_verify_movie_args, _run_verify_movie
     )
 
-    deploy = task_sub.add_parser("deploy", help="Publish a candidate", allow_abbrev=False)
+    deploy = task_sub.add_parser(
+        "deploy", help="Publish a candidate", description="Publish a candidate", allow_abbrev=False
+    )
     deploy_sub = deploy.add_subparsers(dest="kind", required=True)
     _leaf(deploy_sub, "new", "Move a new candidate into a library", _add_promote_args, _run_promote)
     _leaf(
@@ -524,8 +677,8 @@ def _dotenv_paths() -> list[Path]:
 
     Never a path inside the skill package: upgrades replace the package, so
     user-owned config must live outside it (D25). The shared
-    ``<job_root>/.media-curator/.env`` follows the per-host home file so
-    ``MC_JOB_ROOT`` from the home file resolves it.
+    ``<runtime_root>/.media-curator/.env`` follows the per-host home file so
+    ``MC_RUNTIME_ROOT`` from the home file resolves it.
     """
     explicit = os.environ.get("MC_ENV_FILE")
     candidates: list[Path] = []
@@ -535,9 +688,9 @@ def _dotenv_paths() -> list[Path]:
     home_env = init_mod.home_env_path()
     if home_env is not None:
         candidates.append(home_env)
-    job_root = os.environ.get("MC_JOB_ROOT")
-    if job_root:
-        candidates.append(Path(job_root) / ".media-curator" / ".env")
+    runtime_root = os.environ.get("MC_RUNTIME_ROOT")
+    if runtime_root:
+        candidates.append(Path(runtime_root) / ".media-curator" / ".env")
     return candidates
 
 
@@ -570,9 +723,9 @@ def _load_dotenv() -> None:
     for path in _dotenv_paths():
         loaded.append(path)
         _load_dotenv_file(path)
-    job_root = os.environ.get("MC_JOB_ROOT")
-    if job_root:
-        share = Path(job_root) / ".media-curator" / ".env"
+    runtime_root = os.environ.get("MC_RUNTIME_ROOT")
+    if runtime_root:
+        share = Path(runtime_root) / ".media-curator" / ".env"
         if share not in loaded:
             _load_dotenv_file(share)
 
@@ -806,11 +959,11 @@ def _run_frames(args: argparse.Namespace) -> int:
     return 0
 
 
-def _job_root(args: argparse.Namespace) -> Path | None:
-    explicit: Path | None = args.job_root
+def _runtime_root(args: argparse.Namespace) -> Path | None:
+    explicit: Path | None = args.runtime_root
     if explicit is not None:
         return explicit
-    env_root: str | None = os.environ.get("MC_JOB_ROOT")
+    env_root: str | None = os.environ.get("MC_RUNTIME_ROOT")
     if not env_root:
         return None
     return Path(env_root)
@@ -865,12 +1018,12 @@ def _run_status(args: argparse.Namespace) -> int:
         except ValueError as exc:
             source_errors.append(str(exc))
 
-    job_root = _job_root(args)
-    if args.source in ("all", "job") and args.job is None and job_root is None:
-        source_errors.append("job source requires --job, --job-root or MC_JOB_ROOT")
+    runtime_root = _runtime_root(args)
+    if args.source in ("all", "job") and args.job is None and runtime_root is None:
+        source_errors.append("job source requires --job, --runtime-root or MC_RUNTIME_ROOT")
 
     status_args: dict[str, Any] = {
-        "job_root": job_root,
+        "runtime_root": runtime_root,
         "job_path": args.job,
         "stage": args.stage,
         "notion_status": args.notion_status,
@@ -914,7 +1067,7 @@ def _run_init(args: argparse.Namespace) -> int:
                 qbit_client = None
                 build_errors.append(f"qBittorrent client not built: {exc}")
     report = init_mod.run_init(
-        args.job_root,
+        args.runtime_root,
         _group_library_roots(args.library_root),
         live=args.live,
         notion_client=notion_client,
@@ -935,9 +1088,9 @@ def _run_task_sync(args: argparse.Namespace) -> int:
         )
         if not os.environ.get(name)
     ]
-    job_root = _job_root(args)
-    if args.job is None and job_root is None:
-        source_errors.append("job source requires --job, --job-root or MC_JOB_ROOT")
+    runtime_root = _runtime_root(args)
+    if args.job is None and runtime_root is None:
+        source_errors.append("job source requires --job, --runtime-root or MC_RUNTIME_ROOT")
     if source_errors:
         _emit({"errors": source_errors})
         return 1
@@ -946,7 +1099,7 @@ def _run_task_sync(args: argparse.Namespace) -> int:
     data_source_id = _notion_data_source_id()
     qbit_client = _qbit_client()
     report = collect_status(
-        job_root=job_root,
+        runtime_root=runtime_root,
         job_path=args.job,
         notion_client=notion_client,
         qbit_client=qbit_client,
@@ -1084,17 +1237,17 @@ def _run_stage(args: argparse.Namespace) -> int:
 
 def _run_bind(args: argparse.Namespace) -> int:
     job_id = job.job_id_for(args.qbit_hash, args.job_suffix)
-    resolved_job_root = Path(args.job_root).expanduser().resolve()
+    resolved_runtime_root = Path(args.runtime_root).expanduser().resolve()
     job_path: Path | None = args.job
     if job_path is None:
-        job_path = resolved_job_root / ".media-curator" / "jobs" / job_id / "job.json"
+        job_path = resolved_runtime_root / ".media-curator" / "jobs" / job_id / "job.json"
     staging_root: Path | None = args.staging_root
     if staging_root is None:
-        staging_root = resolved_job_root / ".media-curator" / "staging" / job_id
+        staging_root = resolved_runtime_root / ".media-curator" / "staging" / job_id
     fields: dict[str, Any] = {
         "notion_page_id": args.notion_page,
         "qbit_hash": args.qbit_hash,
-        "job_root": args.job_root,
+        "runtime_root": args.runtime_root,
         "staging_root": staging_root,
         "library_root": args.library_root,
         "qbit_name": args.qbit_name,
