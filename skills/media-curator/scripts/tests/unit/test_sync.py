@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from media_curator.services.notion import NotionError
+from media_curator import job as job_state
+from media_curator import sync as sync_module
+from media_curator.services.notion import NotionError, rich_text
 from media_curator.status import StatusReport
 from media_curator.sync import SyncReport, sync_status
 
@@ -19,27 +22,27 @@ class _FakeNotion:
         self,
         fail_pages: set[str] | None = None,
         *,
-        context: str = "",
+        torrent_names: str = "",
         fail_get_pages: set[str] | None = None,
-        fail_context_pages: set[str] | None = None,
+        fail_torrent_pages: set[str] | None = None,
     ) -> None:
         self.updates: list[dict[str, Any]] = []
         self.fail_pages = fail_pages or set()
-        self.context = context
+        self.torrent_names = torrent_names
         self.fail_get_pages = fail_get_pages or set()
-        self.fail_context_pages = fail_context_pages or set()
+        self.fail_torrent_pages = fail_torrent_pages or set()
 
     def get_page(self, page_id: str) -> dict[str, Any]:
         if page_id in self.fail_get_pages:
             raise NotionError(f"read denied {page_id}")
-        items = [{"plain_text": self.context}] if self.context else []
-        return {"id": page_id, "properties": {"Context": {"rich_text": items}}}
+        items = [{"plain_text": self.torrent_names}] if self.torrent_names else []
+        return {"id": page_id, "properties": {"Torrent 名稱": {"rich_text": items}}}
 
     def update_page_properties(self, page_id: str, properties: dict[str, Any]) -> dict[str, Any]:
         if page_id in self.fail_pages:
             raise NotionError(f"denied {page_id}")
-        if page_id in self.fail_context_pages and "Context" in properties:
-            raise NotionError(f"context denied {page_id}")
+        if page_id in self.fail_torrent_pages and "Torrent 名稱" in properties:
+            raise NotionError(f"torrent name denied {page_id}")
         self.updates.append({"page_id": page_id, "properties": properties})
         return {"id": page_id}
 
@@ -51,15 +54,48 @@ def _job(
     page_id: str | None = "p1",
     torrent_hash: str | None = "h1",
     verify_status: str | None = None,
+    qbit_name: str | None = None,
+    runtime_root: str = "/media",
 ) -> dict[str, Any]:
-    return {
+    data: dict[str, Any] = {
         "job_id": job_id,
         "stage": stage,
-        "runtime_root": "/media",
+        "runtime_root": runtime_root,
         "notion_page_id": page_id,
         "qbit_hash": torrent_hash,
         "verify_status": verify_status,
     }
+    if qbit_name is not None:
+        data["qbit_name"] = qbit_name
+    return data
+
+
+def _write_job(
+    root: Path,
+    job_id: str,
+    *,
+    page_id: str = "p1",
+    torrent_hash: str = "h1",
+    stage: str = "download",
+    verify_status: str | None = None,
+    qbit_name: str | None = None,
+) -> tuple[dict[str, Any], Path]:
+    data: dict[str, Any] = {
+        "job_id": job_id,
+        "stage": stage,
+        "runtime_root": str(root),
+        "staging_root": str(root / "staging"),
+        "library_root": str(root / "library"),
+        "notion_page_id": page_id,
+        "qbit_hash": torrent_hash,
+    }
+    if verify_status is not None:
+        data["verify_status"] = verify_status
+    if qbit_name is not None:
+        data["qbit_name"] = qbit_name
+    path = job_state.job_path(root, job_id)
+    job_state.save(path, data)
+    return job_state.load(path), path
 
 
 def _row(page_id: str = "p1", status: str | None = "Downloading") -> dict[str, Any]:
@@ -329,6 +365,89 @@ def test_property_payload_is_select_only() -> None:
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
 
 
+def test_sync_fills_torrent_name_from_job_qbit_name() -> None:
+    client = _FakeNotion()
+    report = _report(
+        jobs=[_job(qbit_name="Release One")],
+        rows=[_row(status="Downloading")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.errors == []
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert client.updates[1]["properties"] == {"Torrent 名稱": rich_text("Release One")}
+
+
+def test_sync_appends_second_job_torrent_name_without_rewriting() -> None:
+    client = _FakeNotion(torrent_names="Release One")
+    report = _report(
+        jobs=[_job(qbit_name="Release Two")],
+        rows=[_row(status="Downloaded")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.errors == []
+    assert client.updates == [
+        {
+            "page_id": "p1",
+            "properties": {"Torrent 名稱": rich_text("Release One\nRelease Two")},
+        }
+    ]
+
+
+def test_sync_torrent_name_rerun_is_noop() -> None:
+    client = _FakeNotion(torrent_names="Release One")
+    report = _report(
+        jobs=[_job(qbit_name="Release One")],
+        rows=[_row(status="Downloaded")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.errors == []
+    assert client.updates == []
+
+
+@pytest.mark.parametrize("failure", ["read", "write"])
+def test_sync_torrent_name_failure_keeps_status_write(failure: str) -> None:
+    client = _FakeNotion(
+        fail_get_pages={"p1"} if failure == "read" else None,
+        fail_torrent_pages={"p1"} if failure == "write" else None,
+    )
+    report = _report(
+        jobs=[_job(qbit_name="Release One")],
+        rows=[_row(status="Downloading")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["Downloaded"]
+    assert len(result.errors) == 1
+    assert "Torrent 名稱" in result.errors[0]
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert len(client.updates) == 1
+
+
+def test_dry_run_does_not_write_torrent_name() -> None:
+    client = _FakeNotion()
+    report = _report(
+        jobs=[_job(qbit_name="Release One")],
+        rows=[_row(status="Downloading")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client, dry_run=True)
+
+    assert [write["to"] for write in result.planned] == ["Downloaded"]
+    assert client.updates == []
+
+
 def test_reverse_mismatch_is_carried_but_not_written() -> None:
     client = _FakeNotion()
     mismatch = {
@@ -407,24 +526,33 @@ def test_done_same_hash_stale_evidence_does_not_downgrade() -> None:
     assert result.skipped[0]["reason"] == "terminal"
 
 
-def _reopen_jobs() -> list[dict[str, Any]]:
-    return [
-        _job(
-            "old",
-            stage="done",
-            page_id="p1",
-            torrent_hash="oldhash000000000000000",
-            verify_status="passed",
-        ),
-        _job("new", stage="download", page_id="p1", torrent_hash="newhashabcdef123456"),
-    ]
+def _reopen_jobs(tmp_path: Path) -> tuple[list[dict[str, Any]], Path]:
+    old_job, _ = _write_job(
+        tmp_path,
+        "old",
+        page_id="p1",
+        torrent_hash="oldhash000000000000000",
+        stage="done",
+        verify_status="passed",
+    )
+    new_job, new_path = _write_job(
+        tmp_path,
+        "new",
+        page_id="p1",
+        torrent_hash="newhashabcdef123456",
+        qbit_name="Release Two",
+    )
+    return [old_job, new_job], new_path
 
 
-def test_release_reopen_incomplete_marks_downloading_and_appends_remark() -> None:
-    client = _FakeNotion(context="Job ID: old")
+def test_release_reopen_incomplete_marks_downloading_and_records_history(
+    tmp_path: Path,
+) -> None:
+    client = _FakeNotion()
+    jobs, new_path = _reopen_jobs(tmp_path)
     new_hash = "newhashabcdef123456"
     report = _report(
-        jobs=_reopen_jobs(),
+        jobs=jobs,
         rows=[_row(status="Done")],
         torrents=[_torrent(new_hash, name="Release Two", state="downloading", complete=False)],
     )
@@ -442,19 +570,25 @@ def test_release_reopen_incomplete_marks_downloading_and_appends_remark() -> Non
     ]
     assert result.applied == result.planned
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloading"}}}
-    assert len(client.updates) == 2
-    context_text = client.updates[1]["properties"]["Context"]["rich_text"][0]["text"]["content"]
-    remark = f"[{date.today().isoformat()}] redownload: newhashabcde (Release Two)"
-    assert context_text == f"Job ID: old\n{remark}"
+    assert client.updates[1]["properties"] == {"Torrent 名稱": rich_text("Release Two")}
+    history = job_state.load(new_path)["history"]
+    assert history[-1]["task"] == "row_reopened"
+    assert history[-1]["detail"] == (
+        f"[{date.today().isoformat()}] re-open: Done row received new hash "
+        "newhashabcde (Release Two)"
+    )
 
 
-def test_release_reopen_complete_marks_downloaded_and_appends_remark() -> None:
+def test_release_reopen_complete_marks_downloaded_and_records_history(
+    tmp_path: Path,
+) -> None:
     client = _FakeNotion()
+    jobs, new_path = _reopen_jobs(tmp_path)
     new_hash = "newhashabcdef123456"
     report = _report(
-        jobs=_reopen_jobs(),
+        jobs=jobs,
         rows=[_row(status="Done")],
-        torrents=[_torrent(new_hash, name="", complete=True)],
+        torrents=[_torrent(new_hash, name="Release Two", complete=True)],
     )
 
     result = sync_status(report, client)
@@ -462,15 +596,19 @@ def test_release_reopen_complete_marks_downloaded_and_appends_remark() -> None:
     assert result.errors == []
     assert [write["to"] for write in result.applied] == ["Downloaded"]
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
-    context_text = client.updates[1]["properties"]["Context"]["rich_text"][0]["text"]["content"]
-    assert context_text == f"[{date.today().isoformat()}] redownload: newhashabcde"
+    history = job_state.load(new_path)["history"]
+    assert history[-1]["detail"] == (
+        f"[{date.today().isoformat()}] re-open: Done row received new hash "
+        "newhashabcde (Release Two)"
+    )
 
 
-def test_release_reopen_dry_run_plans_without_writes() -> None:
+def test_release_reopen_dry_run_plans_without_writes(tmp_path: Path) -> None:
     client = _FakeNotion()
+    jobs, new_path = _reopen_jobs(tmp_path)
     new_hash = "newhashabcdef123456"
     report = _report(
-        jobs=_reopen_jobs(),
+        jobs=jobs,
         rows=[_row(status="Done")],
         torrents=[_torrent(new_hash, complete=False)],
     )
@@ -480,17 +618,22 @@ def test_release_reopen_dry_run_plans_without_writes() -> None:
     assert [write["to"] for write in result.planned] == ["Downloading"]
     assert result.applied == []
     assert client.updates == []
+    assert "history" not in job_state.load(new_path)
 
 
-@pytest.mark.parametrize("failure", ["read", "write"])
-def test_release_reopen_context_failure_keeps_status_write(failure: str) -> None:
-    client = _FakeNotion(
-        fail_get_pages={"p1"} if failure == "read" else None,
-        fail_context_pages={"p1"} if failure == "write" else None,
-    )
+def test_release_reopen_history_failure_keeps_status_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = _FakeNotion()
+    jobs, _ = _reopen_jobs(tmp_path)
     new_hash = "newhashabcdef123456"
+
+    def fail_history(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError("history locked")
+
+    monkeypatch.setattr(sync_module.job_state, "append_history", fail_history)
     report = _report(
-        jobs=_reopen_jobs(),
+        jobs=jobs,
         rows=[_row(status="Done")],
         torrents=[_torrent(new_hash, complete=False)],
     )
@@ -499,9 +642,8 @@ def test_release_reopen_context_failure_keeps_status_write(failure: str) -> None
 
     assert [write["to"] for write in result.applied] == ["Downloading"]
     assert len(result.errors) == 1
-    assert "Context" in result.errors[0]
+    assert "history" in result.errors[0]
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloading"}}}
-    assert len(client.updates) == 1
 
 
 def _multi_jobs() -> list[dict[str, Any]]:
@@ -579,18 +721,25 @@ def test_multi_job_page_incomplete_todo_becomes_downloading() -> None:
     assert [write["to"] for write in result.applied] == ["Downloading"]
 
 
-def test_multi_job_page_reopen_context_lists_every_hash_line() -> None:
+def test_multi_job_page_reopen_records_history_for_every_new_job(tmp_path: Path) -> None:
     client = _FakeNotion()
-    old_hash = "oldhash" + "0" * 9
-    h1 = "newone" + "0" * 10
-    h2 = "newtwo" + "0" * 10
-    jobs = [
-        _job("old", stage="done", page_id="p1", torrent_hash=old_hash, verify_status="passed"),
-        _job("n1", page_id="p1", torrent_hash=h1),
-        _job("n2", page_id="p1", torrent_hash=h2),
-    ]
+    old_job, _ = _write_job(
+        tmp_path,
+        "old",
+        page_id="p1",
+        torrent_hash="oldhash" + "0" * 9,
+        stage="done",
+        verify_status="passed",
+    )
+    n1_job, n1_path = _write_job(
+        tmp_path, "n1", page_id="p1", torrent_hash="newone" + "0" * 10, qbit_name="Part One"
+    )
+    n2_job, n2_path = _write_job(
+        tmp_path, "n2", page_id="p1", torrent_hash="newtwo" + "0" * 10, qbit_name="Part Two"
+    )
+    h1, h2 = n1_job["qbit_hash"], n2_job["qbit_hash"]
     report = _report(
-        jobs=jobs,
+        jobs=[old_job, n1_job, n2_job],
         rows=[_row(status="Done")],
         torrents=[
             _torrent(h1, name="Part One", state="downloading", complete=False),
@@ -602,9 +751,9 @@ def test_multi_job_page_reopen_context_lists_every_hash_line() -> None:
 
     assert result.errors == []
     assert [write["to"] for write in result.applied] == ["Downloading"]
-    context_text = client.updates[1]["properties"]["Context"]["rich_text"][0]["text"]["content"]
-    lines = context_text.splitlines()
-    assert len(lines) == 2
-    assert h1[:12] in lines[0]
-    assert h2[:12] in lines[1]
-    assert lines[0] != lines[1]
+    assert client.updates[1]["properties"] == {"Torrent 名稱": rich_text("Part One\nPart Two")}
+    history1 = job_state.load(n1_path)["history"]
+    history2 = job_state.load(n2_path)["history"]
+    assert h1[:12] in history1[-1]["detail"]
+    assert h2[:12] in history2[-1]["detail"]
+    assert history1[-1]["detail"] != history2[-1]["detail"]

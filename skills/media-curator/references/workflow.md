@@ -13,7 +13,7 @@ next steps). Data shapes: `formats.md`. Judgement: `analysis.md`.
 | `Downloaded` | `download` | `task sync` (evidence) | qBittorrent reports complete |
 | `Organizing` | `stage`→`organize` | `notion set-status` (automatic) | `task organize` run applied |
 | `Verifying` | `organize`→`verify` | `notion set-status` (automatic) | `task verify` passed |
-| `Done` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal |
+| `Done` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal except a new-hash re-open |
 | `Blocked` | any | `task sync` (evidence) | qBittorrent `error` or `missingFiles` only. Cleared by fresh qBittorrent evidence |
 
 Status values use capital letters. No mapping layer exists. `Pending` replaces the
@@ -36,21 +36,31 @@ and `待配對`. No task writes them — leave them in place.
 - `task sync` is the only writer of evidence transitions: `Downloaded`, `Done`,
   `Blocked`. `Blocked` comes ONLY from qBittorrent evidence (`error`,
   `missingFiles`). A filesystem failure — destination conflict, verify failure,
-  rename failure — NEVER writes Notion `Blocked`. Report the failure, ask the
-  user, and record the facts in `Context`.
+  rename failure — NEVER writes Notion `Blocked`. Filesystem failures,
+  partial-download facts, and blocked evidence are report-only. Report them to
+  the user and derive facts from qBit or job state on demand. Write no Notion
+  property beyond statuses and `Torrent 名稱`.
 - `task sync` writes `Done` only when the stage is `done` and verification
-  passed. `Done` is terminal and never downgraded. `Blocked` clears on fresh
-  qBittorrent evidence. `task sync` applies the applicable evidence transition.
+  passed. `Blocked` clears on fresh qBittorrent evidence. `task sync` applies
+  the applicable evidence transition.
+- `Done` is terminal except for a re-release. A NEW hash bound to a `Done` row
+  re-opens the row. `task sync` appends to the NEW job's history:
+  `[YYYY-MM-DD] re-open: Done row received new hash <hash12> (<name>)`. No
+  The flow writes no `Context` property. A `Done` row without a new job never
+  downgrades.
 - A torrent already complete at match time goes `Todo` → `Downloading` at bind,
   then `Downloaded` on the next sync.
 - Multi-torrent row: one row may carry several torrents (split season). Bind one
   job per torrent with a distinct `--job-suffix`. `task sync` aggregates evidence
-  per page: any in-progress → `Downloading`, any error → `Blocked`, all complete
-  → `Downloaded`. `Context` lists every hash. One torrent matching several rows
-  is a stop condition.
-- The agent writes `Context` only through `notion set-context`, whole-block:
-  every write carries the accumulated block, never a delta. The `.torrent`
-  archive copy is primary. The Notion `Torrent 檔案` attachment is optional.
+  per page: any error → `Blocked`, else any in-progress → `Downloading`, all
+  complete → `Downloaded`. `task sync` appends one line per bound torrent to
+  `Torrent 名稱` from the job's torrent name. Existing lines are never
+  rewritten. `task sync` records every release group on a split-season row.
+  One torrent matching several rows is a stop condition.
+- `Torrent 名稱` is append-only. The agent never writes it. The `.torrent`
+  archive copy at
+  `<runtime_root>/.media-curator/torrents/<hash12>.torrent` is the only torrent
+  history location. The database has no `Context` or `Torrent 檔案` property.
 - No path writes `備注` or creates a Notion row silently. `notion row-create`
   defaults `狀態` to `Todo`. Row creation requires the approved flow: dry-run
   plan, user approval, then create. A torrent with no matching row matches
@@ -74,18 +84,36 @@ Start from any stage when requested. Infer readiness from qBit, Notion, job, and
 Follow `references/presentation.md` for every user-facing report: Shape 1 observation, Shape 2 batch plan, Shape 3 exception question, Shape 4 close-out. Use outcome language and closed questions. Junk never surfaces.
 Stage 3 is the one consolidated approval per batch: Shape 2 with the per-release table, exceptions, and rows to create. Proceed only on approval. Stage 4 deploys, then closes out in Shape 4.
 
+### Existing-row classification
+
+A new torrent that matches a `Done` row, or any row with existing deployed
+content, never enters the autonomous chain. The agent brings the evidence to
+Stage 3 first. Classification runs on mapped episode numbers from the episode
+map, never on raw filename numbers. Release numbering schemes diverge
+(`analysis.md` §1.1, §1.3).
+
+| Classification | Outcome |
+|---|---|
+| Mapped-disjoint | Merge. Plain table row, no question |
+| Mapped-full-overlap + same group + repack/v2 token | Replace. Plain table row |
+| Different-group competing versions, partial overlap, or contradictory evidence | Shape 3 exception: merge, replace, or ignore |
+
+Ignore means no bind, no re-open, and the row stays untouched. Archive the
+torrent on the share. Every merge or replace selection still needs its normal
+Stage 3 approval row.
+
 ## Entry and exit
 
 | Entry point | First action | Exit | Meaning |
 |---|---|---|---|
 | `target` | Wait. Do not touch qBit | `WAIT_TORRENT` | `Pending`/`Todo` row exists, no torrent added yet |
-| `download` / `process-completed` | Match torrent to one row. Archive `.torrent` (attachment optional), then `task bind`. Bind sets `Downloading` | `WAIT_MATCH` / `IGNORE_UNRELATED` | Several matching rows — ask the user. No tracked row — ignore |
+| `download` / `process-completed` | Match torrent to one row. Archive the `.torrent` to `<runtime_root>/.media-curator/torrents/`. Then run `task bind`. Bind sets `Downloading` | `WAIT_MATCH` / `IGNORE_UNRELATED` | Several matching rows — ask the user. No tracked row — ignore |
 | `download` sync | Join `Downloading` rows to qBit state. Run `task sync` | `WAIT_DOWNLOAD` / `BLOCK_DOWNLOAD` | qBit not complete — wait. qBit `error`/`missingFiles` — `task sync` writes `Blocked` |
 | `stage` | Copy the mapped `source_path` to media staging (`task stage`) | — | `Downloaded` already came from `task sync` evidence |
 | `organize` | Inventory staging. Build episode map or movie plan. Collect exceptions for Stage 3. Run `task organize` | `WAIT_MAPPING` | Episode identity needs approval — hold for Stage 3 |
-| `verify` | Run `task verify` | `BLOCK_VERIFY` | Verification failed — report, ask the user, record facts in `Context`. No Notion write |
-| `deploy new` | Promote the candidate into the library | `BLOCK_CONFLICT` / `BLOCK_RENAME` | Destination conflict or rename failed — report, ask the user, record facts in `Context`. No Notion write |
-| `deploy replace` / `done` | Prepare replacement after approval. Then `task sync` writes `Done` | `WAIT_REPLACE` / `DONE` / `POST_DONE` | Scope or target unapproved — ask. `Done` written. Optional scrape/Jellyfin finished |
+| `verify` | Run `task verify` | `BLOCK_VERIFY` | Verification failed — report and ask the user. No Notion write |
+| `deploy new` | Promote the candidate into the library | `BLOCK_CONFLICT` / `BLOCK_RENAME` | Destination conflict or rename failed — report and ask the user. No Notion write |
+| `deploy replace` / `deploy merge` / `done` | Prepare merge or replacement after approval. Then `task sync` writes `Done` | `WAIT_REPLACE` / `DONE` / `POST_DONE` | Scope or target unapproved — ask. `Done` written. Optional scrape/Jellyfin finished |
 
 Movies and series share one model: organize builds the candidate outside the library (`organize_output_root` or `movie_output_root`), and deploy promotes it. Judgement conditions live in `SKILL.md` and `analysis.md`.
 
@@ -119,10 +147,9 @@ media-curator status --source job --runtime-root <runtime-root>
 `qbittorrent list` returns each torrent's `content_path` — qBit's own view of
 the release path. The agent maps it to this host's `source_path` before any
 file operation (`formats.md`). `qbittorrent export --archive-dir <dir>` writes
-`<archive-dir>/<hash12>.torrent` (recommended:
-`<runtime_root>/.media-curator/torrents/`). Notion attachment becomes optional:
-the row identity lives in the torrent name and release group parsed from the
-name into `Context`. This avoids Notion free-plan storage limits.
+`<archive-dir>/<hash12>.torrent`. Use
+`<runtime_root>/.media-curator/torrents/` as the archive directory. That path is
+the only torrent history location.
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`, `job`),
 not a filesystem path. Complete states: `uploading`, `stalledUP`, `forcedUP`,
 `queuedUP`, `pausedUP`, `stoppedUP`. Require `progress == 1` and `completion_on > 0`.
@@ -141,24 +168,21 @@ The client retries 429 and 5xx responses 3 times with exponential backoff.
 | `季度` | Number | Series season. Blank for movies |
 | `發佈年份` | Number | Season release year for TV, movie release year for movies. Blank when unknown. Not `series.year` |
 | `狀態` | Select | `Pending`, `Todo`, `Downloading`, `Downloaded`, `Organizing`, `Verifying`, `Done`, `Blocked` |
-| `Context` | Rich text | Agent state block |
-| `Torrent 檔案` | Files | Optional exported `.torrent`. Archive copy is primary |
+| `Torrent 名稱` | Text | Append-only torrent names, one per bound torrent. `task sync` writes it |
 | `TMDB ID` | Number | Show id for series, movie id for movies. Never a season or episode id. Blank when ambiguous |
 | `備注` | Rich text | User-owned notes |
 
 `名稱`, `Destination`, `季度`, `發佈年份`, `TMDB ID`, and `備注` are user-owned.
 Only `task sync` (evidence) and `notion set-status` (judgment) write `狀態`.
-Only `notion set-context` writes `Context`, whole-block. Only
-`notion attach-torrent` writes `Torrent 檔案`.
+Only `task sync` writes `Torrent 名稱`, append-only. Existing lines are never
+rewritten. The database has no `Context` or `Torrent 檔案` property.
 
 | Command | Endpoint | Writes |
 |---|---|---|
 | `notion list [--status <狀態>] [--destination <value>] [--limit N]` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
 | `notion set-status <page-id> Downloading\|Organizing\|Verifying` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
-| `notion set-context <page-id> --file <context-file>` | `PATCH /v1/pages/{page-id}`, `Context` rich text | whole `Context` block |
-| `notion attach-torrent <page-id> <torrent-file>` | file upload, then `PATCH /v1/pages/{page-id}`, `Torrent 檔案` | one `.torrent`, max 20 MB |
 | `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row after dry-run + approval. Defaults `狀態` to `Todo` |
-| `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select | evidence status |
+| `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select and `Torrent 名稱` rich text | evidence status, append-only torrent names |
 
 `task sync` safe transitions:
 
@@ -168,23 +192,10 @@ Only `notion set-context` writes `Context`, whole-block. Only
 | Job `done` + verification passed + row not `Blocked`/`Done` | `Done` |
 | qBit `error`/`missingFiles` + row not `Blocked`/`Done` | `Blocked` |
 | `Blocked` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
+| `Done` + NEW hash job | Re-open to `Downloaded` when the new torrent is complete, else `Downloading`. Append the re-open record to the new job history |
 | Missing row or torrent | Zero matches: ask the user for Destination, release year, and TMDB id, then propose row creation. Multiple matches: ask, stop. Never create a row silently |
-| Notion `Done` | Never overwritten |
-
-Context block — `notion set-context` replaces the entire `Context` property
-with this block:
-
-```text
-Job ID:
-Execution host:
-Stage:
-Next action:
-qBit hash:        # every hash on the row, one per hash
-Paths:
-Evidence:
-Blockers:
-Last result:
-```
+| Notion `Done` | Never overwritten without a new hash job. A re-open writes only the new job history |
+| Bound job `qbit_name` | Append each missing name as one new line in `Torrent 名稱`. Never rewrite existing lines |
 
 ### Manual scraper and Jellyfin
 
@@ -202,7 +213,7 @@ path, and Windows, macOS, or Linux agent hosts. Required paths: `source_path`,
 `library_root`, `runtime_root` — see `formats.md`. Notion setup: REST per
 §Services. Share database `428494c3-1912-81c9-bc35-000b5d0b5b22` with the
 integration or reads and writes fail. Tokens stay in loaded env files. Never in
-prompts, job state, or `Context`.
+prompts, job state, or Notion properties.
 
 Transfer rules:
 
@@ -210,7 +221,7 @@ Transfer rules:
 - Staging is restart-safe: skip an existing final file with the same size, reject a different size, delete leftover `.part` files and re-copy them. A free-space pre-flight refuses a copy that cannot fit. Refuse case-fold collisions.
 - Organize refuses to run while any `.part` file remains in staging.
 - Organize within the media filesystem: `move` by default. `copy` is optional with a free-space pre-flight.
-- Stop when rename fails. Report the failure, ask the user, and record facts in `Context`. Do not write Notion `Blocked`.
+- Stop when rename fails. Report the failure and ask the user. Do not write Notion `Blocked`.
 
 ### Deploy new
 
@@ -260,7 +271,33 @@ files the target has. The CLI moves those target-unique files into the backup
 and never deletes them. Backups are never deleted automatically. Without
 `--delete`, the CLI refuses a candidate that lacks target files before any
 write. Lossy replacement is a Manual judgement (analysis.md matrix group 5):
-present the diff evidence, ask the user, record the intent in `Context`.
+present the diff evidence and ask the user. Report-only, no Notion write.
+
+### Deploy merge
+
+```bash
+media-curator task deploy merge --candidate-root <item> \
+  --target-root <existing-target> --season <n> \
+  --job <job.json> [--dry-run]
+```
+
+- Season scope only. Use `deploy merge` for the second or later torrent of one
+  row (split season).
+- The command compares the candidate season folder with the existing library
+  season folder.
+- It moves only the files the destination lacks. Same-size duplicates skip.
+- A different-size file at the same relative path is a collision. A collision
+  stops the run before any write.
+- `deploy merge` never deletes or overwrites a file. It keeps no backup, because
+  it writes only missing paths.
+- A re-run is idempotent: files already present with the same size skip.
+- A missing destination season folder refuses the command. The error says
+  to use `deploy replace` for a pure add.
+- The deploy gates are identical: `verify_status == "passed"` and user
+  approval. A successful merge advances stage to `done`, then `task sync`
+  writes `Done`.
+- The dry-run reports counts `{move, skip_same_size, collision}`, the collision
+  paths, and the note `no backup; nothing deleted or overwritten`.
 
 Rules: every deploy requires user approval. The dry-run JSON is the plan. Whole-series replacement needs explicit approval.
 Require `verify_status == "passed"`. Prefer the Notion `TMDB ID` for target identity. If blank, use the single exact local NFO id.

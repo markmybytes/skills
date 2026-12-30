@@ -20,8 +20,10 @@ from media_curator.features.nfo.api import generate_mapped_episode_nfos
 from media_curator.features.organize.mapped import organize_mapped_series
 from media_curator.features.organize.movie import folder_name_error, organize_movie
 from media_curator.features.replace import (
+    MERGE_COLLISION_PREVIEW,
     PURE_ADD_NOTE,
     inspect_deploy_state,
+    merge_candidate,
     promote_candidate,
     replace_candidate,
 )
@@ -35,9 +37,7 @@ from media_curator.services.notion import (
     NotionClient,
     NotionConfig,
     NotionError,
-    check_upload_file,
     number,
-    rich_text,
     select,
 )
 from media_curator.services.qbittorrent import (
@@ -54,7 +54,6 @@ type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
 
 NOTION_STATUS_CHOICES = ("Downloading", "Organizing", "Verifying")
-TORRENT_PROPERTY = "Torrent 檔案"
 JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
 JOB_SUFFIX_MAX_LENGTH = 16
 
@@ -232,31 +231,6 @@ def _add_context_init_args(parser: argparse.ArgumentParser) -> None:
 def _add_notion_set_status_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("page_id", help="Notion page id (required)")
     parser.add_argument("status", choices=NOTION_STATUS_CHOICES, help="New 狀態 value (required)")
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
-    )
-
-
-def _add_notion_set_context_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("page_id", help="Notion page id (required)")
-    parser.add_argument(
-        "--file",
-        dest="context_file",
-        type=Path,
-        required=True,
-        help="File with the full Context block (required)",
-    )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
-    )
-
-
-def _add_notion_attach_torrent_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("page_id", help="Notion page id (required)")
-    parser.add_argument("torrent_file", type=Path, help="Path to the .torrent file (required)")
-    parser.add_argument(
-        "--property", default=TORRENT_PROPERTY, help="Target Notion files property (optional)"
-    )
     parser.add_argument(
         "--dry-run", action="store_true", help="Print the plan without writing (optional)"
     )
@@ -523,6 +497,20 @@ def _add_replace_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_merge_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--candidate-root", type=Path, required=True, help="Candidate item directory (required)"
+    )
+    parser.add_argument(
+        "--target-root", type=Path, required=True, help="Existing show directory (required)"
+    )
+    parser.add_argument("--season", type=int, required=True, help="Season number (required)")
+    parser.add_argument("--job", type=Path, required=True, help="Job JSON file (required)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the plan without writing (optional)"
+    )
+
+
 def _leaf(
     subparsers: Any,
     name: str,
@@ -620,20 +608,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _leaf(
         notion_sub,
-        "set-context",
-        "Replace the Context rich-text property",
-        _add_notion_set_context_args,
-        _run_notion_set_context,
-    )
-    _leaf(
-        notion_sub,
-        "attach-torrent",
-        "Upload a .torrent and attach it to a page",
-        _add_notion_attach_torrent_args,
-        _run_notion_attach_torrent,
-    )
-    _leaf(
-        notion_sub,
         "row-create",
         "Create a row in the data source (Status defaults to Todo)",
         _add_notion_row_create_args,
@@ -722,6 +696,13 @@ def build_parser() -> argparse.ArgumentParser:
     _leaf(deploy_sub, "new", "Move a new candidate into a library", _add_promote_args, _run_promote)
     _leaf(
         deploy_sub, "replace", "Replace an existing show or season", _add_replace_args, _run_replace
+    )
+    _leaf(
+        deploy_sub,
+        "merge",
+        "Merge missing season files into an existing show",
+        _add_merge_args,
+        _run_merge,
     )
     _leaf(
         deploy_sub,
@@ -945,51 +926,6 @@ def _run_notion_set_status(args: argparse.Namespace) -> int:
         return 0
     page = _notion_client().update_page_properties(args.page_id, properties)
     _emit({"page_id": args.page_id, "status": args.status, "updated": page.get("id")})
-    return 0
-
-
-def _run_notion_set_context(args: argparse.Namespace) -> int:
-    path: Path = args.context_file
-    if not path.is_file():
-        raise ValueError(f"File does not exist: {path}")
-    text = path.read_text(encoding="utf-8")
-    properties = {"Context": rich_text(text)}
-    if args.dry_run:
-        _emit({"dry_run": True, "page_id": args.page_id, "planned": {"properties": properties}})
-        return 0
-    page = _notion_client().update_page_properties(args.page_id, properties)
-    _emit(
-        {
-            "page_id": args.page_id,
-            "property": "Context",
-            "characters": len(text),
-            "updated": page.get("id"),
-        }
-    )
-    return 0
-
-
-def _run_notion_attach_torrent(args: argparse.Namespace) -> int:
-    path: Path = args.torrent_file
-    size = check_upload_file(path, required_suffix=".torrent")
-    if args.dry_run:
-        _emit(
-            {
-                "dry_run": True,
-                "page_id": args.page_id,
-                "planned": {
-                    "property": args.property,
-                    "filename": path.name,
-                    "size": size,
-                    "steps": ["file_upload.create", "file_upload.send", "page.update"],
-                },
-            }
-        )
-        return 0
-    result = _notion_client().upload_file_to_property(
-        args.page_id, path, property_name=args.property
-    )
-    _emit(result)
     return 0
 
 
@@ -1478,6 +1414,45 @@ def _run_replace(args: argparse.Namespace) -> int:
         pure_add = args.scope == "season" and PURE_ADD_NOTE in result.notes
         task = "deploy_replace_pure_add" if pure_add else "deploy_replace"
         _record_history(job_path, task, f"promoted into {result.destination}")
+    return 0
+
+
+def _run_merge(args: argparse.Namespace) -> int:
+    job_path: Path = args.job
+    state = _require_job(job_path)
+    _require_verified(state)
+    result = merge_candidate(
+        args.candidate_root,
+        args.target_root,
+        args.season,
+        dry_run=args.dry_run,
+    )
+    payload: dict[str, Any] = {
+        "destination": str(result.destination),
+        "counts": {
+            "move": len(result.moves),
+            "skip_same_size": len(result.skipped),
+            "collision": len(result.collisions),
+        },
+        "moves": [
+            {"source": str(source), "destination": str(destination)}
+            for source, destination in result.moves
+        ],
+        "skipped_same_size": _path_list(result.skipped),
+        "collision_paths": _path_list(result.collisions[:MERGE_COLLISION_PREVIEW]),
+        "notes": result.notes,
+        "errors": result.errors,
+    }
+    _emit_job(payload, job_path)
+    if result.errors:
+        return 1
+    if not args.dry_run:
+        job.update(
+            job_path,
+            target_root=str(args.target_root),
+            stage=_stage_at_least(state["stage"], "done"),
+        )
+        _record_history(job_path, "deploy_merge", f"merged into {result.destination}")
     return 0
 
 

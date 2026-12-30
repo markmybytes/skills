@@ -115,7 +115,6 @@ def test_normalize_flattens_common_properties() -> None:
             "季度": {"number": 1},
             "發佈年份": {"number": 2023},
             "狀態": _select("Downloading"),
-            "Context": _rich_text("Job ID: x"),
             "TMDB ID": {"number": 209867},
             "備注": _rich_text("user note"),
         },
@@ -128,7 +127,6 @@ def test_normalize_flattens_common_properties() -> None:
         "season": 1,
         "release_year": 2023,
         "status": "Downloading",
-        "context": "Job ID: x",
         "tmdb_id": 209867,
         "notes": "user note",
     }
@@ -142,7 +140,6 @@ def test_normalize_missing_properties_are_none() -> None:
         "season": None,
         "release_year": None,
         "status": None,
-        "context": None,
         "tmdb_id": None,
         "notes": None,
     }

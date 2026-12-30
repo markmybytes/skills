@@ -7,7 +7,6 @@
       "season": 1,
       "release_year": 2026,
       "status": "Downloading",
-      "context": "context",
       "tmdb_id": 123,
       "notes": "note"
     },
@@ -18,7 +17,6 @@
       "season": 1,
       "release_year": 2026,
       "status": "Done",
-      "context": "context",
       "tmdb_id": 123,
       "notes": "note"
     }
@@ -76,7 +74,6 @@
       "season": 1,
       "release_year": 2026,
       "status": "Done",
-      "context": "context",
       "tmdb_id": 123,
       "notes": "note"
     }

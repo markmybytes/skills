@@ -18,11 +18,15 @@ Only ``Downloaded``, ``Done`` and ``Blocked`` are written.
 ``Done`` is terminal except for a re-release: a fresh job bound to the same page
 with a different ``qbit_hash`` re-opens ``Done`` to ``Downloaded`` when its
 torrent is complete, otherwise to ``Downloading``. That applied transition also
-appends a dated redownload remark to the Notion ``Context`` property.
-``Blocked`` is not terminal, so a torrent that finishes later recovers to
-``Downloaded``. A ``broken`` torrent never triggers ``Blocked``. Mismatches
-reported by :mod:`media_curator.status` are carried through for review but never
-written.
+appends a dated re-open record to the new job's history. ``Blocked`` is not
+terminal, so a torrent that finishes later recovers to ``Downloaded``. A
+``broken`` torrent never triggers ``Blocked``. Mismatches reported by
+:mod:`media_curator.status` are carried through for review but never written.
+
+After the status write path, matched rows also ensure the ``Torrent 名稱``
+rich-text property carries each bound job's ``qbit_name``: existing lines are
+never rewritten, a missing name is appended as one new line. A failure there
+lands in ``errors`` and leaves the status write standing.
 
 Re-checks use the same in-memory snapshot, so an edit made in Notion between
 the snapshot and the PATCH is not detected. That accepted TOCTOU window is why
@@ -33,8 +37,10 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from pathlib import Path
 from typing import Any
 
+from media_curator import job as job_state
 from media_curator.services.notion import NotionClient, rich_text, select
 from media_curator.status import StatusReport
 
@@ -43,6 +49,7 @@ DOWNLOADING = "Downloading"
 DOWNLOADED = "Downloaded"
 BLOCKED = "Blocked"
 DONE = "Done"
+TORRENT_NAME_PROPERTY = "Torrent 名稱"
 
 _DOWNLOAD_PENDING = frozenset({PENDING_DOWNLOAD, DOWNLOADING})
 _REDOWNLOADABLE = _DOWNLOAD_PENDING | {BLOCKED}
@@ -127,15 +134,15 @@ def _target_status(
     )
 
 
-def _page_context_text(page: dict[str, Any]) -> str:
-    """Extract plain text from a page's ``Context`` rich-text property."""
+def _property_text(page: dict[str, Any], property_name: str) -> str:
+    """Extract plain text from one page rich-text property."""
     properties = page.get("properties")
     if not isinstance(properties, dict):
         return ""
-    context = properties.get("Context")
-    if not isinstance(context, dict):
+    prop = properties.get(property_name)
+    if not isinstance(prop, dict):
         return ""
-    items = context.get("rich_text")
+    items = prop.get("rich_text")
     if not isinstance(items, list):
         return ""
     parts: list[str] = []
@@ -151,54 +158,69 @@ def _page_context_text(page: dict[str, Any]) -> str:
     return "".join(parts)
 
 
-def _remark_line(torrent_hash: str, torrent: dict[str, Any] | None) -> str:
-    """One dated redownload remark line for a torrent hash."""
-    name = torrent.get("name") if torrent is not None else None
-    remark = f"[{date.today().isoformat()}] redownload: {torrent_hash[:12]}"
-    if isinstance(name, str) and name:
-        remark += f" ({name})"
-    return remark
-
-
-def _append_redownload_remarks(
+def _ensure_torrent_name(
     client: NotionClient,
     page_id: str,
-    row: dict[str, Any],
-    entries: list[tuple[str, dict[str, Any] | None]],
+    names: list[str],
     errors: list[str],
 ) -> None:
-    """Append dated redownload remarks, one line per hash; report failures, never raise."""
-    try:
-        get_page = getattr(client, "get_page", None)
-        if callable(get_page):
-            page = get_page(page_id)
-            if not isinstance(page, dict):
-                raise ValueError("Notion page response is not an object")
-            existing = _page_context_text(page)
-        else:
-            value = row.get("context")
-            existing = value if isinstance(value, str) else ""
-    except Exception as exc:  # Context read failure must not undo the status write
-        errors.append(f"Notion Context read failed for page {page_id}: {exc}")
+    """Append missing torrent names as new lines; never rewrite existing lines."""
+    if not names:
         return
-    remarks = "\n".join(_remark_line(torrent_hash, torrent) for torrent_hash, torrent in entries)
-    text = f"{existing}\n{remarks}" if existing else remarks
     try:
-        client.update_page_properties(page_id, {"Context": rich_text(text)})
-    except Exception as exc:  # Context write failure must not undo the status write
-        errors.append(f"Notion Context update failed for page {page_id}: {exc}")
+        page = client.get_page(page_id)
+        if not isinstance(page, dict):
+            raise ValueError("Notion page response is not an object")
+        existing = _property_text(page, TORRENT_NAME_PROPERTY)
+    except Exception as exc:  # name read failure must not undo the status write
+        errors.append(f"Notion {TORRENT_NAME_PROPERTY} read failed for page {page_id}: {exc}")
+        return
+    lines = existing.splitlines()
+    missing = [name for name in dict.fromkeys(names) if name not in lines]
+    if not missing:
+        return
+    text = existing
+    for name in missing:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += name
+    try:
+        client.update_page_properties(page_id, {TORRENT_NAME_PROPERTY: rich_text(text)})
+    except Exception as exc:  # name write failure must not undo the status write
+        errors.append(f"Notion {TORRENT_NAME_PROPERTY} update failed for page {page_id}: {exc}")
 
 
-def _append_redownload_remark(
-    client: NotionClient,
-    page_id: str,
-    row: dict[str, Any],
-    torrent_hash: str,
+def _job_history_path(job: dict[str, Any]) -> Path | None:
+    """Resolve the job file path for a report job, when it names real roots."""
+    runtime_root = job.get("runtime_root")
+    job_id = job.get("job_id")
+    if not isinstance(runtime_root, str) or not runtime_root:
+        return None
+    if not isinstance(job_id, str) or not job_id:
+        return None
+    return job_state.job_path(runtime_root, job_id)
+
+
+def _record_reopen(
+    job: dict[str, Any],
     torrent: dict[str, Any] | None,
+    torrent_hash: str,
     errors: list[str],
 ) -> None:
-    """Append one dated redownload remark to ``Context``."""
-    _append_redownload_remarks(client, page_id, row, [(torrent_hash, torrent)], errors)
+    """Append the dated re-open record to the new job's history."""
+    path = _job_history_path(job)
+    if path is None or not path.is_file():
+        return
+    name = job.get("qbit_name")
+    if not isinstance(name, str) or not name:
+        name = torrent.get("name") if torrent is not None else None
+    detail = f"[{date.today().isoformat()}] re-open: Done row received new hash {torrent_hash[:12]}"
+    if isinstance(name, str) and name:
+        detail += f" ({name})"
+    try:
+        job_state.append_history(path, task="row_reopened", detail=detail, outcome="ok")
+    except Exception as exc:  # history write failure must not undo the status write
+        errors.append(f"Job history update failed for {path}: {exc}")
 
 
 def sync_status(
@@ -272,32 +294,40 @@ def sync_status(
         if row is None or not isinstance(page_id, str):
             result.skipped.append({**checked, "reason": "unmatched_notion"})
             continue
-        if target is None or target == current:
+
+        transitioned = False
+        if target is not None and target != current:
+            write = {
+                "job_id": rep_job.get("job_id"),
+                "notion_page_id": page_id,
+                "from": current,
+                "to": target,
+            }
+            result.planned.append(write)
+            if not dry_run:
+                try:
+                    notion_client.update_page_properties(page_id, {"狀態": select(target)})
+                except Exception as exc:  # one failed PATCH must not stop remaining writes
+                    result.errors.append(f"Notion update failed for page {page_id}: {exc}")
+                    continue
+                result.applied.append(write)
+                transitioned = True
+        else:
             reason = "terminal" if current in _TERMINAL else "no_transition"
             result.skipped.append({**checked, "reason": reason})
-            continue
 
-        write = {
-            "job_id": rep_job.get("job_id"),
-            "notion_page_id": page_id,
-            "from": current,
-            "to": target,
-        }
-        result.planned.append(write)
         if dry_run:
             continue
-        try:
-            notion_client.update_page_properties(page_id, {"狀態": select(target)})
-        except Exception as exc:  # one failed PATCH must not stop the remaining writes
-            result.errors.append(f"Notion update failed for page {page_id}: {exc}")
-            continue
-        result.applied.append(write)
-        if current == DONE and new_entries:
-            remark_entries = [
-                (str(job.get("qbit_hash")), torrent)
-                for job, torrent in new_entries
-                if isinstance(job.get("qbit_hash"), str)
-            ]
-            _append_redownload_remarks(notion_client, page_id, row, remark_entries, result.errors)
+
+        names = [
+            name for job, _ in entries if isinstance((name := job.get("qbit_name")), str) and name
+        ]
+        _ensure_torrent_name(notion_client, page_id, names, result.errors)
+
+        if transitioned and current == DONE and new_entries:
+            for job, torrent in new_entries:
+                torrent_hash = job.get("qbit_hash")
+                if isinstance(torrent_hash, str):
+                    _record_reopen(job, torrent, torrent_hash, result.errors)
 
     return result

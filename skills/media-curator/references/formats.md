@@ -25,7 +25,7 @@ services, deploy) live in `workflow.md`.
 | `movie_output_root` | Movie candidate area. Organize writes `<movie_output_root>/<movie folder>` under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie_output_root>/<movie folder>` for movies. Deploy consumes this path. |
 | `destination_root` | New library path for `task deploy new`. It must not exist yet. |
-| `target_root` | Existing library path for `task deploy replace`. |
+| `target_root` | Existing library path for `task deploy replace` and `task deploy merge`. |
 
 Composition:
 
@@ -41,6 +41,7 @@ series candidate   <organize_output_root>/<series dir>
 movie candidate    <movie_output_root>/<movie folder>
 deploy new         candidate_root -> destination_root
 deploy replace     candidate_root -> target_root
+deploy merge       candidate_root/<Season NN> -> target_root/<Season NN>  # missing files only
 ```
 
 A wrong `runtime_root` is an error, not an empty success: the job must resolve at
@@ -55,6 +56,12 @@ The resulting `candidate_root` is that folder, outside the library.
 that same folder. `task deploy new --candidate-root <folder>` promotes it into
 the library. Movies and series share this one model: candidate outside the
 library, deploy promotes it.
+
+`task deploy merge` takes `--candidate-root <item>`, `--target-root <show>`,
+and `--season <n>`. It moves files the existing library season lacks from the
+candidate season folder. Same-size duplicates skip and different sizes stop.
+The dry-run reports `{move, skip_same_size, collision}`, collision paths, and
+`no backup; nothing deleted or overwritten`.
 
 ### Not filesystem paths
 
@@ -86,6 +93,15 @@ implies the other. Only `source_path` reaches file operations.
 `limited: true` appears only when an explicit `--limit` stops pagination.
 `limited: true` is a hard stop for every consumer — never treat the row list as
 complete.
+
+### Notion row fields
+
+Row fields: `名稱` (title), `Destination` (select), `季度` (number), `發佈年份`
+(number), `TMDB ID` (number), `狀態` (select), `Torrent 名稱` (text), and `備注`
+(rich text). The database has no `Context` or `Torrent 檔案` property.
+`Torrent 名稱` is append-only. `task sync` appends one line per bound torrent
+from the job's `qbit_name`. Existing lines are never rewritten. Split-season
+torrents from different release groups all have one line each.
 
 ## Job file
 
@@ -179,16 +195,22 @@ The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` exists
 
 Multi-torrent row: one row may carry several torrents (split season). Bind one
 job per torrent with a distinct `--job-suffix`. `task sync` aggregates evidence
-per page: any in-progress → `Downloading`, any error → `Blocked`, all complete →
-`Downloaded`. `Context` lists every hash. One torrent matching several rows is
-a stop condition.
+per page: any error → `Blocked`, else any in-progress → `Downloading`, all
+complete → `Downloaded`. `task sync` appends one line per bound torrent to
+`Torrent 名稱`. One torrent matching several rows is a stop condition.
 
 Torrent archive: `qbittorrent export --archive-dir <dir>` writes
-`<archive-dir>/<hash12>.torrent` (recommended:
-`<runtime_root>/.media-curator/torrents/`). The Notion `Torrent 檔案`
-attachment is optional. Row identity lives in the torrent name and release
-group parsed from the name into `Context`. This avoids Notion free-plan storage
-limits.
+`<archive-dir>/<hash12>.torrent`. Use
+`<runtime_root>/.media-curator/torrents/` as the archive directory. That path is
+the only torrent history location. The database has no `Torrent 檔案` or
+`Context` property.
+
+Job history: `history` is a CLI ledger of `{task, detail, outcome, ts}` entries,
+capped at 50. A re-open of a `Done` row by a new hash appends one entry to the
+NEW job's history: task `row_reopened`, outcome `ok`, detail
+`[YYYY-MM-DD] re-open: Done row received new hash <hash12> (<name>)`. The name
+comes from `qbit_name`, else the torrent name. A re-open without a usable job
+file skips the history record. No Notion `Context` carries this record.
 
 The CLI refuses rebinding to a different `notion_page_id` or `qbit_hash`.
 Fixing a bad bind means deleting or renaming the job file, a visible action.
@@ -212,6 +234,10 @@ The ladder is monotonic. The CLI refuses regressions.
 `replace` is a deploy scope, not a job stage.
 
 ## Episode map
+
+Classification comparisons (merge versus replace) run on mapped episode numbers
+from this map, not on raw filename numbers. Release numbering schemes diverge
+(`analysis.md` §1.1 and §1.3).
 
 ```json
 {
@@ -361,8 +387,7 @@ blocks it.
   language slot (Jellyfin parses tokens from the end. Last language wins).
 - **Vobsub pairs (D18)**: `.idx`+`.sub` with the same stem move as one unit.
   The report lists a lone half in `unpaired` and never drops it.
-- Flag sub-less media in the report and `Context`. Do not search for external
-  subtitles.
+- Flag sub-less media in the report. Do not search for external subtitles.
 - Preserve language and flags. Normalize known language tags. Report unknown
   tags.
 

@@ -55,6 +55,7 @@ This part defines **how the agent identifies metadata from the torrent file tree
 | **`第N話` CJK numbering** | Snow-Raws `第11話`, `第 05 話` (with spaces), `第02話(` (no space), also in DMG packs | Regex `第\s*(\d{1,3})\s*[話话集]`. Same bare-NN season inference rule |
 | **Scene-style SxxEyy absolute episode** | Conan `S01E1284`, Fanren `S05E205` | **E>200 always flags per-item review. Never direct-map** |
 | **`- NN (per-season reset)`** | Snow-Raws resets `第02話` each season (Oreimo S2) | Same as bare NN: title + folder infer the season |
+| **Season claim vs file-number mismatch (general rule)** | The torrent name or root folder may claim the season (`Season N`, `S<N>`, `XXX S2/EP12-24`). File-name episode numbers follow whatever scheme the group chose: per-season, cumulative across the show, or provider-collapsed. The tokens do not reliably mean "season" and "episode". One multi-season collection torrent holds a `[Season 3]` folder with `[38]`–`[52]`, cumulative across seasons (S1=25 + S2=12 → `[38]` = S3E01) | **Alert rule**: file numbers that do not start at EP1 relative to the claimed season are an alert. So is any claim that tells a different story than the numbers. Do not guess. Consult the TMDB episode list (and Wikipedia) to reconcile before mapping. Identity = (season claim, number scheme) + provider cross-check |
 
 ### 1.1.1 `[SPxx]` two-family semantics
 
@@ -95,6 +96,7 @@ Every non-junk item inside a specials folder (`SPs`/`Specials`/`OADs`/`[SPxx]`/l
 ## 1.3 TMDB model traps
 
 - **Absolute numbering as one Season**: 药屋 S2 is not TMDB Season 2 (404). The standard model is S1 with 72 episodes. S2 broadcast episodes = S1E25–48. Season splitting exists only in episode groups.
+- **Single-season collapse example**: TMDB tv/220542 (薬師少女の獨語 / Kusuriya no Hitorigoto) lists ONE season with EP01–72. Real-world release structure is 3 cours/seasons. zh.wikipedia follows the real structure (https://zh.wikipedia.org/wiki/藥師少女的獨語_(動畫), https://www.themoviedb.org/tv/220542/seasons). **Consequence**: raw filename episode numbers are NOT a stable cross-release identifier. Two torrents of the same show can use different numbering rulers (TMDB-collapsed vs real-world cours). Episode-set comparisons (merge vs replace decisions) must run on the MAPPED episode numbers from the researched episode map, never on raw filename numbers. When the map cannot reconcile the rulers into one answer → existing ambiguity → flag → ask path.
 - **Specials inserted mid-sequence**: S0 numbering is not continuous (USJ special inserted at E47–48. AoT Final Chapters = S0E36/37 after S4).
 - **Two entries for one show**: Hoshikuzu 2024 live-action (tv/252411), never clash with the anime (tv/217404).
 - **Cross-source placement differs**: TMDB puts Washio TV in S2 and the trilogy as standalone movies. TVDB puts the movies in Specials. Churutto has double listing (standalone series + mother-show S0). **Match by title + date, not by season index. Enter each content once.**
@@ -190,6 +192,8 @@ Purpose: map non-main-season videos (fractional/named OVA/OAD folder/mini-series
 | junk token | 1,059 | 2,904 + IV 200+ | Word list in §1.2 (includes IV/Teaser/MV/Digest/Drama/Menu_N/EPxx_NCED) |
 
 User main ecosystem = VCB-Studio/Nekomoe/Snow-Raws/DMG BD packs. Scene WEB-DL only appears via on-air RSS. Lives/tokusatsu are not targets.
+
+**Census methodology lesson (2026-12-30)**: the 1935-torrent census classified per-file tokens only. It missed structural relationships between tokens (folder season ↔ cumulative file number). Future census passes must record structure (folder↔number relationships), not only token families.
 
 ---
 

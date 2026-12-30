@@ -156,7 +156,6 @@ def _page(page_id: str, *, status: str, title: str = "Show") -> dict[str, Any]:
             "季度": {"number": 1},
             "發佈年份": {"number": 2026},
             "狀態": {"select": {"name": status}},
-            "Context": {"rich_text": [{"plain_text": "context"}]},
             "TMDB ID": {"number": 123},
             "備注": {"rich_text": [{"plain_text": "note"}]},
         },

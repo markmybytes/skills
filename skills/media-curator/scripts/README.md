@@ -93,18 +93,18 @@ the shared env file. The CLI makes every call.
 |---|---|
 | `notion list [--status <狀態>] [--destination <value>] [--limit N]` | Read rows. The select key is `destination`. |
 | `notion set-status <page-id> Downloading\|Organizing\|Verifying` | Judgment status only |
-| `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
-| `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
 | `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties). Defaults `狀態` to `Todo` |
 
 Evidence statuses `Downloaded`, `Done`, `Blocked` belong to `task sync` alone.
 `Blocked` comes only from qBittorrent evidence (`error`, `missingFiles`).
-The CLI never writes `備注`. The three write commands accept `--dry-run`. The
+The CLI never writes `備注`. The write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. `notion list` fetches all pages by default. It reports
 `limited: true` only when an explicit `--limit` stops pagination. `limited:
 true` is a hard stop for every consumer. The client retries 429 and 5xx
-responses 3 times with exponential backoff. The CLI reports a torrent with no
+responses 3 times with exponential backoff. `task sync` appends one line per
+bound torrent to `Torrent 名稱`. Existing lines never change. The database has
+no `Context` or `Torrent 檔案` property. The CLI reports a torrent with no
 matching row and matches it on normalized title + season against candidate
 rows. It stops on zero or multiple matches and never creates rows silently.
 On zero matches the agent asks the user for Destination, release year, and
@@ -130,8 +130,6 @@ media-curator qbittorrent files <hash>
 media-curator notion list
 media-curator notion list [--status <狀態>] [--destination <value>] [--limit N]
 media-curator notion set-status <page-id> Downloading|Organizing|Verifying [--dry-run]
-media-curator notion set-context <page-id> --file <context-file> [--dry-run]
-media-curator notion attach-torrent <page-id> <torrent-file> [--property <name>] [--dry-run]
 media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] [--dry-run]
 
 media-curator diff <a_root> <b_root>
@@ -156,19 +154,24 @@ media-curator task verify movie <movie_output_root> --folder-name <movie-folder>
 
 media-curator task deploy new --candidate-root <item> --destination-root <library-target> --job <job.json> [--dry-run]
 media-curator task deploy replace --candidate-root <item> --target-root <existing-target> --scope season|series [--season <n>] --job <job.json> [--delete] [--dry-run]
+media-curator task deploy merge --candidate-root <item> --target-root <existing-target> --season <n> --job <job.json> [--dry-run]
 media-curator task deploy finalize --job <job.json> --candidate-root <item> --destination-root <library-target> [--dry-run]
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
 `job`), not a filesystem path. `qbittorrent export --archive-dir <dir>` writes
-`<archive-dir>/<hash12>.torrent` (recommended:
-`<runtime_root>/.media-curator/torrents/`). The Notion `Torrent 檔案` attachment
-is optional.
+`<archive-dir>/<hash12>.torrent`. Use
+`<runtime_root>/.media-curator/torrents/` as the archive directory. That path is
+the only torrent history location.
 
-`task sync` on a multi-torrent row aggregates evidence per page: any
-in-progress → `Downloading`, any error → `Blocked`, all complete → `Downloaded`.
-Bind one job per torrent with `--job-suffix`. `Context` lists every hash. One
-torrent matching several rows is a stop.
+`task sync` on a multi-torrent row aggregates evidence per page: any error →
+`Blocked`, else any in-progress → `Downloading`, all complete → `Downloaded`.
+Bind one job per torrent with `--job-suffix`. `task sync` appends one line per
+bound torrent to `Torrent 名稱`. Existing lines never change. One torrent
+matching several rows is a stop.
+
+`task deploy merge` adds the files the existing season lacks for a split-season
+row. It never deletes or overwrites and keeps no backup.
 
 A mutating task command fails when another host touched the job within 30
 minutes (`last_host`, `last_op_ts`).

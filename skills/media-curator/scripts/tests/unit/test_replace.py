@@ -6,9 +6,11 @@ import pytest
 
 from media_curator.features import replace as replace_module
 from media_curator.features.replace import (
+    MERGE_NOTE,
     _blocking_missing,
     ensure_same_device,
     inspect_deploy_state,
+    merge_candidate,
     promote_candidate,
     replace_candidate,
 )
@@ -670,3 +672,111 @@ def test_inspect_deploy_state_pure_add_with_leftover_candidate_show_dir(
     evidence = inspect_deploy_state(candidate, destination, job_data=job_data)
 
     assert evidence["state"] == "promoted_pure_add"
+
+
+def test_merge_moves_missing_files_into_existing_season(tmp_path: Path) -> None:
+    candidate = _make_show(tmp_path / "candidate", {"Season 01/Show - 02.mkv": "episode two"})
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "episode one"})
+
+    result = merge_candidate(candidate, target, 1)
+
+    assert result.errors == []
+    assert result.destination == target / "Season 01"
+    assert len(result.moves) == 1
+    assert (target / "Season 01" / "Show - 02.mkv").read_text(encoding="utf-8") == "episode two"
+    assert not (candidate / "Season 01" / "Show - 02.mkv").exists()
+    assert (target / "Season 01" / "Show - 01.mkv").read_text(encoding="utf-8") == "episode one"
+    assert list(target.parent.glob("*.backup-*")) == []
+    assert MERGE_NOTE in result.notes
+
+
+def test_merge_same_size_skips_and_rerun_moves_nothing(tmp_path: Path) -> None:
+    candidate = _make_show(
+        tmp_path / "candidate",
+        {"Season 01/Show - 01.mkv": "same-size-new", "Season 01/Show - 02.mkv": "episode two"},
+    )
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "same-size-old"})
+
+    first = merge_candidate(candidate, target, 1)
+
+    assert first.errors == []
+    assert first.skipped == [target / "Season 01" / "Show - 01.mkv"]
+    assert (target / "Season 01" / "Show - 01.mkv").read_text(encoding="utf-8") == "same-size-old"
+    assert (target / "Season 01" / "Show - 02.mkv").is_file()
+
+    second = merge_candidate(candidate, target, 1)
+
+    assert second.errors == []
+    assert second.moves == []
+    assert second.skipped == [target / "Season 01" / "Show - 01.mkv"]
+    assert (target / "Season 01" / "Show - 01.mkv").read_text(encoding="utf-8") == "same-size-old"
+
+
+def test_merge_collision_aborts_with_zero_writes(tmp_path: Path) -> None:
+    candidate = _make_show(
+        tmp_path / "candidate",
+        {"Season 01/Show - 01.mkv": "new-longer-content", "Season 01/Show - 02.mkv": "new two"},
+    )
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "old"})
+
+    result = merge_candidate(candidate, target, 1)
+
+    assert result.collisions == [target / "Season 01" / "Show - 01.mkv"]
+    assert result.errors
+    assert "collision" in result.errors[0].lower()
+    assert not (target / "Season 01" / "Show - 02.mkv").exists()
+    assert (candidate / "Season 01" / "Show - 02.mkv").is_file()
+    assert (candidate / "Season 01" / "Show - 01.mkv").is_file()
+    assert (target / "Season 01" / "Show - 01.mkv").read_text(encoding="utf-8") == "old"
+
+
+def test_merge_refuses_missing_destination_season_with_replace_hint(tmp_path: Path) -> None:
+    candidate = _make_show(tmp_path / "candidate", {"Season 02/Show - 01.mkv": "episode"})
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "existing"})
+
+    with pytest.raises(ValueError, match="deploy replace"):
+        merge_candidate(candidate, target, 2)
+
+    assert not (target / "Season 02").exists()
+    assert (candidate / "Season 02" / "Show - 01.mkv").is_file()
+
+
+def test_merge_refuses_missing_candidate_season(tmp_path: Path) -> None:
+    candidate = _make_show(tmp_path / "candidate", {"Season 01/Show - 01.mkv": "episode"})
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "existing"})
+
+    with pytest.raises(ValueError, match="Candidate season directory missing"):
+        merge_candidate(candidate, target, 2)
+
+
+def test_merge_dry_run_reports_plan_and_moves_nothing(tmp_path: Path) -> None:
+    candidate = _make_show(tmp_path / "candidate", {"Season 01/Show - 02.mkv": "episode two"})
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "episode one"})
+
+    result = merge_candidate(candidate, target, 1, dry_run=True)
+
+    assert result.errors == []
+    assert len(result.moves) == 1
+    assert result.skipped == []
+    assert result.collisions == []
+    assert MERGE_NOTE in result.notes
+    assert (candidate / "Season 01" / "Show - 02.mkv").is_file()
+    assert not (target / "Season 01" / "Show - 02.mkv").exists()
+
+
+def test_merge_refuses_cross_device_before_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    candidate = _make_show(tmp_path / "candidate", {"Season 01/Show - 02.mkv": "episode two"})
+    target = _make_show(tmp_path / "target", {"Season 01/Show - 01.mkv": "episode one"})
+
+    def _refuse(_candidate: Path, _destination: Path) -> None:
+        raise ValueError("cross device")
+
+    monkeypatch.setattr(replace_module, "ensure_same_device", _refuse)
+
+    with pytest.raises(ValueError, match="cross device"):
+        merge_candidate(candidate, target, 1)
+
+    assert (candidate / "Season 01" / "Show - 02.mkv").is_file()
+    assert not (target / "Season 01" / "Show - 02.mkv").exists()

@@ -22,7 +22,6 @@ _PROPERTY_MAP = {
     "季度": "season",
     "發佈年份": "release_year",
     "狀態": "status",
-    "Context": "context",
     "TMDB ID": "tmdb_id",
     "備注": "notes",
 }

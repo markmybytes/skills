@@ -12,6 +12,8 @@ from typing import Any, Literal
 ARTWORK_STEMS = frozenset({"poster", "fanart", "backdrop", "logo", "clearlogo", "folder", "thumb"})
 IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 PURE_ADD_NOTE = "pure add, no backup"
+MERGE_NOTE = "no backup; nothing deleted or overwritten"
+MERGE_COLLISION_PREVIEW = 5
 
 
 @dataclass
@@ -35,6 +37,27 @@ class ReplaceResult:
     errors: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     stays_in_place: list[Path] = field(default_factory=list)
+
+
+@dataclass
+class MergeResult:
+    """Outcome of a season merge into an existing destination season.
+
+    Attributes:
+        destination: Destination season directory.
+        moves: (source, destination) pairs classified to move.
+        skipped: Destination files skipped because they exist with identical size.
+        collisions: Destination files with the same relative path but different size.
+        errors: Failures or collision refusals; collisions abort before any write.
+        notes: Human-readable plan notes, e.g. no backup is kept.
+    """
+
+    destination: Path
+    moves: list[tuple[Path, Path]] = field(default_factory=list)
+    skipped: list[Path] = field(default_factory=list)
+    collisions: list[Path] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 def _season_dir(root: Path, season: int) -> Path:
@@ -319,6 +342,82 @@ def promote_candidate(
         candidate_root.rename(destination)
     except OSError as exc:
         result.errors.append(f"Promote rename failed: {candidate_root} -> {destination}: {exc}")
+    return result
+
+
+def merge_candidate(
+    candidate_root: Path,
+    target_root: Path,
+    season: int,
+    *,
+    dry_run: bool = False,
+) -> MergeResult:
+    """Merge files the destination season lacks from a candidate season folder.
+
+    Two-phase validate-then-execute: every source file is classified first.
+    A collision (same relative path, different size) aborts before any write.
+    Existing same-size files skip; missing files move. Nothing is backed up,
+    deleted or overwritten.
+
+    Raises:
+        ValueError: If either root is missing, the season is invalid, the source
+            season folder is missing, the destination season folder is missing
+            (use ``deploy replace`` for a pure add), or the roots are on
+            different devices.
+    """
+    if not candidate_root.is_dir():
+        raise ValueError(f"Candidate is not a directory: {candidate_root}")
+    if not target_root.is_dir():
+        raise ValueError(f"Target is not a directory: {target_root}")
+    if season < 0:
+        raise ValueError("Season must be >= 0")
+    source = _season_dir(candidate_root, season)
+    if not source.is_dir():
+        raise ValueError(f"Candidate season directory missing: {source}")
+    destination = _season_dir(target_root, season)
+    if not destination.is_dir():
+        raise ValueError(
+            f"Destination season directory missing: {destination}; "
+            "use `deploy replace` for a pure add"
+        )
+
+    ensure_same_device(source, destination)
+
+    result = MergeResult(destination=destination)
+    result.notes.append(MERGE_NOTE)
+    for src in sorted(source.rglob("*")):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(source)
+        dst = destination / rel
+        if not dst.exists():
+            result.moves.append((src, dst))
+        elif dst.stat().st_size == src.stat().st_size:
+            result.skipped.append(dst)
+        else:
+            result.collisions.append(dst)
+
+    if result.collisions:
+        names = ", ".join(
+            str(path.relative_to(destination))
+            for path in result.collisions[:MERGE_COLLISION_PREVIEW]
+        )
+        more = " ..." if len(result.collisions) > MERGE_COLLISION_PREVIEW else ""
+        result.errors.append(
+            f"Destination collision with different size ({len(result.collisions)}): "
+            f"{names}{more}; merge aborted before any write"
+        )
+        return result
+
+    if dry_run:
+        return result
+
+    for src, dst in result.moves:
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+        except OSError as exc:
+            result.errors.append(f"Merge move failed: {src} -> {dst}: {exc}")
     return result
 
 

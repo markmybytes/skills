@@ -116,9 +116,9 @@ tokens elsewhere.
   The agent supplies judgment inputs only: page ID, hash, path mapping,
   and `episode-map.json`.
 - One row may carry several torrents (split seasons): one job per torrent
-  with a distinct `--job-suffix`. `task sync` aggregates their evidence
-  and the `Context` block lists every hash. One torrent matching several
-  rows is a stop condition.
+  with a distinct `--job-suffix`. `task sync` aggregates their evidence.
+  The first torrent deploys `new`. Later ones deploy `merge`. One torrent
+  matching several rows is a stop condition.
 
 ## Global rules
 
@@ -155,7 +155,6 @@ qbittorrent export <hash> release.torrent --dry-run [--archive-dir <dir>]
 qbittorrent files <hash>
 notion list --status Todo --destination <value>
 notion set-status <page-id> Downloading|Organizing|Verifying --dry-run
-notion set-context <page-id> --file context.txt --dry-run
 notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N] --dry-run
 inventory <path>
 probe <file>
@@ -187,6 +186,8 @@ task deploy new --candidate-root <item> --destination-root <library-target> \
   --job <job.json> --dry-run
 task deploy replace --candidate-root <item> --target-root <existing-show> \
   --scope season --season <n> --job <job.json> [--delete] --dry-run
+task deploy merge --candidate-root <item> --target-root <existing-show> \
+  --season <n> --job <job.json> --dry-run
 task deploy finalize --job <job.json> --candidate-root <item> \
   --destination-root <library-target> --dry-run
 ```
@@ -194,28 +195,33 @@ task deploy finalize --job <job.json> --candidate-root <item> \
 Command facts the help does not carry:
 
 - `task sync` is the only writer of the evidence statuses `Downloaded`,
-  `Done`, `Blocked`. `notion set-status` writes only the judgment statuses
+  `Done`, `Blocked`. It appends `Torrent 名稱` lines: one line per bound
+  torrent, from the job's torrent name. Existing lines are never
+  rewritten. `notion set-status` writes only the judgment statuses
   `Downloading`, `Organizing`, `Verifying` — automatically at the points
-  in §Stages, never a user question. `Context` uses `notion set-context`.
-  `Torrent 檔案` attachment is optional. `qbittorrent export --archive-dir`
-  archives the `.torrent` to
-  `<runtime_root>/.media-curator/torrents/<hash12>.torrent`. Make no other
-  Notion write. Never
-  write `備注`. `Done` is re-opened only by a NEW hash bound to the row
-  (a re-release). `task sync` then appends a redownload remark to
-  `Context`. The status↔stage↔task table lives in `references/workflow.md`.
+  in §Stages, never a user question.
+  `qbittorrent export --archive-dir` archives the `.torrent` to
+  `<runtime_root>/.media-curator/torrents/<hash12>.torrent`. Nothing
+  torrent-related attaches to Notion. There is no `Context` property.
+  Make no other Notion write. Never write `備注`. `Done` is re-opened only
+  by a NEW hash bound to the row (a re-release). The redownload record
+  lands in the new job's history. The status↔stage↔task table lives in
+  `references/workflow.md`.
 - `task bind` without `--staging-root` derives
-  `<runtime_root>/.media-curator/staging/<job_id>/`. Multi-item releases:
-  create rows and attach the `.torrent` first, apply `task split`, then
-  bind one job per item with `--staging-root <staging>/_items/<name>` and a
-  distinct `--job-suffix`.
+  `<runtime_root>/.media-curator/staging/<job_id>/`. Multi-item releases
+  (different works in one torrent): rows and jobs first, apply
+  `task split`, then bind one job per item with
+  `--staging-root <staging>/_items/<name>` and a distinct `--job-suffix`.
 - `task deploy` needs user approval every time (Stage 3). Deploy requires
-  `verify_status == "passed"`. Always pass `--scope`: `season` for a TV
-  season folder, `series` for a whole-folder swap. `--delete` deletes
+  `verify_status == "passed"`. `replace` takes `--scope`: `season` for a
+  TV season folder, `series` for a whole-folder swap. `--delete` deletes
   nothing: it permits a replacement whose candidate lacks files the target
   has. Target-unique files land in the backup. A missing destination
-  season folder is a pure add — the dry-run says so. Keep the generated
-  backup until the user deletes it.
+  season folder is a pure add — the dry-run says so. `merge` moves the
+  files the existing destination season lacks (split season, later
+  torrent). It never deletes or overwrites. It needs no backup. Same-size
+  duplicates skip. Different sizes stop. Keep every generated backup
+  until the user deletes it.
 - `task deploy finalize` advances to `Done` only when the state is
   `promoted`/`promoted_pure_add`, the stage is at least `verify`, and
   `verify_status == "passed"`. Every other state is report-only.
@@ -262,9 +268,9 @@ Command facts the help does not carry:
    show year — never copy one into the other. Proceed only on approval.
 4. **Deploy and close.** Apply the approved deploys. Deploy gates:
    `verify_status == "passed"`, and backup never auto-deleted. Crash
-   recovery uses `task deploy finalize`. `task sync` writes `Done`. Close out in
-   Shape 4: one line per release. Offer an optional manual scraper pass
-   and an optional Jellyfin scan.
+   recovery uses `task deploy finalize`. `task sync` writes `Done`. Close
+   out in Shape 4: one line per release. Offer an optional manual scraper
+   pass and an optional Jellyfin scan.
 
 ## Auxiliary subtitles (out of scope)
 
