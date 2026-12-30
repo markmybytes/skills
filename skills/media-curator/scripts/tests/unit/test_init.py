@@ -147,6 +147,7 @@ def test_context_file_created_from_template_and_left_alone(
     template = _context_template.read_text(encoding="utf-8")
     assert target.read_text(encoding="utf-8") == template
     assert "## Environment" in template
+    assert "share_root" not in template
 
     target.write_text("user-written entry\n", encoding="utf-8")
     assert main(["init", "--runtime-root", str(root)]) == 0
@@ -160,7 +161,7 @@ def test_layout_reports_resolved_paths(
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    movies = tmp_path / "movies"
+    movies = root / "movies"
     movies.mkdir()
 
     assert (
@@ -170,7 +171,7 @@ def test_layout_reports_resolved_paths(
                 "--runtime-root",
                 str(root),
                 "--library-root",
-                f"電影={movies}",
+                "電影=movies",
             ]
         )
         == 0
@@ -181,7 +182,8 @@ def test_layout_reports_resolved_paths(
     assert layout["staging_pattern"] == (
         (root / ".media-curator" / "staging").resolve().as_posix() + "/<job_id>/"
     )
-    assert layout["library_roots"] == {"電影": [str(movies.resolve())]}
+    composed = config.normalize_path(root.resolve() / "movies")
+    assert layout["library_roots"] == {"電影": [composed]}
 
 
 def test_repeated_library_root_key_appends_in_order(
@@ -189,9 +191,9 @@ def test_repeated_library_root_key_appends_in_order(
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    first = tmp_path / "first"
+    first = root / "first"
     first.mkdir()
-    second = tmp_path / "second"
+    second = root / "second"
     second.mkdir()
 
     assert (
@@ -201,9 +203,9 @@ def test_repeated_library_root_key_appends_in_order(
                 "--runtime-root",
                 str(root),
                 "--library-root",
-                f"電影={first}",
+                "電影=first",
                 "--library-root",
-                f"電影={second}",
+                "電影=second",
             ]
         )
         == 0
@@ -211,7 +213,10 @@ def test_repeated_library_root_key_appends_in_order(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["layout"]["library_roots"] == {
-        "電影": [str(first.resolve()), str(second.resolve())]
+        "電影": [
+            config.normalize_path(root.resolve() / "first"),
+            config.normalize_path(root.resolve() / "second"),
+        ]
     }
     checks = [check for check in payload["checks"] if check["name"] == "library_root:電影"]
     assert len(checks) == 2
@@ -223,9 +228,8 @@ def test_repeated_library_root_key_missing_path_errors(
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    present = tmp_path / "present"
+    present = root / "present"
     present.mkdir()
-    missing = tmp_path / "missing"
 
     assert (
         main(
@@ -234,19 +238,20 @@ def test_repeated_library_root_key_missing_path_errors(
                 "--runtime-root",
                 str(root),
                 "--library-root",
-                f"電影={present}",
+                "電影=present",
                 "--library-root",
-                f"電影={missing}",
+                "電影=missing",
             ]
         )
         == 1
     )
 
     payload = json.loads(capsys.readouterr().out)
-    assert any("電影" in error and str(missing) in error for error in payload["errors"])
+    missing_display = config.normalize_path(root.resolve() / "missing")
+    assert any("電影" in error and missing_display in error for error in payload["errors"])
     assert payload["layout"]["library_roots"]["電影"] == [
-        str(present.resolve()),
-        str(missing.resolve()),
+        config.normalize_path(root.resolve() / "present"),
+        missing_display,
     ]
 
 
@@ -270,7 +275,6 @@ def test_missing_library_root_reports_key_and_path(
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    missing = tmp_path / "missing-library"
 
     assert (
         main(
@@ -279,14 +283,15 @@ def test_missing_library_root_reports_key_and_path(
                 "--runtime-root",
                 str(root),
                 "--library-root",
-                f"劇集={missing}",
+                "劇集=missing-library",
             ]
         )
         == 1
     )
 
     payload = json.loads(capsys.readouterr().out)
-    assert any("劇集" in error and str(missing) in error for error in payload["errors"])
+    missing_display = config.normalize_path(root.resolve() / "missing-library")
+    assert any("劇集" in error and missing_display in error for error in payload["errors"])
     assert _checks(payload)["library_root:劇集"]["ok"] is False
 
 
@@ -424,7 +429,7 @@ def test_init_seeds_config_and_share_env_files(
     assert main(["init", "--runtime-root", str(root)]) == 0
 
     assert json.loads(config_file.read_text(encoding="utf-8")) == {
-        "runtime_root": str(root.resolve())
+        "runtime_root": config.normalize_path(root.resolve())
     }
     share_text = share.read_text(encoding="utf-8")
     assert "MC_NOTION_TOKEN=" in share_text
@@ -471,8 +476,8 @@ def test_init_config_merge_preserves_unknown_keys(
 
     assert json.loads(config_file.read_text(encoding="utf-8")) == {
         "custom": "keep",
-        "runtime_root": str(root.resolve()),
-        "qbit_mount": str(mount.resolve()),
+        "runtime_root": config.normalize_path(root.resolve()),
+        "qbit_mount": config.normalize_path(mount.resolve()),
     }
 
 
@@ -522,7 +527,9 @@ def test_init_qbit_mount_seeds_config(
 
     assert main(["init", "--runtime-root", str(root), "--qbit-mount", str(mount)]) == 0
 
-    assert json.loads(config_file.read_text(encoding="utf-8"))["qbit_mount"] == str(mount.resolve())
+    assert json.loads(config_file.read_text(encoding="utf-8"))["qbit_mount"] == (
+        config.normalize_path(mount.resolve())
+    )
     payload = json.loads(capsys.readouterr().out)
     check = _checks(payload)["qbit_mount"]
     assert check["ok"] is True
@@ -585,7 +592,7 @@ def test_init_qbit_mount_seeds_missing_key_in_existing_config(
     assert check["ok"] is True
     assert "created" in check["detail"]
     data = json.loads(config_file.read_text(encoding="utf-8"))
-    assert data["qbit_mount"] == str((tmp_path / "qb").resolve())
+    assert data["qbit_mount"] == config.normalize_path((tmp_path / "qb").resolve())
     assert payload["errors"] == []
 
 
@@ -597,3 +604,138 @@ def test_init_help_recommends_library_root_runtime(capsys: pytest.CaptureFixture
     out = " ".join(capsys.readouterr().out.split())
     assert "recommended: the library root" in out
     assert ".media-curator/" in out
+
+
+def test_init_without_flag_uses_config_runtime_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"runtime_root": str(root)}), encoding="utf-8")
+
+    assert main(["init"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["runtime_root"] == config.normalize_path(root)
+    assert payload["errors"] == []
+
+
+def test_init_without_flag_and_without_config_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+
+    assert main(["init"]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert any("runtime_root" in error for error in payload["errors"])
+
+
+def test_init_flag_overrides_config_runtime_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    configured = tmp_path / "configured"
+    configured.mkdir()
+    flagged = _runtime_root(tmp_path)
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"runtime_root": str(configured)}), encoding="utf-8")
+
+    assert main(["init", "--runtime-root", str(flagged)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["runtime_root"] == config.normalize_path(flagged)
+
+
+def test_init_library_root_not_resolved_against_cwd(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    cwd_decoy = tmp_path / "Movies"
+    cwd_decoy.mkdir()
+
+    assert main(["init", "--runtime-root", str(root), "--library-root", "電影=Movies"]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert any("電影" in error for error in payload["errors"])
+
+    (root / "Movies").mkdir()
+    assert main(["init", "--runtime-root", str(root), "--library-root", "電影=Movies"]) == 0
+
+
+def test_init_derives_library_roots_from_filled_context(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    (root / "Movies").mkdir()
+    meta = root / ".media-curator"
+    meta.mkdir()
+    (meta / "CONTEXT.md").write_text(
+        "# context\n\n## Environment\n\n```\nlibrary_root/電影: Movies\n```\n",
+        encoding="utf-8",
+    )
+
+    assert main(["init", "--runtime-root", str(root)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["layout"]["library_roots"] == {
+        "電影": [config.normalize_path(root.resolve() / "Movies")]
+    }
+
+
+def test_init_context_library_root_missing_composed_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    meta = root / ".media-curator"
+    meta.mkdir()
+    (meta / "CONTEXT.md").write_text(
+        "# context\n\n## Environment\n\n```\nlibrary_root/電影: Nope\n```\n",
+        encoding="utf-8",
+    )
+
+    assert main(["init", "--runtime-root", str(root)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert any("電影" in error for error in payload["errors"])
+
+
+def test_init_explicit_library_root_overrides_context_entry(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    (root / "New").mkdir()
+    meta = root / ".media-curator"
+    meta.mkdir()
+    (meta / "CONTEXT.md").write_text(
+        "# context\n\n## Environment\n\n```\nlibrary_root/電影: Missing\n```\n",
+        encoding="utf-8",
+    )
+
+    assert main(["init", "--runtime-root", str(root), "--library-root", "電影=New"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["layout"]["library_roots"] == {
+        "電影": [config.normalize_path(root.resolve() / "New")]
+    }
+
+
+def test_absolute_library_root_is_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    (root / "Movies").mkdir()
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["init", "--runtime-root", str(root), "--library-root", f"電影={root / 'Movies'}"])
+
+    assert exc_info.value.code == 2
+    assert "share-relative" in capsys.readouterr().err

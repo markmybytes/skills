@@ -10,13 +10,21 @@ what it does, who is responsible for what, and what to do with each result.
 
 When you ask the user for the runtime data root path, recommend the
 library root (the media share root) so `.media-curator/` lives under it
-by default. `preflight` and `init` recommend this placement.
+by default. `preflight` and `init` recommend this placement. The runtime-root
+question is one question with one answer that covers both:
+`new: <share-root path>` or `existing: <path>`.
+
+Hard rule: when `no_runtime_root`, go straight to the user with the two
+questions (new root or existing, and this host's share-root path). Never search the
+host's drives, home directory, or temp folders for an existing root.
 
 Setup runs once per host. Stage 0 order: `init --runtime-root` → user
 hand-edits secrets → one-time CONTEXT interview → `context init` →
 `init --live` verification.
 
 ## Run
+
+Run the CLI from the skill's `scripts/` directory with `uv run media-curator <command>` (equivalently `python -m media_curator <command>`). Never install anything.
 
 ```bash
 init --runtime-root <runtime-root> [--qbit-mount <path>] [--library-root <Destination value>=<path>]... [--live]
@@ -39,9 +47,9 @@ package. Two files exist on every setup:
   `MC_QBIT_URL`, and the qBittorrent auth variables. It never holds per-host
   facts.
 
-Secrets never flow through chat. The agent points at the share env file and
-the line to change. The user hand-edits the secret there. The agent never
-asks the user to paste a secret and never writes one.
+Secrets never flow through chat. Point the user at the share env file and the
+line for each secret key. The user types them there. The agent never asks the
+user to paste a secret and never writes one.
 
 Load order for secrets: real environment > share env
 (`<runtime_root>/.media-curator/.env`). Earlier sources win. No environment
@@ -153,8 +161,8 @@ arrives per torrent from the API (`save_path`). The per-host mount lives in
 | `.media-curator/jobs` and `.media-curator/staging` | Create when missing. Report created vs already present. | Nothing to judge — but note a stale tree from a previous attempt. |
 | Top-level directories | Report `top_level_dirs`: non-dot directories directly under the runtime data root. | Ask the user about every listed directory (see below). |
 | Library roots | Verify each `--library-root` value exists. Fail per key. Repeat flags append roots in order. `--live` reports live Notion `Destination` values. | Use the `library_root/<Destination value>` entries in `CONTEXT.md`. Compose `<runtime_root> + <relative path>`, verify each composite with a live listing, and pass one `--library-root <Destination value>=<path>` per mapped value. Verify with `init --live`. An unmapped live `Destination` is a stop. |
-| Secrets and config | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence and `config.missing` with its where-to-fill hints. Report `runtime_root_source` (`config` or `flag`). | Missing secrets mean the real env and share env lack values. Point the user at the share env file and line for each key. Missing `qbit_mount` or `library_root/<Destination>` means the user fills `config.json` or the library mapping. Never invent values and never accept secrets in chat. |
-| Config and env files | Seed `config.json` by JSON merge and never overwrite an existing key. `--qbit-mount` fills `qbit_mount`. Seed the share env from `env.sample` minus per-host keys when absent. Report seeded paths. | After seeding, point the user at the share env file and the line for each secret key. The user hand-edits them there. Never invent values. Re-run init to verify. |
+| Secrets and config | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence and `config.missing` with its where-to-fill hints. Report `runtime_root_source` (`config` or `flag`). | Missing secrets mean the real env and share env lack values. Point the user at the share env file and line for each secret key. The user types them there. Missing `qbit_mount` or `library_root/<Destination>` means the user fills `config.json` or the library mapping. Never invent values and never accept secrets in chat. |
+| Config and env files | Seed `config.json` by JSON merge and never overwrite an existing key. `--qbit-mount` fills `qbit_mount`. Seed the share env from `env.sample` minus per-host keys when absent. Report seeded paths. | After seeding, point the user at the share env file and the line for each secret key. The user types them there. Never invent values. Re-run init to verify. |
 | Live ping (`--live`) | Query Notion (1 page) and qBit (torrent list). Report ok or the error text. | Interpret: 401 = bad token. DNS failure = wrong host. Refused = service down. Report to the user. Do not retry blindly. |
 | Preflight `config` and `capabilities` | Report-only: `config` is `{ok, missing[]}` with where-to-fill hints per item (null when no runtime root). `capabilities` holds `ffmpeg` always. `preflight --live` adds `notion` and `qbittorrent`. Each entry is `{"ok": bool}` on success, plus `detail` only on failure. Never an error. | Read the report once. A missing config item names its file and key. Point the user there. A failed capability means setup is incomplete. |
 | ffmpeg | Report presence only. Never an error. | If absent: fine for v1 (probe/frames degrade). Say so once. |
@@ -163,7 +171,11 @@ arrives per torrent from the API (`save_path`). The per-host mount lives in
 ## After init: fill CONTEXT.md once
 
 When the copied skeleton still carries `STATUS: template`, the agent
-completes it before any task. This interview happens once:
+completes it before any task. This interview happens once. This interview is
+the Stage 0 CONTEXT interview and is its own batched form: one numbered
+question list covering every top-level directory is correct here. The "at
+most one question" rule in `presentation.md` applies after init, during
+observation and processing.
 
 1. Read the `top_level_dirs` report: non-dot directories directly under
    the runtime data root. Init excludes dot-prefixed names because they belong to
@@ -173,7 +185,11 @@ completes it before any task. This interview happens once:
    each directory, the user states either the Destination value it
    serves, or that it is not a library. Ask even when the name looks
    obvious. Ask about all of them, not only the ones you expect to
-   matter. Ask for the qBit download root as this host mounts it, then
+   matter. When the user's answer differs from the directory name it
+   answers for (different spelling, different language), echo both back
+   and verify before writing. Never silently accept a mapping that does
+   not visually match its directory. Ask for the qBit download root as
+   this host mounts it, then
    seed it with `init --qbit-mount <path>`. It lives in `config.json`,
    not in CONTEXT.md.
 3. Write the file with `context init`:

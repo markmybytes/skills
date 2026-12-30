@@ -77,8 +77,8 @@ def test_no_runtime_root(capsys: pytest.CaptureFixture[str]) -> None:
             "runtime data root, or use an existing one. Recommended default: place "
             ".media-curator/ under the library root (the media share root), e.g. "
             "<library root>/.media-curator/. Then ask for the share root path as this host "
-            "mounts it. Then run: init --runtime-root <path>. Never guess the path. Never ask "
-            "the user to write an env file by hand."
+            "mounts it. Then run: init --runtime-root <path>. Never guess the path. Point the "
+            "user at the share env file and line; the user types each secret there."
         ),
         "runtime_root": None,
         "runtime_root_source": None,
@@ -111,7 +111,7 @@ def test_config_json_resolves_runtime_root(
     _write_config(tmp_path, {"runtime_root": str(root)})
     _, payload = _run(capsys)
     assert payload["runtime_root_source"] == "config"
-    assert payload["runtime_root"] == str(root)
+    assert payload["runtime_root"] == config.normalize_path(root)
 
 
 def test_flag_overrides_config_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -122,7 +122,7 @@ def test_flag_overrides_config_json(tmp_path: Path, capsys: pytest.CaptureFixtur
     _write_config(tmp_path, {"runtime_root": str(configured)})
     _, payload = _run(capsys, "--runtime-root", str(flagged))
     assert payload["runtime_root_source"] == "flag"
-    assert payload["runtime_root"] == str(flagged)
+    assert payload["runtime_root"] == config.normalize_path(flagged)
 
 
 def test_runtime_root_missing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -130,14 +130,15 @@ def test_runtime_root_missing(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     _write_config(tmp_path, {"runtime_root": str(missing)})
     code, payload = _run(capsys)
     assert code == 1
+    missing_text = config.normalize_path(missing)
     assert payload == {
         "state": "runtime_root_missing",
         "message": (
-            f"runtime_root={missing} (from config) is not an existing directory on this host. "
+            f"runtime_root={missing_text} (from config) is not an existing directory on this host. "
             "Ask the user to confirm this host's mount path. Do not run init or any task until "
             "it exists."
         ),
-        "runtime_root": str(missing),
+        "runtime_root": missing_text,
         "runtime_root_source": "config",
         "context": None,
         "top_level_dirs": [],
@@ -163,16 +164,17 @@ def test_needs_init(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, payload = _run(capsys)
     assert code == 1
     assert payload["state"] == "needs_init"
+    root_text = config.normalize_path(root)
     assert payload["message"] == (
-        f"{root} has no .media-curator/ directory. Ask the user: create a new runtime "
+        f"{root_text} has no .media-curator/ directory. Ask the user: create a new runtime "
         "data root at this path, or use another path. Recommended default: place "
         ".media-curator/ under the library root (the media share root), e.g. "
         "<library root>/.media-curator/. Create only after the user confirms: run "
-        f"init --runtime-root {root}."
+        f"init --runtime-root {root_text}."
     )
     assert payload["runtime_root_source"] == "config"
     assert payload["context"] == {
-        "path": str(root / ".media-curator" / "CONTEXT.md"),
+        "path": config.normalize_path(root / ".media-curator" / "CONTEXT.md"),
         "filled": False,
     }
     assert payload["top_level_dirs"] == []
@@ -191,19 +193,21 @@ def test_needs_context_missing_and_template(
     meta.mkdir()
     context = meta / "CONTEXT.md"
     _write_config(tmp_path, {"runtime_root": str(root)})
+    context_text = config.normalize_path(context)
+    root_text = config.normalize_path(root)
     message = (
-        f"CONTEXT.md at {context} is missing or still has the STATUS: template line. "
+        f"CONTEXT.md at {context_text} is missing or still has the STATUS: template line. "
         "Ask the user about every entry in top_level_dirs: which Destination value it "
         "serves, or that it is not a library. Never infer from a name. Write the answers "
         "into Environment, then remove the STATUS: template line only after the user "
         "approves. Missing file: run init --runtime-root "
-        f"{root} first. Start no task before this is done."
+        f"{root_text} first. Start no task before this is done."
     )
 
     code, payload = _run(capsys)
     assert code == 1
     assert payload["state"] == "needs_context"
-    assert payload["context"] == {"path": str(context), "filled": False}
+    assert payload["context"] == {"path": context_text, "filled": False}
     assert payload["top_level_dirs"] == ["Alpha", "zeta"]
     assert payload["message"] == message
 
@@ -211,7 +215,7 @@ def test_needs_context_missing_and_template(
     code, payload = _run(capsys)
     assert code == 1
     assert payload["state"] == "needs_context"
-    assert payload["context"] == {"path": str(context), "filled": False}
+    assert payload["context"] == {"path": context_text, "filled": False}
     assert payload["top_level_dirs"] == ["Alpha", "zeta"]
     assert payload["message"] == message
 
@@ -239,9 +243,9 @@ def test_ready_payload(
             "Host is ready. Report the observed state and suggest one next step. Write "
             "nothing before the user approves."
         ),
-        "runtime_root": str(root),
+        "runtime_root": config.normalize_path(root),
         "runtime_root_source": "config",
-        "context": {"path": str(context), "filled": True},
+        "context": {"path": config.normalize_path(context), "filled": True},
         "top_level_dirs": [],
         "config": {"ok": True, "missing": []},
         "capabilities": {"ffmpeg": {"ok": False, "detail": "missing: ffprobe, ffmpeg"}},
@@ -318,7 +322,8 @@ def test_qbit_mount_missing_and_not_a_directory(
     _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(missing_dir)})
     _, payload = _run(capsys)
     assert (
-        f"qbit_mount (config.json): not a directory: {missing_dir}" in payload["config"]["missing"]
+        f"qbit_mount (config.json): not a directory: {config.normalize_path(missing_dir)}"
+        in payload["config"]["missing"]
     )
 
 
@@ -344,7 +349,7 @@ def test_library_root_missing_only_when_context_filled(
     )
     _, payload = _run(capsys)
     assert payload["config"]["missing"] == [
-        f"library_root/電影: {root / '電影4K'} missing on this host"
+        f"library_root/電影: {config.normalize_path(root / '電影4K')} missing on this host"
     ]
 
     context.write_text("# context\nSTATUS: template\nlibrary_root/TV: Nope\n", encoding="utf-8")
@@ -475,3 +480,12 @@ def test_live_pings_read_share_env_secrets(
     assert seen == {"notion_token": "t", "notion_ds": "ds", "qbit_url": "http://qb:8080"}
     assert payload["capabilities"]["notion"] == {"ok": True}
     assert payload["capabilities"]["qbittorrent"] == {"ok": True}
+
+
+def test_no_runtime_root_message_points_at_share_env(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, payload = _run(capsys)
+    assert "never ask the user to write an env file by hand" not in payload["message"].lower()
+    assert "share env" in payload["message"]
+    assert "user types" in payload["message"]

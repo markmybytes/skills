@@ -53,13 +53,15 @@ from media_curator.verification import verify_mapped_library
 type CLIArgs = Sequence[str] | None
 type Handler = Callable[[argparse.Namespace], int]
 
-NOTION_STATUS_CHOICES = ("Downloading", "Organizing", "Verifying")
+NOTION_STATUS_CHOICES = ("Downloading", "Organizing", "Verifying", "Blocked")
 JOB_SUFFIX_PATTERN = re.compile(r"^[a-z0-9]{1,8}(-[a-z0-9]{1,8})*$")
 JOB_SUFFIX_MAX_LENGTH = 16
 
 
 def _add_preflight_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--runtime-root", type=Path, help="Runtime data root directory (optional)")
+    parser.add_argument(
+        "--runtime-root", type=_normalized_path, help="Runtime data root directory (optional)"
+    )
     parser.add_argument(
         "--live", action="store_true", help="Run live Notion and qBittorrent pings (optional)"
     )
@@ -67,7 +69,9 @@ def _add_preflight_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--job", type=Path, help="Job JSON file (optional)")
-    parser.add_argument("--runtime-root", type=Path, help="Runtime data root directory (optional)")
+    parser.add_argument(
+        "--runtime-root", type=_normalized_path, help="Runtime data root directory (optional)"
+    )
     parser.add_argument("--stage", help="Filter jobs by stage (optional)")
     parser.add_argument("--notion-status", help="Filter Notion rows by 狀態 value (optional)")
     parser.add_argument("--qbit-state", help="Filter torrents by qBittorrent state (optional)")
@@ -81,7 +85,9 @@ def _add_status_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_task_sync_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--job", type=Path, help="Job JSON file (optional)")
-    parser.add_argument("--runtime-root", type=Path, help="Runtime data root directory (optional)")
+    parser.add_argument(
+        "--runtime-root", type=_normalized_path, help="Runtime data root directory (optional)"
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="Print the plan without writing (optional)"
     )
@@ -146,27 +152,28 @@ def _non_empty(value: str) -> str:
     return value
 
 
-def _parse_library_root(value: str) -> tuple[str, Path]:
-    key, separator, raw_path = value.partition("=")
-    key = key.strip()
-    path = raw_path.strip()
-    if not separator or not key or not path:
-        raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {value!r}")
-    return key, Path(path)
+def _normalized_path(value: str) -> Path:
+    return Path(config.normalize_path(value))
 
 
-def _parse_context_library_root(value: str) -> tuple[str, str]:
+def _parse_library_root(value: str) -> tuple[str, str]:
     key, separator, raw_path = value.partition("=")
     key = key.strip()
-    path = raw_path.strip()
+    path = config.normalize_path(raw_path.strip())
     if not separator or not key or not path:
         raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {value!r}")
+    if (
+        path.startswith("/")
+        or Path(path).is_absolute()
+        or re.match(r"^[A-Za-z]:/", path) is not None
+    ):
+        raise argparse.ArgumentTypeError(f"library root must be share-relative, got {value!r}")
     return key, path
 
 
-def _group_library_roots(items: Sequence[tuple[str, Path]]) -> dict[str, list[Path]]:
+def _group_library_roots(items: Sequence[tuple[str, str]]) -> dict[str, list[str]]:
     """Group repeated KEY=VALUE entries into ordered paths per key."""
-    grouped: dict[str, list[Path]] = {}
+    grouped: dict[str, list[str]] = {}
     for key, path in items:
         grouped.setdefault(key, []).append(path)
     return grouped
@@ -175,11 +182,10 @@ def _group_library_roots(items: Sequence[tuple[str, Path]]) -> dict[str, list[Pa
 def _add_init_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--runtime-root",
-        type=Path,
-        required=True,
+        type=_normalized_path,
         help=(
-            "Runtime data root directory (required; recommended: the library root, "
-            "holding .media-curator/)"
+            "Runtime data root directory (optional; defaults to config.json runtime_root; "
+            "recommended: the library root, holding .media-curator/)"
         ),
     )
     parser.add_argument(
@@ -188,14 +194,14 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
         default=[],
         type=_parse_library_root,
         metavar="KEY=VALUE",
-        help="Library parent as KEY=VALUE, repeatable (optional)",
+        help="Share-relative library root as Destination=path, repeatable (optional)",
     )
     parser.add_argument(
         "--live", action="store_true", help="Run live Notion and qBittorrent pings (optional)"
     )
     parser.add_argument(
         "--qbit-mount",
-        type=Path,
+        type=_normalized_path,
         help="This host's mount path of the qBittorrent download root (optional)",
     )
 
@@ -214,14 +220,16 @@ def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_context_init_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--file", type=Path, required=True, help="CONTEXT.md file path (required)")
+    parser.add_argument(
+        "--file", type=_normalized_path, required=True, help="CONTEXT.md file path (required)"
+    )
     parser.add_argument(
         "--library-root",
         action="append",
         default=[],
-        type=_parse_context_library_root,
+        type=_parse_library_root,
         metavar="KEY=VALUE",
-        help="Library root as Destination=path, repeatable (optional)",
+        help="Share-relative library root as Destination=path, repeatable (optional)",
     )
     parser.add_argument(
         "--note",
@@ -233,6 +241,19 @@ def _add_context_init_args(parser: argparse.ArgumentParser) -> None:
         "--dry-run",
         action="store_true",
         help="Print the planned content without writing (optional)",
+    )
+
+
+def _add_context_set_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("key", help="Environment key to rewrite (required)")
+    parser.add_argument("value", help="New value for the key (required)")
+    parser.add_argument(
+        "--file",
+        type=_normalized_path,
+        help="CONTEXT.md file path (optional; defaults under config.json runtime_root)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Print the planned change without writing (optional)"
     )
 
 
@@ -319,7 +340,10 @@ def _add_bind_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--notion-page", required=True, help="Notion page id (required)")
     parser.add_argument("--qbit-hash", required=True, help="qBittorrent info hash (required)")
     parser.add_argument(
-        "--runtime-root", type=Path, required=True, help="Runtime data root directory (required)"
+        "--runtime-root",
+        type=_normalized_path,
+        required=True,
+        help="Runtime data root directory (required)",
     )
     parser.add_argument(
         "--staging-root",
@@ -574,6 +598,13 @@ def build_parser() -> argparse.ArgumentParser:
         "Fill a missing or template CONTEXT.md",
         _add_context_init_args,
         _run_context_init,
+    )
+    _leaf(
+        context_sub,
+        "set",
+        "Rewrite one Environment line and note the change",
+        _add_context_set_args,
+        _run_context_set,
     )
     _leaf(
         subparsers,
@@ -1001,12 +1032,35 @@ def _record_history(job_path: Path, task: str, detail: str) -> None:
 
 
 def _run_context_init(args: argparse.Namespace) -> int:
-    """Fill or refuse CONTEXT.md through ``context init``."""
+    """Fill, append notes to, or refuse CONTEXT.md through ``context init``."""
     result = init_mod.fill_context_file(
         args.file, args.library_root, args.note, dry_run=args.dry_run
     )
     if args.dry_run:
         result["planned"] = {"file": result["file"], "content": result["content"]}
+    _emit(result)
+    return 0
+
+
+def _default_context_file() -> Path:
+    root, _source = config.runtime_root_from(None)
+    if root is None:
+        raise ValueError("context set needs --file when runtime_root is not set in config.json")
+    return Path(root) / ".media-curator" / "CONTEXT.md"
+
+
+def _run_context_set(args: argparse.Namespace) -> int:
+    """Rewrite one Environment line in CONTEXT.md and append a dated note."""
+    target = args.file if args.file is not None else _default_context_file()
+    result = init_mod.set_context_entry(target, args.key, args.value, dry_run=args.dry_run)
+    if args.dry_run:
+        result["planned"] = {
+            "file": result["file"],
+            "key": result["key"],
+            "old": result["old"],
+            "new": result["new"],
+            "line": result["line"],
+        }
     _emit(result)
     return 0
 
@@ -1080,8 +1134,13 @@ def _run_init(args: argparse.Namespace) -> int:
             except ValueError as exc:
                 qbit_client = None
                 build_errors.append(f"qBittorrent client not built: {exc}")
+    runtime_root, _source = config.runtime_root_from(args.runtime_root)
+    if runtime_root is None:
+        raise ValueError(
+            "runtime_root is not set: pass --runtime-root <path> or set runtime_root in config.json"
+        )
     report = init_mod.run_init(
-        args.runtime_root,
+        Path(runtime_root),
         _group_library_roots(args.library_root),
         live=args.live,
         notion_client=notion_client,

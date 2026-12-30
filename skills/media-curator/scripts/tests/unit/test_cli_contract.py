@@ -375,9 +375,9 @@ def _build_init(
     for name in ("alpha", "beta", ".hidden"):
         (runtime_root / name).mkdir()
     (runtime_root / "readme.txt").write_text("ignored", encoding="utf-8")
-    movies = tmp_path / "movies"
+    movies = runtime_root / "movies"
     movies.mkdir()
-    series = tmp_path / "series"
+    series = runtime_root / "series"
     series.mkdir()
     for name, value in (
         ("MC_NOTION_TOKEN", "token"),
@@ -398,9 +398,9 @@ def _build_init(
             "--runtime-root",
             str(runtime_root),
             "--library-root",
-            f"電影={movies}",
+            "電影=movies",
             "--library-root",
-            f"劇集={series}",
+            "劇集=series",
             "--live",
         ],
         capsys,

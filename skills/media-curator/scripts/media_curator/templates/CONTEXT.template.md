@@ -20,7 +20,6 @@ path out of this block. Keys are the user's own values of the Notion
 init records them only after the user answers.
 
 ```
-share_root:        <identifier of the media share, not a mountable path>
 library_root/<Destination value>: <share-relative root(s), comma-ordered>
                      (first = default deploy; all = search space)
 verified:          YYYY-MM-DD

@@ -11,7 +11,10 @@ Every session starts here. One step runs before any task:
 
 1. **Run `preflight` (read-only). Follow its `message`. Exit 0 means ready.**
    Before running `init`, read `references/init.md` — it fully owns the init
-   instruction.
+   instruction. When the state is `no_runtime_root`, go straight to the
+   user with the two questions (new root or existing, then this host's
+   share-root path). Never search the host's drives or folders for an
+   existing root.
 
    `CONTEXT.md` at `<runtime_root>/.media-curator/CONTEXT.md` is the
    adaptation layer between the fixed skill/CLI foundation and this user's

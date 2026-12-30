@@ -2944,6 +2944,18 @@ def test_notion_set_status_rejects_other_values(
     assert "invalid choice" in capsys.readouterr().err
 
 
+def test_notion_set_status_accepts_blocked(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _RecordingNotion()
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+
+    assert main(["notion", "set-status", "page-1", "Blocked"]) == 0
+
+    assert fake.writes == [("page-1", {"狀態": {"select": {"name": "Blocked"}}})]
+    assert json.loads(capsys.readouterr().out)["status"] == "Blocked"
+
+
 def test_notion_help_lists_actions(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc_info:
         main(["notion", "--help"])

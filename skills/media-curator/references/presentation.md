@@ -26,8 +26,21 @@ follows the user.
 | <name> | Downloaded | ready to process |
 | <name> | Blocked | qBit reports missingFiles |
 
-<at most one question, in Shape 3 format; omit when none>
+<at most one question, in Shape 3 format; may be the next-step approval; omit when none>
 ```
+
+The `State` column shows the row's verbatim Notion status value. Evidence about
+qBit (complete, missing, 2 candidates) goes in the per-row `Note` column, never
+merged into `State`. A `blocked` note under a `Downloading` row is not a
+contradiction — State is what Notion says, notes are what qBit says.
+
+The single question MAY be the next-step approval ("start these N releases?")
+with Options and Default, not only an exception item. Shape 3 stays for
+per-item exceptions.
+
+The "at most one question" limit applies after init, during observation and
+processing. The Stage 0 CONTEXT interview (`init.md`) is its own batched form:
+one numbered question list covering every top-level directory.
 
 ## Shape 2 — Batch plan (the one approval per batch)
 

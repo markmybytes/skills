@@ -1,10 +1,40 @@
-"""Per-host config.json location and runtime-root resolution."""
+"""Per-host config.json location, path normalization and runtime-root resolution."""
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
+
+_DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
+_CONFIG_PATH_KEYS = ("runtime_root", "qbit_mount")
+
+
+def normalize_path(value: str | Path) -> str:
+    """Normalize path text: forward slashes, forward-slash UNC, no trailing separator.
+
+    Backslash UNC (``\\\\host\\share``) and the mangled single-backslash form
+    (``\\host\\share``, common through git-bash) become ``//host/share``.
+    Normal POSIX paths pass through unchanged.
+    """
+    text = str(value)
+    if not text:
+        return text
+    if text.startswith("\\\\") or text.startswith("//"):
+        body = text.lstrip("\\/").replace("\\", "/").rstrip("/")
+        return f"//{body}" if body else text
+    if text.startswith("\\") and ("\\" in text[1:] or "/" in text[1:]):
+        body = text.replace("\\", "/").lstrip("/").rstrip("/")
+        return f"//{body}" if body else text
+    if _DRIVE_PATH.match(text):
+        normalized = text.replace("\\", "/").rstrip("/")
+        return normalized if len(normalized) > 2 else f"{normalized}/"
+    if "\\" in text:
+        text = text.replace("\\", "/")
+    if text.rstrip("/") == "":
+        return "/"
+    return text.rstrip("/")
 
 
 def config_path() -> Path | None:
@@ -32,7 +62,12 @@ def read_config() -> tuple[dict[str, Any], str | None]:
         return {}, f"cannot parse {path}: {exc}"
     if not isinstance(data, dict):
         return {}, f"cannot parse {path}: not a JSON object"
-    return data, None
+    normalized = dict(data)
+    for key in _CONFIG_PATH_KEYS:
+        value = normalized.get(key)
+        if isinstance(value, str) and value:
+            normalized[key] = normalize_path(value)
+    return normalized, None
 
 
 def load_config() -> dict[str, Any]:
@@ -43,8 +78,8 @@ def load_config() -> dict[str, Any]:
 def runtime_root_from(flag: Path | None) -> tuple[str | None, str | None]:
     """Resolve the runtime root from the --runtime-root flag or config.json."""
     if flag is not None:
-        return str(flag), "flag"
+        return normalize_path(flag), "flag"
     value = load_config().get("runtime_root")
     if isinstance(value, str) and value:
-        return value, "config"
+        return normalize_path(value), "config"
     return None, None

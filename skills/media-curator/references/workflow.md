@@ -78,13 +78,20 @@ and `待配對`. No task writes them — leave them in place.
   with an existing bound job. Such a candidate never auto-binds. Run Stage 3
   classification with `qbittorrent files` evidence. Default: ignore and archive
   the torrent. The user may pick replace.
+- Duplicate torrent suspicion, unbound row: several candidate torrents matching
+  one row that has no bound job yet. Never auto-bind any of them. Stage 3 lists
+  every candidate (hash, name, size, age) and the user picks one to bind. The
+  others archive. Default when the user does not answer: ask again. Never
+  auto-pick.
 - Multi-root duplicate show: a target or destination search that finds the same
   show folder in more than one library root is a stop. List the paths and ask the
   user.
 - Mid-batch pause: user "stop" means the agent finishes at the next mutation-free
   point. Job state already lives on disk. Report Shape 1 with a resume pointer.
-- Discovery never lies. Missing `jobs/` or zero jobs while Notion rows exist is
-  an error, never an empty success. A wrong runtime root is an error.
+- Discovery never lies. Zero job files is the normal state of a fresh install.
+  The error signal: a row that carries a bound torrent (a `Torrent Name` line)
+  but has no matching job file. Report it and stop for the user. A wrong runtime
+  root is an error.
 - `notion list` fetches all pages by default. `limited: true` appears only when
   an explicit `--limit` stops pagination. `limited: true` is a hard stop for
   every consumer.
@@ -126,6 +133,7 @@ map, never on raw filename numbers. Release numbering schemes diverge
 | Mapped-full-overlap + same group + repack/v2 token | Replace. Plain table row |
 | Different-group competing versions, partial overlap, or contradictory evidence | Shape 3 exception: merge, replace, or ignore |
 | Duplicate torrent (same normalized title + season as a row that already has a bound job) | Do not auto-bind. Stage 3 classification with `qbittorrent files` evidence. Default: ignore (archive the torrent). User may pick replace |
+| Duplicate torrent (several candidates match one row with no bound job yet) | Do not auto-bind. Stage 3 lists every candidate (hash, name, size, age). The user picks one to bind. The others archive. Default: ask again, never auto-pick |
 
 Ignore means no bind, no re-open, and the row stays untouched. Archive the
 torrent on the share. Every merge or replace selection still needs its normal
@@ -178,6 +186,12 @@ media-curator qbittorrent export <hash> <path> [--archive-dir <dir>] [--dry-run]
 media-curator qbittorrent files <hash>
 media-curator status --source job --runtime-root <runtime-root>
 ```
+
+Join `Downloading` rows to qBittorrent state with `status --source all` (it
+lists matched and unmatched rows and torrents). Unmatched pairs with fuzzy
+titles (romaji ↔ kanji, subtitle names) are agent judgment: verify with provider
+title research before claiming a match. Never bind on a fuzzy match without the
+Stage 3 pair listed.
 
 `qbittorrent list` returns each torrent's `content_path` and `save_path` — qBit's
 own view of the release path. The agent composes this host's `source_path` before
@@ -355,7 +369,7 @@ A target or destination search that finds the same show folder in more than one 
 
 ## Next-step suggestions
 
-`Downloading` and `Blocked` are the in-flight statuses to scan. Start from these rows, then join each one to its qBittorrent state.
+`Downloading` and `Blocked` are the in-flight statuses to scan. Start from these rows, then join each one to its qBittorrent state with `status --source all`.
 Propose one next step per row in outcome language only — never a command name. Every suggestion waits for user approval before any write.
 `Todo` and `Pending` rows are not in flight: skip them unless the user asks.
 

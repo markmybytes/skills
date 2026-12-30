@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -19,8 +18,8 @@ _NO_RUNTIME_ROOT_MESSAGE = (
     "data root, or use an existing one. Recommended default: place .media-curator/ under the "
     "library root (the media share root), e.g. <library root>/.media-curator/. Then ask "
     "for the share root path as this host mounts it. Then run: "
-    "init --runtime-root <path>. Never guess the path. Never ask the user to write an env "
-    "file by hand."
+    "init --runtime-root <path>. Never guess the path. Point the user at the share env file "
+    "and line; the user types each secret there."
 )
 _RUNTIME_ROOT_MISSING_MESSAGE = (
     "runtime_root={path} (from {source}) is not an existing directory on this host. "
@@ -46,7 +45,6 @@ _READY_MESSAGE = (
 )
 
 _REQUIRED_SECRETS = ("MC_NOTION_TOKEN", "MC_NOTION_DATA_SOURCE_ID", "MC_QBIT_URL")
-_LIBRARY_ROOT_LINE = re.compile(r"^library_root/(.+?):\s*(.*)$")
 
 
 def _resolve_runtime_root(flag: Path | None = None) -> tuple[str | None, str | None]:
@@ -161,19 +159,8 @@ def _capabilities(live: bool, share_text: str | None) -> dict[str, Any]:
 
 def _context_library_roots(text: str, runtime_root: str) -> list[tuple[str, str, Path]]:
     entries: list[tuple[str, str, Path]] = []
-    for raw_line in text.splitlines():
-        match = _LIBRARY_ROOT_LINE.match(raw_line.strip())
-        if match is None:
-            continue
-        key, raw_paths = match.group(1).strip(), match.group(2).strip()
-        for raw_path in raw_paths.split(","):
-            value = raw_path.strip()
-            if not value:
-                continue
-            path = Path(value).expanduser()
-            if not path.is_absolute():
-                path = Path(runtime_root) / path
-            entries.append((key, value, path))
+    for key, value in init_mod.parse_library_root_entries(text):
+        entries.append((key, value, init_mod.compose_share_path(runtime_root, value)))
     return entries
 
 
@@ -198,7 +185,8 @@ def _config_missing(
     if context_text is not None:
         for key, _raw_path, path in _context_library_roots(context_text, runtime_root):
             if not path.is_dir():
-                missing.append(f"library_root/{key}: {path} missing on this host")
+                display = config_mod.normalize_path(path)
+                missing.append(f"library_root/{key}: {display} missing on this host")
     return missing
 
 
@@ -219,7 +207,8 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
             "errors": [],
         }
     root = Path(raw_root)
-    runtime_root = str(root)
+    runtime_root = config_mod.normalize_path(raw_root)
+    context_file = root / ".media-curator" / "CONTEXT.md"
     if not root.is_dir():
         missing = _config_missing(runtime_root, share_text, share_unreadable, None)
         return {
@@ -233,7 +222,6 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
             "capabilities": capabilities,
             "errors": [],
         }
-    context_file = root / ".media-curator" / "CONTEXT.md"
     if not (root / ".media-curator").is_dir():
         missing = _config_missing(runtime_root, share_text, share_unreadable, None)
         return {
@@ -241,7 +229,10 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
             "message": _NEEDS_INIT_MESSAGE.format(path=runtime_root),
             "runtime_root": runtime_root,
             "runtime_root_source": source,
-            "context": {"path": str(context_file), "filled": False},
+            "context": {
+                "path": config_mod.normalize_path(context_file),
+                "filled": False,
+            },
             "top_level_dirs": [],
             "config": {"ok": not missing, "missing": missing},
             "capabilities": capabilities,
@@ -253,11 +244,14 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
         return {
             "state": "needs_context",
             "message": _NEEDS_CONTEXT_MESSAGE.format(
-                context_file=str(context_file), path=runtime_root
+                context_file=config_mod.normalize_path(context_file), path=runtime_root
             ),
             "runtime_root": runtime_root,
             "runtime_root_source": source,
-            "context": {"path": str(context_file), "filled": False},
+            "context": {
+                "path": config_mod.normalize_path(context_file),
+                "filled": False,
+            },
             "top_level_dirs": top_level_dirs,
             "config": {"ok": not missing, "missing": missing},
             "capabilities": capabilities,
@@ -270,7 +264,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
         "message": _READY_MESSAGE,
         "runtime_root": runtime_root,
         "runtime_root_source": source,
-        "context": {"path": str(context_file), "filled": True},
+        "context": {"path": config_mod.normalize_path(context_file), "filled": True},
         "top_level_dirs": top_level_dirs,
         "config": {"ok": not missing, "missing": missing},
         "capabilities": capabilities,

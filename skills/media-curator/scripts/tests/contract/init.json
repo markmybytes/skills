@@ -5,15 +5,17 @@
     "staging_pattern": "<PATH>/media/.media-curator/staging/<job_id>/",
     "library_roots": {
       "電影": [
-        "<PATH>/movies"
+        "<PATH>/media/movies"
       ],
       "劇集": [
-        "<PATH>/series"
+        "<PATH>/media/series"
       ]
     },
     "top_level_dirs": [
       "alpha",
-      "beta"
+      "beta",
+      "movies",
+      "series"
     ]
   },
   "checks": [
@@ -50,12 +52,12 @@
     {
       "name": "library_root:電影",
       "ok": true,
-      "detail": "<PATH>/movies"
+      "detail": "<PATH>/media/movies"
     },
     {
       "name": "library_root:劇集",
       "ok": true,
-      "detail": "<PATH>/series"
+      "detail": "<PATH>/media/series"
     },
     {
       "name": "env:MC_NOTION_TOKEN",

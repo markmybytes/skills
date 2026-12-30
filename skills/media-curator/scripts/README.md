@@ -8,19 +8,18 @@ Path names come from `../references/formats.md` (§Path vocabulary).
 
 ## Invoke
 
-The CLI is the Python package in this `scripts/` directory. Run its
-`media-curator` entry point from `scripts/` with any runner — nothing
-installs:
+The CLI is the Python package in this `scripts/` directory. Run the CLI from the
+skill's `scripts/` directory: `uv run media-curator <command>` (equivalently
+`python -m media_curator <command>`). Never install anything.
 
 ```bash
-uv run --project . media-curator <command>   # uv
-python -m media_curator <command>            # plain python (deps importable)
-media-curator <command>                      # on PATH after pip install -e .
+uv run media-curator <command>
+python -m media_curator <command>
 ```
 
 `--help` on any command is the authoritative usage.
 
-## Setup
+## Development setup
 
 ```bash
 uv sync --extra dev
@@ -65,9 +64,10 @@ Preflight states: `no_runtime_root`, `runtime_root_missing`, `needs_init`,
 
 Runtime state is flat: the CLI is the sole writer of
 `<runtime_root>/.media-curator/jobs/<job_id>.json` (no per-job folder). Staging
-stays a folder: `<runtime_root>/.media-curator/staging/<job_id>/`. A wrong
-runtime root, a missing `jobs/` directory, or zero jobs while Notion rows exist
-is an error, never an empty success.
+stays a folder: `<runtime_root>/.media-curator/staging/<job_id>/`. Zero job
+files is the normal state of a fresh install. The error signal: a row that
+carries a bound torrent (a `Torrent Name` line) but has no matching job file.
+Report it and stop for the user. A wrong runtime root is an error.
 
 ## Context file
 
@@ -133,7 +133,10 @@ rows. It stops on zero or multiple matches and never creates rows silently.
 Duplicate torrent suspicion: a candidate whose normalized title + season
 matches a row that already has a bound job with the same title + season never
 auto-binds. Run Stage 3 classification with `qbittorrent files` evidence.
-Default: ignore and archive the torrent. The user may pick replace.
+Default: ignore and archive the torrent. The user may pick replace. Several
+candidate torrents matching one row with no bound job yet never auto-bind:
+Stage 3 lists every candidate (hash, name, size, age). The user picks one to
+bind and the others archive. Default: ask again, never auto-pick.
 On zero matches the agent asks the user for Destination, release year, and
 TMDB id before proposing the row. Row creation goes through the approved
 `notion row-create` flow: dry-run plan, user approval, then create.

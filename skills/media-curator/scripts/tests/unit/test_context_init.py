@@ -67,6 +67,7 @@ def test_context_init_dry_run_prints_planned_content_without_write(
     content = payload["content"]
     assert "STATUS: template" not in content
     assert "library_root/電影: 電影, 電影4K" in content
+    assert "share_root" not in content
     assert "qbit_download_root" not in content
     assert f"verified:          {datetime.now().date().isoformat()}" in content
     assert "NAS mount is Z:" in content
@@ -130,7 +131,7 @@ def test_context_init_refuses_filled_file(
     original = "# filled\n\n## Environment\nlibrary_root/電影: Movies\n"
     target.write_text(original, encoding="utf-8")
 
-    assert main(["context", "init", "--file", str(target), "--note", "nope"]) == 1
+    assert main(["context", "init", "--file", str(target)]) == 1
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"]
@@ -139,6 +140,118 @@ def test_context_init_refuses_filled_file(
     assert "append via dated entries instead" in error
     assert "never overwrite" in error
     assert target.read_text(encoding="utf-8") == original
+
+
+def test_context_init_note_appends_to_filled_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "CONTEXT.md"
+    original = (
+        "# context\n\n## Environment\n\n```\nlibrary_root/電影: Movies\n```\n\n"
+        "## Open\n\n- old note\n"
+    )
+    target.write_text(original, encoding="utf-8")
+
+    assert main(["context", "init", "--file", str(target), "--note", "new fact"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["written"] is True
+    today = datetime.now().date().isoformat()
+    text = target.read_text(encoding="utf-8")
+    assert f"- {today}: new fact" in text
+    assert "library_root/電影: Movies" in text
+    assert "- old note" in text
+    assert text.index("- old note") < text.index("new fact")
+
+
+def test_context_set_rewrites_one_line_and_appends_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "CONTEXT.md"
+    original = (
+        "# context\n\n## Environment\n\n```\n"
+        "library_root/電影: Movies\n"
+        "verified:          2026-12-01\n"
+        "```\n\n## Open\n\n- old note\n"
+    )
+    target.write_text(original, encoding="utf-8")
+
+    assert main(["context", "set", "library_root/電影", "Films", "--file", str(target)]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["key"] == "library_root/電影"
+    assert payload["old"] == "Movies"
+    assert payload["new"] == "Films"
+    text = target.read_text(encoding="utf-8")
+    assert "library_root/電影: Films\n" in text
+    assert "library_root/電影: Movies\n" not in text
+    assert "verified:          2026-12-01" in text
+    assert "- old note" in text
+    today = datetime.now().date().isoformat()
+    assert f"- {today}: context set library_root/電影: Movies -> Films" in text
+
+
+def test_context_set_refuses_unknown_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "CONTEXT.md"
+    original = "# context\n\n## Environment\n\n```\nlibrary_root/電影: Movies\n```\n"
+    target.write_text(original, encoding="utf-8")
+
+    assert main(["context", "set", "library_root/Unknown", "X", "--file", str(target)]) == 1
+
+    payload = json.loads(capsys.readouterr().out)
+    assert any("Unknown Environment key" in error for error in payload["errors"])
+    assert target.read_text(encoding="utf-8") == original
+
+
+def test_context_set_dry_run_prints_plan_without_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "CONTEXT.md"
+    original = "# context\n\n## Environment\n\n```\njellyfin_libs: /old\n```\n"
+    target.write_text(original, encoding="utf-8")
+
+    assert (
+        main(
+            [
+                "context",
+                "set",
+                "jellyfin_libs",
+                "/new",
+                "--file",
+                str(target),
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["dry_run"] is True
+    assert payload["written"] is False
+    assert payload["planned"]["line"] == "jellyfin_libs: /new"
+    assert target.read_text(encoding="utf-8") == original
+
+
+def test_context_set_uses_config_runtime_root_when_file_omitted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "media"
+    meta = root / ".media-curator"
+    meta.mkdir(parents=True)
+    target = meta / "CONTEXT.md"
+    target.write_text(
+        "# context\n\n## Environment\n\n```\nqbit_download_root: Downloads\n```\n",
+        encoding="utf-8",
+    )
+    config_file = tmp_path / "home" / "media-curator" / "config.json"
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"runtime_root": str(root)}), encoding="utf-8")
+
+    assert main(["context", "set", "qbit_download_root", "NewDownloads"]) == 0
+
+    assert "qbit_download_root: NewDownloads" in target.read_text(encoding="utf-8")
 
 
 def test_force_utf8_stdio_reconfigures_both_streams() -> None:
