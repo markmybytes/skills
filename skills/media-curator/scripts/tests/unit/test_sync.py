@@ -502,3 +502,109 @@ def test_release_reopen_context_failure_keeps_status_write(failure: str) -> None
     assert "Context" in result.errors[0]
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloading"}}}
     assert len(client.updates) == 1
+
+
+def _multi_jobs() -> list[dict[str, Any]]:
+    return [
+        _job("j1", page_id="p1", torrent_hash="hash-one" + "0" * 8),
+        _job("j2", page_id="p1", torrent_hash="hash-two" + "0" * 8),
+    ]
+
+
+def test_multi_job_page_one_complete_one_incomplete_not_downloaded() -> None:
+    client = _FakeNotion()
+    h1, h2 = "hash-one" + "0" * 8, "hash-two" + "0" * 8
+    report = _report(
+        jobs=_multi_jobs(),
+        rows=[_row(status="Downloading")],
+        torrents=[
+            _torrent(h1, complete=True),
+            _torrent(h2, state="downloading", complete=False),
+        ],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "no_transition"
+
+
+def test_multi_job_page_all_complete_marks_downloaded_once() -> None:
+    client = _FakeNotion()
+    h1, h2 = "hash-one" + "0" * 8, "hash-two" + "0" * 8
+    report = _report(
+        jobs=_multi_jobs(),
+        rows=[_row(status="Downloading")],
+        torrents=[_torrent(h1, complete=True), _torrent(h2, complete=True)],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["Downloaded"]
+    assert len(client.updates) == 1
+
+
+def test_multi_job_page_any_error_blocks() -> None:
+    client = _FakeNotion()
+    h1, h2 = "hash-one" + "0" * 8, "hash-two" + "0" * 8
+    report = _report(
+        jobs=_multi_jobs(),
+        rows=[_row(status="Downloading")],
+        torrents=[
+            _torrent(h1, complete=True),
+            _torrent(h2, state="missingFiles", complete=False),
+        ],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["Blocked"]
+
+
+def test_multi_job_page_incomplete_todo_becomes_downloading() -> None:
+    client = _FakeNotion()
+    h1, h2 = "hash-one" + "0" * 8, "hash-two" + "0" * 8
+    report = _report(
+        jobs=_multi_jobs(),
+        rows=[_row(status="Todo")],
+        torrents=[
+            _torrent(h1, complete=True),
+            _torrent(h2, state="downloading", complete=False),
+        ],
+    )
+
+    result = sync_status(report, client)
+
+    assert [write["to"] for write in result.applied] == ["Downloading"]
+
+
+def test_multi_job_page_reopen_context_lists_every_hash_line() -> None:
+    client = _FakeNotion()
+    old_hash = "oldhash" + "0" * 9
+    h1 = "newone" + "0" * 10
+    h2 = "newtwo" + "0" * 10
+    jobs = [
+        _job("old", stage="done", page_id="p1", torrent_hash=old_hash, verify_status="passed"),
+        _job("n1", page_id="p1", torrent_hash=h1),
+        _job("n2", page_id="p1", torrent_hash=h2),
+    ]
+    report = _report(
+        jobs=jobs,
+        rows=[_row(status="Done")],
+        torrents=[
+            _torrent(h1, name="Part One", state="downloading", complete=False),
+            _torrent(h2, name="Part Two", state="downloading", complete=False),
+        ],
+    )
+
+    result = sync_status(report, client)
+
+    assert result.errors == []
+    assert [write["to"] for write in result.applied] == ["Downloading"]
+    context_text = client.updates[1]["properties"]["Context"]["rich_text"][0]["text"]["content"]
+    lines = context_text.splitlines()
+    assert len(lines) == 2
+    assert h1[:12] in lines[0]
+    assert h2[:12] in lines[1]
+    assert lines[0] != lines[1]

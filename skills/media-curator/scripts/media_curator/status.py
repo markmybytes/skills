@@ -120,8 +120,17 @@ def _load_jobs(
             return []
     if runtime_root is None:
         return []
+    jobs_dir = job_state.jobs_dir(runtime_root)
+    if not jobs_dir.is_dir():
+        errors.append(f"Jobs directory missing or unreadable: {jobs_dir}")
+        return []
+    try:
+        paths = sorted(jobs_dir.glob("*.json"))
+    except OSError as exc:
+        errors.append(f"Jobs directory unreadable: {jobs_dir}: {exc}")
+        return []
     loaded: list[dict[str, Any]] = []
-    for path in sorted(Path(runtime_root).glob("*/job.json")):
+    for path in paths:
         try:
             loaded.append(job_state.load(path))
         except (OSError, ValueError) as exc:
@@ -201,6 +210,14 @@ def _job_mismatches(
     qbit_ok: bool,
 ) -> list[dict[str, Any]]:
     mismatches: list[dict[str, Any]] = []
+    page_has_torrent: dict[str, bool] = {}
+    for job in jobs:
+        page_id = job.get("notion_page_id")
+        torrent_hash = job.get("qbit_hash")
+        if isinstance(page_id, str):
+            present = isinstance(torrent_hash, str) and torrent_hash in torrent_by_hash
+            page_has_torrent[page_id] = page_has_torrent.get(page_id, False) or present
+    missing_qbit_pages: set[str] = set()
     for job in jobs:
         job_id = job.get("job_id")
         page_id = job.get("notion_page_id")
@@ -217,13 +234,24 @@ def _job_mismatches(
                 }
             )
         if qbit_ok and isinstance(torrent_hash, str) and torrent is None:
-            mismatches.append(
-                {
-                    "kind": "missing_qbit_torrent",
-                    "job_id": job_id,
-                    "qbit_hash": torrent_hash,
-                }
-            )
+            page_key = page_id if isinstance(page_id, str) else None
+            if page_key is None:
+                mismatches.append(
+                    {
+                        "kind": "missing_qbit_torrent",
+                        "job_id": job_id,
+                        "qbit_hash": torrent_hash,
+                    }
+                )
+            elif not page_has_torrent.get(page_key, False) and page_key not in missing_qbit_pages:
+                missing_qbit_pages.add(page_key)
+                mismatches.append(
+                    {
+                        "kind": "missing_qbit_torrent",
+                        "job_id": job_id,
+                        "qbit_hash": torrent_hash,
+                    }
+                )
         if notion_row is not None and torrent is not None:
             notion_status = notion_row.get("status")
             if torrent["complete"] and notion_status == _DOWNLOADING:
@@ -279,6 +307,7 @@ def collect_status(
     data_source_id: str = NOTION_DATA_SOURCE_ID,
     include_notion: bool = True,
     include_qbit: bool = True,
+    include_jobs: bool = True,
 ) -> StatusReport:
     """Collect job, Notion and qBittorrent status without mutating anything.
 
@@ -286,12 +315,19 @@ def collect_status(
     source is neither queried nor reported as a missing client.
     """
     report = StatusReport()
-    jobs = _load_jobs(
-        job_path=job_path,
-        runtime_root=runtime_root,
-        warnings=report.warnings,
-        errors=report.errors,
+    jobs_before = len(report.errors)
+    loaded_jobs = (
+        _load_jobs(
+            job_path=job_path,
+            runtime_root=runtime_root,
+            warnings=report.warnings,
+            errors=report.errors,
+        )
+        if include_jobs
+        else []
     )
+    job_source_ok = len(report.errors) == jobs_before
+    jobs = loaded_jobs
     if stage is not None:
         jobs = [item for item in jobs if item.get("stage") == stage]
     report.jobs = jobs
@@ -322,6 +358,19 @@ def collect_status(
                     if qbit_state is None or torrent["state"] == qbit_state
                 ]
 
+    if (
+        include_jobs
+        and (job_path is not None or runtime_root is not None)
+        and job_source_ok
+        and not loaded_jobs
+        and report.notion_rows
+    ):
+        root_for_message = runtime_root if runtime_root is not None else job_path
+        report.errors.append(
+            f"{len(report.notion_rows)} Notion rows but no job records under {root_for_message} "
+            "— bind or pass --runtime-root"
+        )
+
     # Joins and mismatch detection use the complete snapshots, never the filtered output.
     notion_by_id = {
         row["page_id"]: row for row in notion_rows or [] if isinstance(row.get("page_id"), str)
@@ -337,7 +386,7 @@ def collect_status(
     )
 
     # Unmatched lists only make sense when a job source was requested.
-    if job_path is not None or runtime_root is not None:
+    if include_jobs and (job_path is not None or runtime_root is not None):
         referenced_pages = {
             item["notion_page_id"] for item in jobs if isinstance(item.get("notion_page_id"), str)
         }

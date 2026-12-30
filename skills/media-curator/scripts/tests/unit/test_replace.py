@@ -620,3 +620,53 @@ def test_inspect_deploy_state_destination_without_history_is_ambiguous(tmp_path:
         inspect_deploy_state(candidate, destination, job_data=other_destination)["state"]
         == "ambiguous"
     )
+
+
+def test_inspect_deploy_state_field_pure_add_with_mixed_path_form(
+    tmp_path: Path,
+) -> None:
+    """Field state: history entry present, candidate moved away, target present, no backup."""
+    candidate = tmp_path / "candidate" / "Season 02"
+    destination = tmp_path / "library" / "Show" / "Season 02"
+    destination.mkdir(parents=True)
+    history_path = str(destination).replace("\\", "/")
+    job_data = {
+        "history": [
+            {
+                "task": "deploy_replace_pure_add",
+                "detail": f"promoted into {history_path}",
+                "outcome": "ok",
+                "ts": "2026-12-21T00:00:00+00:00",
+            }
+        ]
+    }
+
+    evidence = inspect_deploy_state(candidate, destination, job_data=job_data)
+
+    assert evidence["state"] == "promoted_pure_add"
+    assert evidence["candidate_exists"] is False
+    assert evidence["backup_exists"] is False
+
+
+def test_inspect_deploy_state_pure_add_with_leftover_candidate_show_dir(
+    tmp_path: Path,
+) -> None:
+    """Season pure add leaves the candidate show root behind; still recognized."""
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    destination = tmp_path / "library" / "Show"
+    destination.mkdir(parents=True)
+    job_data = {
+        "history": [
+            {
+                "task": "deploy_replace_pure_add",
+                "detail": f"promoted into {destination / 'Season 02'}",
+                "outcome": "ok",
+                "ts": "2026-12-21T00:00:00+00:00",
+            }
+        ]
+    }
+
+    evidence = inspect_deploy_state(candidate, destination, job_data=job_data)
+
+    assert evidence["state"] == "promoted_pure_add"

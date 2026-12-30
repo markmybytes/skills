@@ -451,7 +451,7 @@ class TestHistory:
     ) -> None:
         path = tmp_path / "job.json"
         job.save(path, _state())
-        monkeypatch.setattr("media_curator.job.platform.node", lambda: "box-7")
+        monkeypatch.setattr(job, "_hostname", lambda: "box-7")
 
         state = job.stamp_host(path)
 
@@ -460,3 +460,61 @@ class TestHistory:
         loaded = job.load(path)
         assert loaded["last_host"] == "box-7"
         assert loaded["last_op_ts"] == state["last_op_ts"]
+
+
+def test_flat_job_path_helpers(tmp_path: Path) -> None:
+    assert job.jobs_dir(tmp_path) == tmp_path / ".media-curator" / "jobs"
+    assert job.job_path(tmp_path, "abc123") == (
+        tmp_path / ".media-curator" / "jobs" / "abc123.json"
+    )
+    assert job.staging_dir(tmp_path, "abc123") == (
+        tmp_path / ".media-curator" / "staging" / "abc123"
+    )
+
+
+class TestHostGuard:
+    """Host race guard on job mutations."""
+
+    def test_same_host_passes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from datetime import UTC, datetime
+
+        path = tmp_path / "job.json"
+        job.save(path, _state(last_host="box-a", last_op_ts="2026-12-30T10:00:00+00:00"))
+        monkeypatch.setattr(job, "_hostname", lambda: "box-a")
+        monkeypatch.setattr(job, "_now", lambda: datetime(2026, 12, 30, 10, 5, tzinfo=UTC))
+
+        assert job.guard_host(path)["last_host"] == "box-a"
+
+    def test_other_host_within_window_rejected(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from datetime import UTC, datetime
+
+        path = tmp_path / "job.json"
+        job.save(path, _state(last_host="box-a", last_op_ts="2026-12-30T10:00:00+00:00"))
+        monkeypatch.setattr(job, "_hostname", lambda: "box-b")
+        monkeypatch.setattr(job, "_now", lambda: datetime(2026, 12, 30, 10, 10, tzinfo=UTC))
+
+        with pytest.raises(ValueError, match="box-a") as exc_info:
+            job.guard_host(path)
+
+        message = str(exc_info.value)
+        assert "box-b" in message
+        assert "2026-12-30T10:00:00+00:00" in message
+
+    def test_other_host_after_window_passes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from datetime import UTC, datetime
+
+        path = tmp_path / "job.json"
+        job.save(path, _state(last_host="box-a", last_op_ts="2026-12-30T10:00:00+00:00"))
+        monkeypatch.setattr(job, "_hostname", lambda: "box-b")
+        monkeypatch.setattr(job, "_now", lambda: datetime(2026, 12, 30, 10, 31, tzinfo=UTC))
+
+        assert job.guard_host(path)["last_host"] == "box-a"
+
+    def test_missing_host_fields_pass(self, tmp_path: Path) -> None:
+        path = tmp_path / "job.json"
+        job.save(path, _state())
+        assert job.guard_host(path)["job_id"] == "frieren-s01"

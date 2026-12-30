@@ -12,10 +12,15 @@ When you ask the user for the runtime data root path, recommend the
 library root (the media share root) so `.media-curator/` lives under it
 by default. `preflight` and `init` recommend this placement.
 
+Setup runs once per host. Stage 0 order: `init --runtime-root` → user
+hand-edits secrets → one-time CONTEXT interview → `context init` →
+`init --live` verification.
+
 ## Run
 
 ```bash
 init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
+context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
 ```
 
 Env files never live inside the skill package — upgrades replace the
@@ -29,6 +34,10 @@ package. Two files exist on every setup:
   `MC_QBIT_URL`, and the qBittorrent auth variables. It never holds
   `MC_RUNTIME_ROOT`.
 
+Secrets never flow through chat. The agent points at the share env file and
+the line to change. The user hand-edits the secret there. The agent never
+asks the user to paste a secret and never writes one.
+
 Load order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
 share file. Earlier sources win. A later file never overrides an earlier
 one. `init` seeds the home file (`MC_RUNTIME_ROOT` line) and the share file
@@ -39,6 +48,16 @@ the share file.
 `init` also reports `top_level_dirs`: the non-dot directories directly
 under the runtime data root.
 
+`init --live` queries Notion and qBittorrent. It is the live verification
+after CONTEXT setup: compare the mapped `library_root/<Destination value>` entries
+with the live Notion `Destination` values. Report every unknown live value
+and every stale mapping.
+
+`context init` writes `CONTEXT.md` from the packaged template after the
+one-time interview. It refuses when the file is already filled (no
+`STATUS: template` marker). `--note <line>` appends one dated line for host
+notes or rulings.
+
 ## Division of responsibility
 
 | Step | CLI (mechanical) | Agent (judgment) |
@@ -46,17 +65,18 @@ under the runtime data root.
 | Runtime data root | Verify it exists and is a directory. Fail loudly if not. | Ask the user for the path and recommend the library root (media share root) so `.media-curator/` sits under it by default. Interpret the failure: wrong mount, wrong path style, or the share is not mounted on this host. |
 | `.media-curator/jobs` and `.media-curator/staging` | Create when missing. Report created vs already present. | Nothing to judge — but note a stale tree from a previous attempt. |
 | Top-level directories | Report `top_level_dirs`: non-dot directories directly under the runtime data root. | Ask the user about every listed directory (see below). |
-| Library roots | Verify each `--library-root` value exists. Fail per key. Repeat flags append roots in order. | Use the `library_root/<Destination value>` entries in `CONTEXT.md`. Compose `<MC_RUNTIME_ROOT> + <relative path>`, verify each composite with a live listing, and pass one `--library-root <Destination value>=<path>` per mapped value. |
-| Env vars | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence. Report `MC_RUNTIME_ROOT` source. | Missing vars mean the share file lacks values on this host. Tell the user which keys to fill, never invent values. |
-| Env files | Seed the home file (`MC_RUNTIME_ROOT` line) and the share file (secret placeholders) when absent. Never overwrite. Report every env file found, seeded paths, and mismatches. | After seeding, tell the user which secret keys to fill in the share file. Never invent values. Re-run init to verify. |
+| Library roots | Verify each `--library-root` value exists. Fail per key. Repeat flags append roots in order. `--live` reports live Notion `Destination` values. | Use the `library_root/<Destination value>` entries in `CONTEXT.md`. Compose `<MC_RUNTIME_ROOT> + <relative path>`, verify each composite with a live listing, and pass one `--library-root <Destination value>=<path>` per mapped value. Verify with `init --live`. An unmapped live `Destination` is a stop. |
+| Env vars | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence. Report `MC_RUNTIME_ROOT` source. | Missing vars mean the share file lacks values on this host. Point the user at the file and line for each missing key. Never invent values and never accept secrets in chat. |
+| Env files | Seed the home file (`MC_RUNTIME_ROOT` line) and the share file (secret placeholders) when absent. Never overwrite. Report every env file found, seeded paths, and mismatches. | After seeding, point the user at the share file and the line for each secret key. The user hand-edits them there. Never invent values. Re-run init to verify. |
 | Live ping (`--live`) | Query Notion (1 page) and qBit (torrent list). Report ok or the error text. | Interpret: 401 = bad token. DNS failure = wrong host. Refused = service down. Report to the user. Do not retry blindly. |
+| Preflight probes | Report-only: ffmpeg availability, qBit env presence, share env readability. Never an error. | Read the report once. Share env unreadable or qBit env absent means setup is incomplete. Point the user at the file. |
 | ffmpeg | Report presence only. Never an error. | If absent: fine for v1 (probe/frames degrade). Say so once. |
-| CONTEXT.md | Copy the packaged skeleton when absent. | If the skeleton carries the `STATUS: template` marker, complete it before the first task (below). |
+| CONTEXT.md | Copy the packaged skeleton when absent. `context init` writes it after the interview and refuses when already filled. | Run the one-time interview (below), then write the file with `context init`. Use `--note` for later additions. |
 
-## After init: fill CONTEXT.md
+## After init: fill CONTEXT.md once
 
 When the copied skeleton still carries `STATUS: template`, the agent
-completes it before any task:
+completes it before any task. This interview happens once:
 
 1. Read the `top_level_dirs` report: non-dot directories directly under
    the runtime data root. Init excludes dot-prefixed names because they belong to
@@ -66,16 +86,27 @@ completes it before any task:
    each directory, the user states either the Destination value it
    serves, or that it is not a library. Ask even when the name looks
    obvious. Ask about all of them, not only the ones you expect to
-   matter.
-3. Fill the `## Environment` block from the answers: one
-   `library_root/<Destination value>` line per mapped value, share-relative
-   paths only, a `verified:` date. List several roots for one value only
-   when the user says the value spans them (first = default deploy, all =
-   search space). A union filesystem that presents one root is one root.
-   Record only what the skill's mechanics need — no inventory counts, no
-   top-level listings.
-4. Fill `## Host notes` for this PC: mount point, reachable/ignore sites.
-5. Delete the `STATUS: template` line. Nothing else changes.
+   matter. Ask for the qBit download root as this host mounts it.
+3. Write the file with `context init`:
+
+   ```bash
+   context init --file <CONTEXT.md> \
+     --library-root <Destination value>=<share-relative path>... \
+     --note <dated line>...
+   ```
+
+   Each `library_root/<Destination value>` entry takes share-relative paths
+   only. List several roots for one value only when the user says the value
+   spans them (first = default deploy, all = search space). A union
+   filesystem that presents one root is one root. `qbit_download_root` is
+   the host mount the user named. Record only what the skill's mechanics
+   need — no inventory counts, no top-level listings.
+4. Verify with `init --live`: compare every live Notion `Destination`
+   value against the mapped `library_root` keys. Report unknown values and
+   missing mappings to the user.
+5. Do not edit the template marker by hand. `context init` clears the marker
+   when it writes the filled file. Later corrections use `context init --note`,
+   one dated line each. It refuses to overwrite a filled file.
 
 The user approves the resulting block before anything relies on it. Re-run
 `init` afterwards: it must report `already present` for the context file.
@@ -85,5 +116,7 @@ The user approves the resulting block before anything relies on it. Re-run
 - runtime_root missing or not a directory.
 - Any `--library-root` composite missing.
 - Required env var absent (the env verification always runs, with or without `--live`).
+- `context init` refuses because the file is already filled.
+- A live Notion `Destination` value has no `library_root` mapping.
 - The user has not approved the CONTEXT.md Environment block.
 - The user has not answered for every listed top-level directory.

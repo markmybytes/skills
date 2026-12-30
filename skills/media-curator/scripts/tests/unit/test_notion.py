@@ -93,7 +93,7 @@ def test_rate_limit_error_includes_retry_after(monkeypatch: pytest.MonkeyPatch) 
         client.get_page("page-1")
 
     assert exc_info.value.code == 429
-    assert sleeps == [12.0, 12.0]
+    assert sleeps == [12.0, 12.0, 12.0]
 
 
 def _record_requests(client: NotionClient, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
@@ -338,20 +338,22 @@ def test_create_page_posts_data_source_parent(monkeypatch: pytest.MonkeyPatch) -
     assert page["id"] == "page-new"
 
 
-def test_create_page_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_create_page_retries_5xx(monkeypatch: pytest.MonkeyPatch) -> None:
     client = NotionClient(NotionConfig("secret"))
     opener = Mock()
-    opener.open.side_effect = [_http_error_notion(500, b"boom")]
+    opener.open.side_effect = [
+        _http_error_notion(500, b"boom"),
+        _Response(b'{"object":"page","id":"page-new"}'),
+    ]
     monkeypatch.setattr(client, "_opener", opener)
     sleeps: list[float] = []
     monkeypatch.setattr("media_curator.services.http.time.sleep", sleeps.append)
 
-    with pytest.raises(NotionError, match="HTTP 500") as exc_info:
-        client.create_page("source-1", {})
+    page = client.create_page("source-1", {})
 
-    assert exc_info.value.code == 500
-    assert opener.open.call_count == 1
-    assert sleeps == []
+    assert page["id"] == "page-new"
+    assert opener.open.call_count == 2
+    assert sleeps == [0.5]
 
 
 def test_create_file_upload_post_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -367,6 +369,44 @@ def test_create_file_upload_post_is_not_retried(monkeypatch: pytest.MonkeyPatch)
 
     assert opener.open.call_count == 1
     assert sleeps == []
+
+
+def test_send_file_upload_post_is_not_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    torrent = tmp_path / "release.torrent"
+    torrent.write_bytes(b"d8:announce0:e")
+    client = NotionClient(NotionConfig("secret"))
+    opener = Mock()
+    opener.open.side_effect = [_http_error_notion(500, b"boom")]
+    monkeypatch.setattr(client, "_opener", opener)
+    sleeps: list[float] = []
+    monkeypatch.setattr("media_curator.services.http.time.sleep", sleeps.append)
+
+    with pytest.raises(NotionError, match="HTTP 500"):
+        client.send_file_upload("upload-1", torrent)
+
+    assert opener.open.call_count == 1
+    assert sleeps == []
+
+
+def test_notion_rest_calls_retry_429_with_retry_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = NotionClient(NotionConfig("secret"))
+    opener = Mock()
+    opener.open.side_effect = [
+        _http_error_notion(429, retry_after="2"),
+        _Response(b'{"id":"page-1"}'),
+    ]
+    monkeypatch.setattr(client, "_opener", opener)
+    sleeps: list[float] = []
+    monkeypatch.setattr("media_curator.services.http.time.sleep", sleeps.append)
+
+    client.update_page_properties("page-1", {"狀態": status("Done")})
+
+    assert opener.open.call_count == 2
+    assert sleeps == [2.0]
 
 
 def test_query_data_source_post_is_retried_then_succeeds(

@@ -331,19 +331,43 @@ def _backups_for(destination: Path) -> list[Path]:
     return sorted(child for child in parent.iterdir() if child.name.startswith(prefix))
 
 
+def _path_key(value: str | Path) -> str:
+    """Normalized absolute path string for cross-platform history matching."""
+    try:
+        resolved = Path(value).expanduser().resolve(strict=False)
+    except OSError, RuntimeError:
+        resolved = Path(value)
+    return os.path.normcase(str(resolved)).replace("\\", "/").rstrip("/")
+
+
+def _same_or_nested_path(left: str, right: str) -> bool:
+    """Whether two normalized path keys are equal or one contains the other."""
+    left_key = _path_key(left)
+    right_key = _path_key(right)
+    return (
+        left_key == right_key
+        or left_key.startswith(right_key + "/")
+        or right_key.startswith(left_key + "/")
+    )
+
+
 def _history_references_pure_add(job_data: dict[str, Any], destination: Path) -> bool:
     """Whether the job history records a pure add for this destination."""
     entries = job_data.get("history")
     if not isinstance(entries, list):
         return False
-    needles = {str(destination), str(destination.resolve())}
     for entry in entries:
         if not isinstance(entry, dict):
             continue
         if entry.get("task") != "deploy_replace_pure_add":
             continue
         detail = entry.get("detail")
-        if isinstance(detail, str) and any(needle in detail for needle in needles):
+        if not isinstance(detail, str):
+            continue
+        recorded = (
+            detail.split("promoted into ", 1)[1].strip() if "promoted into " in detail else detail
+        )
+        if recorded and _same_or_nested_path(recorded, str(destination)):
             return True
     return False
 
@@ -368,14 +392,16 @@ def inspect_deploy_state(
     backup_exists = bool(backups)
     pure_add_history = _history_references_pure_add(job_data, destination)
 
-    if candidate_exists and destination_exists:
+    if destination_exists and not backup_exists and pure_add_history:
+        state = "promoted_pure_add"
+    elif candidate_exists and destination_exists:
         state = "intact"
     elif candidate_exists and not destination_exists and backup_exists:
         state = "backed_up"
     elif destination_exists and not candidate_exists and backup_exists:
         state = "promoted"
     elif destination_exists and not candidate_exists and not backup_exists:
-        state = "promoted_pure_add" if pure_add_history else "ambiguous"
+        state = "ambiguous"
     else:
         state = "ambiguous"
 

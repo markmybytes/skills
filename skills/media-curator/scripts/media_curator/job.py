@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import json
 import os
-import platform
+import socket
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -48,14 +48,40 @@ OPTIONAL_KEYS = (
 )
 HISTORY_LIMIT = 50
 STAGE_RANKS = {"download": 0, "stage": 1, "organize": 2, "verify": 3, "done": 4}
+HOST_FRESH_WINDOW = timedelta(minutes=30)
 
 _TIMESTAMP_KEYS = ("created_at", "updated_at")
 _ALIASES = (("media_root", "runtime_root"), ("source", "source_path"))
 
 
+def _now() -> datetime:
+    """Current UTC time; patched in tests."""
+    return datetime.now(UTC)
+
+
+def _hostname() -> str:
+    """This host's name; patched in tests."""
+    return socket.gethostname()
+
+
 def _timestamp() -> str:
     """Current time as an ISO-8601 UTC string."""
-    return datetime.now(UTC).isoformat()
+    return _now().isoformat()
+
+
+def jobs_dir(runtime_root: str | Path) -> Path:
+    """Directory holding flat ``<job_id>.json`` job files."""
+    return Path(runtime_root) / ".media-curator" / "jobs"
+
+
+def job_path(runtime_root: str | Path, job_id: str) -> Path:
+    """Flat job file path for ``job_id`` under ``runtime_root``."""
+    return jobs_dir(runtime_root) / f"{job_id}.json"
+
+
+def staging_dir(runtime_root: str | Path, job_id: str) -> Path:
+    """Derived default staging folder for ``job_id``."""
+    return Path(runtime_root) / ".media-curator" / "staging" / job_id
 
 
 def _migrate(data: dict[str, Any]) -> dict[str, Any]:
@@ -174,7 +200,37 @@ def append_history(path: Path, *, task: str, detail: str, outcome: str) -> None:
 
 def stamp_host(path: Path) -> dict[str, Any]:
     """Record the current host and operation timestamp on the job at ``path``."""
-    return update(path, last_host=platform.node(), last_op_ts=_timestamp())
+    return update(path, last_host=_hostname(), last_op_ts=_timestamp())
+
+
+def guard_host(path: Path) -> dict[str, Any]:
+    """Load the job and refuse when another host mutated it within 30 minutes.
+
+    Raises:
+        ValueError: If ``last_host`` names another host and ``last_op_ts`` is
+            within ``HOST_FRESH_WINDOW`` of now. The message names both hosts
+            and the recorded timestamp.
+    """
+    data = load(path)
+    last_host = data.get("last_host")
+    current = _hostname()
+    if not isinstance(last_host, str) or not last_host or last_host == current:
+        return data
+    last_op_ts = data.get("last_op_ts")
+    if not isinstance(last_op_ts, str):
+        return data
+    try:
+        parsed = datetime.fromisoformat(last_op_ts)
+    except ValueError:
+        return data
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    if _now() - parsed <= HOST_FRESH_WINDOW:
+        raise ValueError(
+            f"Job {path} was last mutated by host {last_host} at {last_op_ts}; "
+            f"this host is {current} and the mutation is within 30 minutes — refusing to proceed"
+        )
+    return data
 
 
 def set_stage(path: Path, stage: str) -> dict[str, Any]:

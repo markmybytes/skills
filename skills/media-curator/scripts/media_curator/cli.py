@@ -103,6 +103,11 @@ def _add_qbit_export_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("hash", help="Torrent info hash (required)")
     parser.add_argument("destination", type=Path, help="Output .torrent file path (required)")
     parser.add_argument(
+        "--archive-dir",
+        type=Path,
+        help="Also archive identical bytes to <dir>/<hash12>.torrent (optional)",
+    )
+    parser.add_argument(
         "--dry-run", action="store_true", help="Print the plan without writing (optional)"
     )
 
@@ -148,6 +153,15 @@ def _parse_library_root(value: str) -> tuple[str, Path]:
     return key, Path(path)
 
 
+def _parse_context_library_root(value: str) -> tuple[str, str]:
+    key, separator, raw_path = value.partition("=")
+    key = key.strip()
+    path = raw_path.strip()
+    if not separator or not key or not path:
+        raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {value!r}")
+    return key, path
+
+
 def _group_library_roots(items: Sequence[tuple[str, Path]]) -> dict[str, list[Path]]:
     """Group repeated KEY=VALUE entries into ordered paths per key."""
     grouped: dict[str, list[Path]] = {}
@@ -187,8 +201,31 @@ def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--limit",
         type=_positive_int,
-        default=100,
-        help="Maximum rows to return (default: 100, optional)",
+        default=None,
+        help="Maximum rows to return (default: all, optional)",
+    )
+
+
+def _add_context_init_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--file", type=Path, required=True, help="CONTEXT.md file path (required)")
+    parser.add_argument(
+        "--library-root",
+        action="append",
+        default=[],
+        type=_parse_context_library_root,
+        metavar="KEY=VALUE",
+        help="Library root as Destination=path, repeatable (optional)",
+    )
+    parser.add_argument(
+        "--note",
+        action="append",
+        default=[],
+        help="Dated note line to append, repeatable (optional)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the planned content without writing (optional)",
     )
 
 
@@ -528,6 +565,20 @@ def build_parser() -> argparse.ArgumentParser:
         _add_init_args,
         _run_init,
     )
+    context = subparsers.add_parser(
+        "context",
+        help="Initialize or fill CONTEXT.md",
+        description="Initialize or fill CONTEXT.md",
+        allow_abbrev=False,
+    )
+    context_sub = context.add_subparsers(dest="action", required=True)
+    _leaf(
+        context_sub,
+        "init",
+        "Fill a missing or template CONTEXT.md",
+        _add_context_init_args,
+        _run_context_init,
+    )
     _leaf(
         subparsers,
         "inventory",
@@ -816,17 +867,22 @@ def _run_qbit_list(args: argparse.Namespace) -> int:
 
 
 def _run_qbit_export(args: argparse.Namespace) -> int:
+    archive_path: Path | None = None
+    if args.archive_dir is not None:
+        archive_path = args.archive_dir / f"{args.hash[:12]}.torrent"
     if args.dry_run:
-        _emit(
-            {
-                "dry_run": True,
-                "hash": args.hash,
-                "planned": {"exported": str(args.destination)},
-            }
-        )
+        planned: dict[str, Any] = {"exported": str(args.destination)}
+        if archive_path is not None:
+            planned["archived"] = str(archive_path)
+        _emit({"dry_run": True, "hash": args.hash, "planned": planned})
         return 0
     _qbit_client().export_torrent(args.hash, args.destination)
-    _emit({"exported": str(args.destination), "hash": args.hash})
+    payload: dict[str, Any] = {"exported": str(args.destination), "hash": args.hash}
+    if archive_path is not None:
+        archive_path.parent.mkdir(parents=True, exist_ok=True)
+        archive_path.write_bytes(args.destination.read_bytes())
+        payload["archived"] = str(archive_path)
+    _emit(payload)
     return 0
 
 
@@ -854,26 +910,31 @@ def _run_notion_list(args: argparse.Namespace) -> int:
     client = _notion_client()
     data_source_id = _notion_data_source_id()
     filter_value = _notion_filter(args)
+    limit: int | None = args.limit
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
     limited = False
     while True:
+        page_size = 100 if limit is None else max(1, min(limit - len(rows), 100))
         response = client.query_data_source(
             data_source_id,
             filter_value=filter_value,
             start_cursor=cursor,
-            page_size=min(args.limit - len(rows), 100),
+            page_size=page_size,
             property_names=list(NOTION_READ_PROPERTIES),
         )
         results = response.get("results", [])
         rows.extend(normalize_notion_page(page) for page in results if isinstance(page, dict))
+        has_more = bool(response.get("has_more"))
         cursor = response.get("next_cursor")
-        if not response.get("has_more") or not cursor:
+        if limit is not None and len(rows) >= limit:
+            if len(rows) > limit or has_more:
+                limited = True
+            rows = rows[:limit]
             break
-        if len(rows) >= args.limit:
-            limited = True
+        if not has_more or not cursor:
             break
-    _emit({"rows": rows[: args.limit], "limited": limited})
+    _emit({"rows": rows, "limited": limited})
     return 0
 
 
@@ -995,8 +1056,8 @@ def _runtime_root(args: argparse.Namespace) -> Path | None:
 
 
 def _require_job(path: Path) -> dict[str, Any]:
-    """Load and validate a required job before the operation runs."""
-    return job.load(path)
+    """Load, validate and host-guard a required job before the operation runs."""
+    return job.guard_host(path)
 
 
 def _stage_at_least(current: str, target: str) -> str:
@@ -1022,6 +1083,17 @@ def _record_history(job_path: Path, task: str, detail: str) -> None:
     """Append an ok history entry and stamp the host on the job."""
     job.append_history(job_path, task=task, detail=detail, outcome="ok")
     job.stamp_host(job_path)
+
+
+def _run_context_init(args: argparse.Namespace) -> int:
+    """Fill or refuse CONTEXT.md through ``context init``."""
+    result = init_mod.fill_context_file(
+        args.file, args.library_root, args.note, dry_run=args.dry_run
+    )
+    if args.dry_run:
+        result["planned"] = {"file": result["file"], "content": result["content"]}
+    _emit(result)
+    return 0
 
 
 def _run_status(args: argparse.Namespace) -> int:
@@ -1057,6 +1129,7 @@ def _run_status(args: argparse.Namespace) -> int:
         "qbit_client": qbit_client,
         "include_notion": args.source in ("all", "notion"),
         "include_qbit": args.source in ("all", "qbittorrent"),
+        "include_jobs": args.source in ("all", "job"),
     }
     if data_source_id is not None:
         status_args["data_source_id"] = data_source_id
@@ -1103,6 +1176,17 @@ def _run_init(args: argparse.Namespace) -> int:
     return 1 if report.errors else 0
 
 
+def _sync_job_paths(job_path: Path | None, runtime_root: Path | None) -> list[Path]:
+    if job_path is not None:
+        return [job_path] if job_path.is_file() else []
+    if runtime_root is None:
+        return []
+    directory = job.jobs_dir(runtime_root)
+    if not directory.is_dir():
+        return []
+    return sorted(path for path in directory.glob("*.json") if path.is_file())
+
+
 def _run_task_sync(args: argparse.Namespace) -> int:
     source_errors = [
         f"{name} is required"
@@ -1120,6 +1204,15 @@ def _run_task_sync(args: argparse.Namespace) -> int:
         _emit({"errors": source_errors})
         return 1
 
+    job_paths = _sync_job_paths(args.job, runtime_root)
+    for path in job_paths:
+        try:
+            job.guard_host(path)
+        except ValueError as exc:
+            if "was last mutated" in str(exc):
+                _emit({"errors": [str(exc)]})
+                return 1
+
     notion_client = _notion_client()
     data_source_id = _notion_data_source_id()
     qbit_client = _qbit_client()
@@ -1135,6 +1228,13 @@ def _run_task_sync(args: argparse.Namespace) -> int:
         return 1
 
     result = sync_status(report, notion_client, dry_run=args.dry_run)
+    if not args.dry_run:
+        for path in job_paths:
+            if path.is_file():
+                try:
+                    job.stamp_host(path)
+                except OSError, ValueError:
+                    continue
     _emit(result.to_dict())
     return 1 if result.errors else 0
 
@@ -1260,15 +1360,46 @@ def _run_stage(args: argparse.Namespace) -> int:
     return 1 if result.errors else 0
 
 
+def _validate_bind_args(args: argparse.Namespace) -> None:
+    """Reject wrong-syntax values and missing host paths before any bind write."""
+    values = (
+        ("--runtime-root", args.runtime_root),
+        ("--library-root", args.library_root),
+        ("--source-path", args.source_path),
+    )
+    for flag, value in values:
+        if value is not None and "=" in str(value):
+            raise ValueError(
+                f"{flag} must be a plain path for task bind (got {value!r}); "
+                "init uses Destination=path syntax, bind takes plain paths"
+            )
+    if not str(args.library_root).strip():
+        raise ValueError("library_root must not be empty")
+    library_root = Path(args.library_root).expanduser()
+    if not library_root.is_dir():
+        raise ValueError(
+            f"--library-root does not exist or is not a directory: {args.library_root}"
+        )
+    if args.source_path is not None:
+        if not str(args.source_path).strip():
+            raise ValueError("source_path must not be empty")
+        source_path = Path(args.source_path).expanduser()
+        if not source_path.exists():
+            raise ValueError(f"--source-path does not exist on this host: {args.source_path}")
+
+
 def _run_bind(args: argparse.Namespace) -> int:
+    _validate_bind_args(args)
     job_id = job.job_id_for(args.qbit_hash, args.job_suffix)
     resolved_runtime_root = Path(args.runtime_root).expanduser().resolve()
     job_path: Path | None = args.job
     if job_path is None:
-        job_path = resolved_runtime_root / ".media-curator" / "jobs" / job_id / "job.json"
+        job_path = job.job_path(resolved_runtime_root, job_id)
     staging_root: Path | None = args.staging_root
     if staging_root is None:
-        staging_root = resolved_runtime_root / ".media-curator" / "staging" / job_id
+        staging_root = job.staging_dir(resolved_runtime_root, job_id)
+    if job_path.exists():
+        job.guard_host(job_path)
     fields: dict[str, Any] = {
         "notion_page_id": args.notion_page,
         "qbit_hash": args.qbit_hash,
@@ -1626,8 +1757,19 @@ def _run_verify_movie(args: argparse.Namespace) -> int:
     return 0
 
 
+def _force_utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8")
+            except OSError, ValueError, AttributeError:
+                pass
+
+
 def main(argv: CLIArgs = None) -> int:
     """Run the command-line interface."""
+    _force_utf8_stdio()
     tokens = list(sys.argv[1:] if argv is None else argv)
     # preflight resolves env sources itself without mutating the environment.
     if not tokens or tokens[0] != "preflight":

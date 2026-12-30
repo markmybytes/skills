@@ -7,7 +7,7 @@ description: Use when organizing downloaded movies or series for Jellyfin, match
 
 ## Workflow
 
-Every task starts here. One step runs before any task:
+Every session starts here. One step runs before any task:
 
 1. **Run `preflight` (read-only). Follow its `message`. Exit 0 means ready.**
    Before running `init`, read `references/init.md` — it fully owns the init
@@ -15,23 +15,22 @@ Every task starts here. One step runs before any task:
 
    `CONTEXT.md` at `<runtime_root>/.media-curator/CONTEXT.md` is the
    adaptation layer between the fixed skill/CLI foundation and this user's
-   environment: the library layout, schema quirks, and preferences no one
-   can foresee. The skill carries none of it. Read it fully. Maintain it
-   while working. Append user corrections, preferences, library quirks, and
-   non-obvious context as one dated line each. Never delete — mark it
-   superseded. User-stated rules land only after explicit confirmation.
-   Fold old entries into `CONTEXT.archive.md` past ~150 lines.
+   environment. It holds the library layout, mount mappings, schema quirks,
+   and preferences no one can foresee. The skill carries none of it. Read it
+   fully. Maintain it while working. Append user corrections, preferences,
+   library quirks, and non-obvious context as one dated line each. Never
+   delete — mark it superseded. User-stated rules land only after explicit
+   confirmation. Fold old entries into `CONTEXT.archive.md` past ~150
+   lines.
 
 Then branch on the request:
 
 - **Explicit instruction.** Run the matching stage (§Stages). Collect only
   the missing inputs listed below. Command shapes live in §Tasks.
-- **No explicit instruction.** Observe read-only. List the in-flight rows
-  with `notion list --status Downloading` and the rows left `Blocked`, then
-  look up each row's torrent in `qbittorrent list`. Report each row with
-  its qBit state. Write nothing. Suggest one next step from the observed
-  state, using `references/workflow.md` (§Next-step suggestions). Wait for
-  approval before any write.
+- **No explicit instruction.** Observe read-only (`notion list --status
+  Downloading` + `Blocked` rows, joined with `qbittorrent list`), then
+  report in Shape 1 (`references/presentation.md`). Suggest one next step
+  in outcome language. Write nothing until the user answers.
 
 References load on demand:
 
@@ -43,38 +42,49 @@ References load on demand:
   services, deploy semantics, next-step suggestions.
 - `references/analysis.md` — judgment knowledge: numbering schemes, junk
   vocabulary, specials ladder, case matrix M01–M20.
+- `references/presentation.md` — how the agent shapes every user-facing
+  report and question. Follow it for every turn that shows the user
+  anything.
 
 ## Invocation
 
-Run `media-curator <command>` — an installed CLI, not a repo script. Install
-and invocation options live in `scripts/README.md`. `--help` on any command
-is the authoritative usage. All output is JSON. Exit codes: 0 success, 1
-failure or needs-decision, 2 usage. Every filesystem-mutating command
-supports `--dry-run`. The dry-run JSON is the plan. Apply only after user
-review.
+The CLI is the Python package in the skill folder's `scripts/` directory.
+Run its `media-curator` entry point from `scripts/` with any runner:
+
+```bash
+uv run --project . media-curator <command>   # uv
+python -m media_curator <command>            # plain python
+media-curator <command>                      # on PATH after pip install -e .
+```
+
+Examples in this skill show only `<command>`.
+`--help` on any command is the authoritative usage. All output is JSON.
+Exit codes: 0 success, 1 failure or needs-decision, 2 usage. Every
+filesystem-mutating command supports `--dry-run`. The dry-run JSON is the
+plan. Dry-runs are the agent's validation artifacts — the user sees only
+the Stage 3 plan.
 
 ## Inputs
 
 Collect only missing values:
 
 - Notion row URL or page ID.
-- Requested task: `sync`, `stage`, `organize`, `nfo`, `verify`, `deploy`.
+- Requested task: `sync`, `stage`, `organize`, `nfo`, `verify`, `deploy`,
+  or "process completed releases".
 - `source_path`: the release path this host can open. `qbittorrent list`
-  returns each torrent's `content_path` — map that to the CLI view. The
-  qBit-side path never enters job state.
-- `runtime_root` (the share root) and `library_root`, resolved from the
-  row's `Destination` value through the `library_root/<Destination value>`
-  entries in the runtime `CONTEXT.md` Environment block. Those entries are
-  share-relative. Compose absolute paths at runtime as
-  `<this host's mount (MC_RUNTIME_ROOT)> + <relative path>` — never copy
-  an absolute path out of CONTEXT.md. A `Destination` value may span
-  several roots only when the user says so. The first is the default
-  destination for new deployments. All roots are the search space for
-  locating existing items. Never the bare share root. An unmapped
-  `Destination` value is a stop condition.
-- TMDB ID when known — show id for a series release, movie id for a movie
-  release, never a season id. Provider research before staging. Local NFO
-  matching applies only after organize or for replace verification.
+  returns each torrent's `content_path` — map that through the
+  `qbit_download_root` entry in CONTEXT.md. The qBit-side path never
+  enters job state.
+- `runtime_root` and `library_root`, resolved from the row's
+  `Destination` value through the `library_root/<Destination value>`
+  entries in CONTEXT.md. Share-relative only. Compose absolute paths at
+  runtime as `<this host's mount (MC_RUNTIME_ROOT)> + <relative>` — never
+  copy an absolute path out of CONTEXT.md. First root is the deploy
+  default. All roots are the search space. An unmapped `Destination`
+  value is a stop condition.
+- TMDB ID when known — show id for a series, movie id for a movie, never
+  a season id. Provider research before staging. Local NFO matching
+  applies only after organize or for replace verification.
 - `發佈年份` when a provider states it — the season release year for TV.
   Never guess it.
 - Replacement scope and target folder when applicable.
@@ -84,30 +94,45 @@ Collect only missing values:
 Env files never live inside the skill package — upgrades replace the
 package. Recommended default: place `.media-curator/` (runtime data)
 under the library root — the media share root. `init` seeds both files
-when absent and never overwrites. The
-location is the user's choice at init. `MC_ENV_FILE` overrides it. The
-per-host home file `~/.config/media-curator/.env` holds only
+when absent and never overwrites. The per-host home file
+`~/.config/media-curator/.env` holds only
 `MC_RUNTIME_ROOT=<this host's mount of the share root>`. The shared file
 `<runtime_root>/.media-curator/.env` holds secrets and endpoints only. It
-never holds `MC_RUNTIME_ROOT`. Load order: real environment >
-`MC_ENV_FILE` > CWD `.env` > home file > share file. Earlier sources win.
-Variable names live in the packaged `templates/env.sample`. Notion is REST
-only, called by the CLI with `Notion-Version: 2026-12-01` — agents never
-build REST payloads or pass tokens elsewhere.
+never holds `MC_RUNTIME_ROOT`. Secrets never flow through chat: the agent
+points at the file and line to add. The user types them there. Load
+order: real environment > `MC_ENV_FILE` > CWD `.env` > home file > share
+file. Earlier sources win. Variable names live in the packaged
+`templates/env.sample`. Notion is REST only, called by the CLI with
+`Notion-Version: 2026-12-01` — agents never build REST payloads or pass
+tokens elsewhere.
 
 ## Runtime state ownership
 
 - The CLI is the sole writer of `job.json` at
-  `<runtime_root>/.media-curator/jobs/<job_id>/job.json` — a join record
-  of Notion page, qBit hash, paths, and stage ladder. Never hand-edit it.
-  A wrong runtime root is an error, never an empty success.
+  `<runtime_root>/.media-curator/jobs/<job_id>.json` — a join record of
+  Notion page, qBit hash, paths, and stage ladder. Never hand-edit it. A
+  wrong runtime root is an error, never an empty success.
 - Bind with `task bind`, advance with task commands, always pass `--job`.
   The agent supplies judgment inputs only: page ID, hash, path mapping,
   and `episode-map.json`.
+- One row may carry several torrents (split seasons): one job per torrent
+  with a distinct `--job-suffix`. `task sync` aggregates their evidence
+  and the `Context` block lists every hash. One torrent matching several
+  rows is a stop condition.
 
 ## Global rules
 
-- Process one release at a time. Dry-run before every filesystem mutation.
+- Releases process sequentially — never two mutations on the share at
+  once. A blocked release never blocks the batch.
+- The approval set is exactly three: row creation, exception mappings
+  (Season 00, absolute conversions, cross-show material, low confidence,
+  competing versions), and deploy. Everything else runs without asking.
+- Present every user-facing report and question in the fixed shapes of
+  `references/presentation.md`. Closed questions only.
+- The agent never delegates its expertise to the user. Junk, NCOP, menu,
+  and CD classifications stay internal (one junk count per release in the
+  Stage 3 table). Specials research produces a proposal with evidence.
+  The user reviews the proposal, not the reasoning.
 - Never delete torrents, source files, or backups. Never overwrite a
   destination conflict.
 - Stop on ambiguous episode identity or replacement target.
@@ -118,19 +143,19 @@ build REST payloads or pass tokens elsewhere.
 
 Command shapes for one-pass execution. They save flag-rediscovery
 round trips (`--help` stays the full usage source). Every
-filesystem-mutating command takes `--dry-run` (§Invocation).
+filesystem-mutating command takes `--dry-run`.
 
 ```bash
 preflight
 init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
+context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
 status --notion-status <status> --qbit-state <state> --source all|notion|qbittorrent|job
 qbittorrent list --complete
-qbittorrent export <hash> release.torrent --dry-run
+qbittorrent export <hash> release.torrent --dry-run [--archive-dir <dir>]
 qbittorrent files <hash>
 notion list --status Todo --destination <value>
 notion set-status <page-id> Downloading|Organizing|Verifying --dry-run
 notion set-context <page-id> --file context.txt --dry-run
-notion attach-torrent <page-id> release.torrent --dry-run
 notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N] --dry-run
 inventory <path>
 probe <file>
@@ -170,20 +195,23 @@ Command facts the help does not carry:
 
 - `task sync` is the only writer of the evidence statuses `Downloaded`,
   `Done`, `Blocked`. `notion set-status` writes only the judgment statuses
-  `Downloading`, `Organizing`, `Verifying`. `Context` uses
-  `notion set-context`. `Torrent 檔案` uses `notion attach-torrent`. Make
-  no other Notion write. Never write `備注`. `Done` is re-opened only by a
-  NEW hash bound to the row (a re-release). `task sync` then appends a
-  redownload remark to `Context`. The status↔stage↔task table
-  lives in `references/workflow.md`.
+  `Downloading`, `Organizing`, `Verifying` — automatically at the points
+  in §Stages, never a user question. `Context` uses `notion set-context`.
+  `Torrent 檔案` attachment is optional. `qbittorrent export --archive-dir`
+  archives the `.torrent` to
+  `<runtime_root>/.media-curator/torrents/<hash12>.torrent`. Make no other
+  Notion write. Never
+  write `備注`. `Done` is re-opened only by a NEW hash bound to the row
+  (a re-release). `task sync` then appends a redownload remark to
+  `Context`. The status↔stage↔task table lives in `references/workflow.md`.
 - `task bind` without `--staging-root` derives
   `<runtime_root>/.media-curator/staging/<job_id>/`. Multi-item releases:
   create rows and attach the `.torrent` first, apply `task split`, then
   bind one job per item with `--staging-root <staging>/_items/<name>` and a
   distinct `--job-suffix`.
-- `task deploy` needs user approval every time. Deploy requires
-  `verify_status == "passed"`. Use season-scope replacement by default.
-  Whole-series replacement needs explicit approval. `--delete` deletes
+- `task deploy` needs user approval every time (Stage 3). Deploy requires
+  `verify_status == "passed"`. Always pass `--scope`: `season` for a TV
+  season folder, `series` for a whole-folder swap. `--delete` deletes
   nothing: it permits a replacement whose candidate lacks files the target
   has. Target-unique files land in the backup. A missing destination
   season folder is a pure add — the dry-run says so. Keep the generated
@@ -194,79 +222,49 @@ Command facts the help does not carry:
 - `task organize movie` with several videos needs `--main-video <name>`
   from the agent. Every other video goes to `EXTRA/`. No flag is a stop
   condition. When asking the user: others under 40% of the largest are
-  plausibly extras. Comparable sizes are competing versions.
+  plausibly extras. Comparable sizes are competing versions — a Stage 3
+  exception with size evidence.
 - `task verify series` stops on missing video, missing NFO, or NFO
   mismatch. `task verify movie` verifies only the folder and video count.
   Success records `verify_status = "passed"`.
 
 ## Stages
 
-1. **Match torrent to row.** Match `名稱`＋`季度` against
-   `qbittorrent list`. Auto-link only a single high-confidence match.
-   Multiple matches: ask. Zero matches: report the torrent, ask the user
-   for `Destination`, release year, and TMDB id, then propose row
-   creation — never create a row silently. Multi-item releases get one row
-   per item (`row-create` sets `Status = Todo`). Apply `notion row-create`
-   only after user approval. Export and attach the `.torrent` (max 20 MB),
-   then bind (§Tasks). Set `狀態 = Downloading` after approval.
-2. **Sync status.** Run `task sync`. Judgment-status writes use
-   `notion set-status` (§Tasks).
-3. **Stage completed download.** Verify the qBit state is complete. For a
-   partial selection, `qbittorrent files <hash>` lists per-file priority
-   with a selected/total summary. Record the facts in `Context` and ask
-   the user for intent. `task sync` still writes `Downloaded` for a
-   completed selection. Preview and apply `task stage`, then run
-   `task sync`. Skip staging when the user already moved the files.
-   Multi-item releases: after `task split`, one bind/organize per item
-   with `--staging-root <staging>/_items/<name>` (order in §Tasks).
-4. **Map episodes.** `inventory <staging_root>` first. Build
-   `episode-map.json` per `references/formats.md` (§Episode map). Fill
-   `series.original_language` (ISO 639-1) from the provider. Follow the
-   specials ladder in `references/analysis.md` (§1.5). Record evidence —
-   source URLs, title, release date, sequence, confidence — and approval
-   flags per item in `mapping-notes.json` beside the map
-   (`references/formats.md` §Mapping notes). `probe`
-   and `frames` supply runtime and visual evidence, degrading gracefully
-   without ffmpeg. Every episode number needs evidence. No TMDB listing
-   for an offset means the number would be fabricated: leave the file
-   unmapped and flag it. Files of a different show never enter the map —
-   one map is one series. If provider facts leave the numbering choice
-   open (season-relative vs absolute), flag it for the user. The user
-   approves Season 00, absolute conversions, merged episodes, and
-   low-confidence mappings. Set `狀態 = Organizing` after approval.
-5. **Organize, NFO, verify.** Organize preserves video filenames. Series
-   episodes land under `Season NN/`, specials under `Season 00/`. The
-   movie folder keeps its given name. This layout is scraper preparation:
-   episode NFOs beside their videos carry the authoritative season and
-   episode numbers, so a scraper pass cannot renumber the release.
-   `episode-map.series.year` is the show year. Notion `發佈年份` is the
-   season or movie release year — never copy one into the other. NFO
-   fixes: run `task nfo` to fill gaps or apply an approved mapping
-   correction (`--force` only then). NFO updates never advance the stage.
-   Organize places torrent-native subtitles beside matched videos with a
-   normalized locale tag. Vobsub pairs move as one unit. Collisions land
-   in `subtitle_collisions`, never auto-suffixed. The CLI flags a release with no
-   subtitles at all in `subtitle_states` and records it in
-   `Context` — never a `Done` blocker. Full rules:
-   `references/formats.md` (§Subtitles). Run `task sync` after applying.
-   The organize output root (series and movie alike) is a candidate area
-   outside the library — recommended default
-   `<runtime_root>/.media-curator/organized/<job_id>/`. `candidate_root`
-   is `<output root>/<series dir>` or `<output root>/<movie-folder>`.
-   `task deploy new` moves it into the library. Set
-   `狀態 = Verifying` right after applying the organize run.
-6. **Deploy.** Preview, approve, apply `task deploy` (§Tasks gates).
-   Crash recovery uses `task deploy finalize`. `diff <a_root> <b_root>`
-   compares two trees to find duplicates or replacements. Deploy
-   mechanics: `references/workflow.md` (§Deploy). Judgment matrix:
-   `references/analysis.md` (Part 2).
-7. **Done.** Write the agreed `Context` block — job ID, stage, paths,
-   evidence, result — with `notion set-context <page-id> --file
-   context.txt --dry-run`. It replaces the whole property: write only
-   that block, never `備注`. Verify `task sync` reports `Done` with no
-   pending transition. Report release name, destination, episode range,
-   extras count, and replacement result. Offer an optional manual scraper
-   pass and an optional Jellyfin scan.
+0. **Set up (once per host).** `init --runtime-root` seeds the runtime
+   tree. The user hand-edits secrets in the share env file. The agent
+   points at file and line. Secrets never flow through chat. Then run the
+   CONTEXT interview once. Ask the user about every non-dot top-level
+   directory (which `Destination` value it serves, or not a library). Also
+   ask for the qBit download root mount. Write the file with
+   `context init`. Verify with `init --live` against the live Notion
+   `Destination` values. This is the only time the user fills anything.
+1. **Observe.** `preflight`, then Shape 1 report: one-line state, per-
+   release rows, at most one question.
+2. **Process (autonomous chain).** "Process completed torrents" or named
+   releases. For each release, sequentially: match `名稱`＋`季度` against
+   `qbittorrent list`. Single high-confidence matches auto-link. Zero
+   matches and multiple matches become Stage 3 items. Then `task bind` →
+   `task sync` → `task stage` (skip when the user already moved the
+   files) → `inventory`. Build `episode-map.json` per
+   `references/formats.md` (§Episode map) and `references/analysis.md`
+   (§1.5 ladder). High-confidence items pass silently. Collect exceptions
+   for Stage 3 — every episode number needs evidence. If no TMDB listing
+   exists for an offset, the file stays unmapped. Files of a different
+   show never enter the map. Then `task organize` (layout is scraper
+   preparation: episode NFOs beside videos carry the authoritative season
+   and episode numbers) → `task verify` → HOLD. Report progress in Shape 1
+   between long copies. Record a failed release with its reason and skip
+   it — the batch continues.
+3. **Gate (one approval per batch).** Present Shape 2: the per-release
+   table (match pair, episode ranges, junk count, new folder name,
+   action) plus the exceptions table plus rows to create. `發佈年份` is
+   the season or movie release year. `episode-map.series.year` is the
+   show year — never copy one into the other. Proceed only on approval.
+4. **Deploy and close.** Apply the approved deploys. Deploy gates:
+   `verify_status == "passed"`, and backup never auto-deleted. Crash
+   recovery uses `task deploy finalize`. `task sync` writes `Done`. Close out in
+   Shape 4: one line per release. Offer an optional manual scraper pass
+   and an optional Jellyfin scan.
 
 ## Auxiliary subtitles (out of scope)
 
@@ -278,11 +276,12 @@ schema: `references/formats.md` (§Subtitles).
 
 ## Stop conditions
 
-- Multiple or zero Notion matches.
+- Multiple or zero Notion matches for a torrent.
 - qBit torrent is incomplete or errored.
-- Missing path mapping.
-- Ambiguous episode or special mapping.
+- Missing path mapping (qBit `content_path` has no host mount).
+- Ambiguous episode or special mapping that survived the research ladder.
 - Destination conflict or basename collision.
 - Replacement target or scope is uncertain.
 - Rename fails on the media share.
 - Required credential or permission is missing.
+- Another host mutated job state within the freshness window.

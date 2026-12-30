@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -77,8 +78,60 @@ def _context_ready(path: Path) -> bool:
     return not any("STATUS: template" in line for line in text.splitlines())
 
 
+def _readable_file(path: Path) -> bool:
+    try:
+        path.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return False
+    return True
+
+
+def _resolve_env_value(name: str, runtime_root: str | None) -> str | None:
+    """Resolve an env value through the shared precedence without mutating env."""
+    env_value = os.environ.get(name)
+    if env_value:
+        return env_value
+    env_file = os.environ.get("MC_ENV_FILE")
+    if env_file:
+        from_file = _named_env_value(Path(env_file), name)
+        if from_file:
+            return from_file
+    value = _named_env_value(Path(".env"), name)
+    if value:
+        return value
+    home_env = init_mod.home_env_path()
+    if home_env is not None:
+        value = _named_env_value(home_env, name)
+        if value:
+            return value
+    if runtime_root is not None:
+        value = _named_env_value(Path(runtime_root) / ".media-curator" / ".env", name)
+        if value:
+            return value
+    return None
+
+
+def _named_env_value(path: Path, name: str) -> str | None:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+    value = init_mod._env_file_value(text, name)
+    return value if value else None
+
+
+def _probe_fields(runtime_root: str | None) -> dict[str, Any]:
+    share_path = Path(runtime_root) / ".media-curator" / ".env" if runtime_root else None
+    return {
+        "ffmpeg": shutil.which("ffprobe") is not None,
+        "qbit_env": _resolve_env_value("MC_QBIT_URL", runtime_root) is not None,
+        "share_env": share_path is not None and _readable_file(share_path),
+    }
+
+
 def run_preflight() -> dict[str, Any]:
     raw_root, resolved_from = _resolve_runtime_root()
+    probes = _probe_fields(raw_root)
     if raw_root is None or resolved_from is None:
         return {
             "state": "no_runtime_root",
@@ -87,6 +140,7 @@ def run_preflight() -> dict[str, Any]:
             "context_file": None,
             "top_level_dirs": [],
             "message": _NO_RUNTIME_ROOT_MESSAGE,
+            **probes,
         }
     root = Path(raw_root)
     runtime_root = str(root)
@@ -100,6 +154,7 @@ def run_preflight() -> dict[str, Any]:
             "message": _RUNTIME_ROOT_MISSING_MESSAGE.format(
                 path=runtime_root, source=resolved_from
             ),
+            **probes,
         }
     context_file = str(root / ".media-curator" / "CONTEXT.md")
     if not (root / ".media-curator").is_dir():
@@ -110,6 +165,7 @@ def run_preflight() -> dict[str, Any]:
             "context_file": context_file,
             "top_level_dirs": [],
             "message": _NEEDS_INIT_MESSAGE.format(path=runtime_root),
+            **probes,
         }
     top_level_dirs = init_mod._top_level_dirs(root)
     if not _context_ready(Path(context_file)):
@@ -120,6 +176,7 @@ def run_preflight() -> dict[str, Any]:
             "context_file": context_file,
             "top_level_dirs": top_level_dirs,
             "message": _NEEDS_CONTEXT_MESSAGE.format(context_file=context_file, path=runtime_root),
+            **probes,
         }
     return {
         "state": "ready",
@@ -128,4 +185,5 @@ def run_preflight() -> dict[str, Any]:
         "context_file": context_file,
         "top_level_dirs": top_level_dirs,
         "message": _READY_MESSAGE,
+        **probes,
     }

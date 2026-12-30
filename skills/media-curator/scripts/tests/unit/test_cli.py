@@ -1096,7 +1096,35 @@ def test_notion_list_paginates(
     assert [row["page_id"] for row in payload["rows"]] == ["page-1", "page-2", "page-3"]
     assert [call["start_cursor"] for call in fake.calls] == [None, "cursor-2"]
     assert [call["page_size"] for call in fake.calls] == [3, 1]
+    assert payload["limited"] is True
+
+
+def test_notion_list_default_fetches_all_pages(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MC_NOTION_TOKEN", "token")
+    monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
+    fake = FakeNotionClient(
+        {
+            "results": [{"id": "page-1"}, {"id": "page-2"}],
+            "has_more": True,
+            "next_cursor": "cursor-2",
+        },
+        {
+            "results": [{"id": "page-3"}],
+            "has_more": False,
+            "next_cursor": None,
+        },
+    )
+    monkeypatch.setattr(cli, "_notion_client", lambda: fake)
+    _patch_status_api(monkeypatch)
+
+    assert main(["notion", "list"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert [row["page_id"] for row in payload["rows"]] == ["page-1", "page-2", "page-3"]
     assert payload["limited"] is False
+    assert [call["page_size"] for call in fake.calls] == [100, 100]
 
 
 def test_notion_list_limited_when_limit_stops_pagination(
@@ -1501,9 +1529,9 @@ def test_qbittorrent_export_canonical(
 
 
 def test_status_reads_real_runtime_root(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    job_dir = tmp_path / "job-1"
-    job_dir.mkdir()
-    (job_dir / "job.json").write_text(
+    job_dir = tmp_path / ".media-curator" / "jobs"
+    job_dir.mkdir(parents=True)
+    (job_dir / "job-1.json").write_text(
         json.dumps(
             {
                 "job_id": "job-1",
@@ -1957,7 +1985,12 @@ def _job_stage(path: Path) -> str:
     return json.loads(path.read_text(encoding="utf-8"))["stage"]
 
 
+def _state(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _bind_argv(tmp_path: Path, *extra: str) -> list[str]:
+    (tmp_path / "library").mkdir(parents=True, exist_ok=True)
     return [
         "task",
         "bind",
@@ -1981,7 +2014,7 @@ def test_bind_creates_default_job(tmp_path: Path, capsys: pytest.CaptureFixture[
     payload = json.loads(capsys.readouterr().out)
     path = Path(payload["job_path"])
     assert payload["job_id"] == "abc123"
-    assert path == (tmp_path / ".media-curator" / "jobs" / "abc123" / "job.json")
+    assert path == (tmp_path / ".media-curator" / "jobs" / "abc123.json")
     assert payload["dry_run"] is False
     assert payload["stage"] == "download"
     assert payload["notion_page_id"] == "page-1"
@@ -2003,6 +2036,8 @@ def test_bind_preserves_existing_job(tmp_path: Path, capsys: pytest.CaptureFixtu
 
 def test_bind_writes_optional_fields(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     job_path = tmp_path / "out" / "job.json"
+    source = tmp_path / "downloads" / "Agent"
+    source.mkdir(parents=True)
 
     assert (
         main(
@@ -2013,7 +2048,7 @@ def test_bind_writes_optional_fields(tmp_path: Path, capsys: pytest.CaptureFixtu
                 "--qbit-name",
                 "Release",
                 "--source-path",
-                "/downloads/Agent",
+                str(source),
                 "--tmdb-id",
                 "123",
             )
@@ -2023,9 +2058,10 @@ def test_bind_writes_optional_fields(tmp_path: Path, capsys: pytest.CaptureFixtu
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["qbit_name"] == "Release"
-    assert payload["source_path"] == "/downloads/Agent"
+    assert payload["source_path"] == str(source)
     assert payload["tmdb_id"] == 123
     assert _job_stage(job_path) == "download"
+    assert _state(job_path)["source_path"] == str(source)
 
 
 def test_bind_dry_run_never_writes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -2048,6 +2084,55 @@ def test_bind_invalid_root_exits_one(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert main(argv) == 1
 
     assert "runtime_root must not be empty" in json.loads(capsys.readouterr().out)["errors"][0]
+    assert not job_path.exists()
+
+
+@pytest.mark.parametrize("flag", ["--runtime-root", "--library-root", "--source-path"])
+def test_bind_rejects_equals_in_plain_paths(
+    flag: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job_path = tmp_path / "job.json"
+    argv = _bind_argv(tmp_path, "--job", str(job_path))
+    if flag not in argv:
+        argv.extend([flag, ""])
+    argv[argv.index(flag) + 1] = f"電影={tmp_path}"
+
+    assert main(argv) == 1
+
+    error = json.loads(capsys.readouterr().out)["errors"][0]
+    assert "init uses Destination=path syntax" in error
+    assert "plain paths" in error
+    assert not job_path.exists()
+
+
+def test_bind_requires_existing_library_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job_path = tmp_path / "job.json"
+    argv = _bind_argv(tmp_path, "--job", str(job_path))
+    missing = tmp_path / "missing-library"
+    argv[argv.index("--library-root") + 1] = str(missing)
+
+    assert main(argv) == 1
+
+    error = json.loads(capsys.readouterr().out)["errors"][0]
+    assert "--library-root" in error
+    assert str(missing) in error
+    assert not job_path.exists()
+
+
+def test_bind_requires_existing_source_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job_path = tmp_path / "job.json"
+    missing = tmp_path / "missing-source"
+    argv = _bind_argv(tmp_path, "--job", str(job_path), "--source-path", str(missing))
+
+    assert main(argv) == 1
+
+    error = json.loads(capsys.readouterr().out)["errors"][0]
+    assert "--source-path" in error
+    assert str(missing) in error
     assert not job_path.exists()
 
 

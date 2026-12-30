@@ -6,17 +6,19 @@ this project, but file and API operations stay deterministic here.
 
 Path names come from `../references/formats.md` (§Path vocabulary).
 
-## Install and invoke
+## Invoke
+
+The CLI is the Python package in this `scripts/` directory. Run its
+`media-curator` entry point from `scripts/` with any runner — nothing
+installs:
 
 ```bash
-uv tool install <path-to-scripts-dir>
-# or
-pip install <path-to-scripts-dir>
-media-curator <command>
+uv run --project . media-curator <command>   # uv
+python -m media_curator <command>            # plain python (deps importable)
+media-curator <command>                      # on PATH after pip install -e .
 ```
 
-`--help` on any command is the authoritative usage. From a repo checkout,
-run the CLI with `uv run --project scripts media-curator <command>`.
+`--help` on any command is the authoritative usage.
 
 ## Setup
 
@@ -37,7 +39,23 @@ order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
 share file. Earlier sources win. Fill the secret keys in the shared file.
 When the agent asks the user for the runtime data root, recommend the library
 root (the media share root) so `.media-curator/` lives under it by default.
-`preflight` and `init` recommend that placement.
+`preflight` and `init` recommend that placement. Secrets never flow through
+chat. The agent points at the share file and line. The user hand-edits them.
+
+`preflight` reports report-only probes: ffmpeg availability, qBit env presence,
+share env readability. It also reports the runtime data root state.
+
+Runtime state is flat: the CLI is the sole writer of
+`<runtime_root>/.media-curator/jobs/<job_id>.json` (no per-job folder). Staging
+stays a folder: `<runtime_root>/.media-curator/staging/<job_id>/`. A wrong
+runtime root, a missing `jobs/` directory, or zero jobs while Notion rows exist
+is an error, never an empty success.
+
+## Context file
+
+| Command | Effect |
+|---|---|
+| `context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...` | Write `CONTEXT.md` from the template after the one-time interview. It refuses when the file is already filled. `--note` appends dated lines |
 
 ```text
 MC_RUNTIME_ROOT           # home file only: this host's mount of the share root
@@ -73,7 +91,7 @@ the shared env file. The CLI makes every call.
 
 | Command | Effect |
 |---|---|
-| `notion list [--status <狀態>] [--destination <value>]` | Read rows. The select key is `destination`. |
+| `notion list [--status <狀態>] [--destination <value>] [--limit N]` | Read rows. The select key is `destination`. |
 | `notion set-status <page-id> Downloading\|Organizing\|Verifying` | Judgment status only |
 | `notion set-context <page-id> --file <context-file>` | Replace the whole `Context` property with the agreed block |
 | `notion attach-torrent <page-id> <torrent-file>` | Upload one `.torrent` (max 20 MB) into `Torrent 檔案` |
@@ -83,18 +101,22 @@ Evidence statuses `Downloaded`, `Done`, `Blocked` belong to `task sync` alone.
 `Blocked` comes only from qBittorrent evidence (`error`, `missingFiles`).
 The CLI never writes `備注`. The three write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
-approval. The CLI reports a torrent with no matching row and matches it on
-normalized title + season against candidate rows. It stops on zero or
-multiple matches and never creates rows silently. On zero matches the agent
-asks the user for Destination, release year, and TMDB id before proposing the
-row. Row creation goes through the approved `notion row-create` flow: dry-run
-plan, user approval, then create.
+approval. `notion list` fetches all pages by default. It reports
+`limited: true` only when an explicit `--limit` stops pagination. `limited:
+true` is a hard stop for every consumer. The client retries 429 and 5xx
+responses 3 times with exponential backoff. The CLI reports a torrent with no
+matching row and matches it on normalized title + season against candidate
+rows. It stops on zero or multiple matches and never creates rows silently.
+On zero matches the agent asks the user for Destination, release year, and
+TMDB id before proposing the row. Row creation goes through the approved
+`notion row-create` flow: dry-run plan, user approval, then create.
 
 ## Commands
 
 ```bash
 media-curator preflight
 media-curator init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
+media-curator context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
 media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <狀態>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
 media-curator status --source job --runtime-root <runtime-root>
 media-curator status --notion-status Downloading --qbit-state stoppedUP
@@ -102,7 +124,7 @@ media-curator inventory <path>
 
 media-curator qbittorrent list
 media-curator qbittorrent list --complete
-media-curator qbittorrent export <hash> release.torrent [--dry-run]
+media-curator qbittorrent export <hash> release.torrent [--archive-dir <dir>] [--dry-run]
 media-curator qbittorrent files <hash>
 
 media-curator notion list
@@ -138,7 +160,18 @@ media-curator task deploy finalize --job <job.json> --candidate-root <item> --de
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
-`job`), not a filesystem path.
+`job`), not a filesystem path. `qbittorrent export --archive-dir <dir>` writes
+`<archive-dir>/<hash12>.torrent` (recommended:
+`<runtime_root>/.media-curator/torrents/`). The Notion `Torrent 檔案` attachment
+is optional.
+
+`task sync` on a multi-torrent row aggregates evidence per page: any
+in-progress → `Downloading`, any error → `Blocked`, all complete → `Downloaded`.
+Bind one job per torrent with `--job-suffix`. `Context` lists every hash. One
+torrent matching several rows is a stop.
+
+A mutating task command fails when another host touched the job within 30
+minutes (`last_host`, `last_op_ts`).
 
 All workflow commands emit JSON. Every response carries a fixed `errors[]` key
 (empty on success, actionable English entries on failure). Exit codes are the

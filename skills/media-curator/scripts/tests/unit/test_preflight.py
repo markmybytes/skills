@@ -17,10 +17,12 @@ from media_curator.cli import main
 def _isolated_preflight_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MC_RUNTIME_ROOT", raising=False)
     monkeypatch.delenv("MC_ENV_FILE", raising=False)
+    monkeypatch.delenv("MC_QBIT_URL", raising=False)
     cwd = tmp_path / "cwd"
     cwd.mkdir()
     monkeypatch.chdir(cwd)
     monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / ".env")
+    monkeypatch.setattr("media_curator.preflight.shutil.which", lambda _name: None)
 
 
 def _run(capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[str, Any]]:
@@ -53,6 +55,9 @@ def test_no_runtime_root(capsys: pytest.CaptureFixture[str]) -> None:
             "mounts it. Then run: init --runtime-root <path>. Never guess the path. Never ask "
             "the user to write an env file by hand."
         ),
+        "ffmpeg": False,
+        "qbit_env": False,
+        "share_env": False,
         "errors": [],
     }
 
@@ -143,6 +148,9 @@ def test_runtime_root_missing(
             "host. Ask the user to confirm this host's mount path. Do not run init or any "
             "task until it exists."
         ),
+        "ffmpeg": False,
+        "qbit_env": False,
+        "share_env": False,
         "errors": [],
     }
 
@@ -169,6 +177,9 @@ def test_needs_init(
             "<library root>/.media-curator/. Create only after the user confirms: run "
             f"init --runtime-root {root}."
         ),
+        "ffmpeg": False,
+        "qbit_env": False,
+        "share_env": False,
         "errors": [],
     }
 
@@ -231,6 +242,9 @@ def test_ready(
             "Host is ready. Report the observed state and suggest one next step. Write "
             "nothing before the user approves."
         ),
+        "ffmpeg": False,
+        "qbit_env": False,
+        "share_env": False,
         "errors": [],
     }
 
@@ -247,3 +261,56 @@ def test_preflight_is_read_only(
     assert payload["state"] == "needs_init"
     assert _tree(root) == before
     assert not (root / ".media-curator").exists()
+
+
+def test_probe_fields_report_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    meta = root / ".media-curator"
+    meta.mkdir(parents=True)
+    (meta / "CONTEXT.md").write_text("# context\n## Environment\n", encoding="utf-8")
+    (meta / ".env").write_text("MC_NOTION_TOKEN=t\n", encoding="utf-8")
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+    monkeypatch.setattr(
+        "media_curator.preflight.shutil.which",
+        lambda name: "/usr/bin/ffprobe" if name == "ffprobe" else None,
+    )
+
+    code, payload = _run(capsys)
+
+    assert code == 0
+    assert payload["state"] == "ready"
+    assert payload["ffmpeg"] is True
+    assert payload["share_env"] is True
+    assert payload["qbit_env"] is False
+
+
+def test_qbit_env_resolvable_from_share_env(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    meta = root / ".media-curator"
+    meta.mkdir(parents=True)
+    (meta / ".env").write_text("MC_QBIT_URL=http://qb:8080\n", encoding="utf-8")
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+
+    code, payload = _run(capsys)
+
+    assert code == 1
+    assert payload["state"] == "needs_context"
+    assert payload["qbit_env"] is True
+    assert payload["share_env"] is True
+
+
+def test_preflight_probe_false_when_share_env_unreadable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    (root / ".media-curator" / ".env").mkdir(parents=True)
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+
+    code, payload = _run(capsys)
+
+    assert code == 1
+    assert payload["share_env"] is False

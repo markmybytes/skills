@@ -11,7 +11,7 @@ from urllib.error import URLError
 from urllib.request import Request, build_opener
 from uuid import uuid4
 
-from .http import HTTPStatusError, is_retryable_method, request_with_retry
+from .http import HTTPStatusError, request_with_retry
 
 MAX_FILE_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_ATTACHMENT_NAME_LENGTH = 100
@@ -50,7 +50,7 @@ class NotionClient:
         *,
         method: str = "GET",
         payload: dict[str, Any] | None = None,
-        retry: bool | None = None,
+        retry: bool = True,
     ) -> dict[str, Any]:
         body = json.dumps(payload).encode("utf-8") if payload is not None else None
         request = Request(
@@ -64,8 +64,7 @@ class NotionClient:
             },
             method=method,
         )
-        should_retry = is_retryable_method(method) if retry is None else retry
-        return self._send(request, retry=should_retry)
+        return self._send(request, retry=retry)
 
     def _request_multipart(
         self,
@@ -134,7 +133,7 @@ class NotionClient:
         data_source_id: str,
         properties: dict[str, Any],
     ) -> dict[str, Any]:
-        """Create a page in a data source (POST, never retried)."""
+        """Create a page in a data source."""
         return self._request(
             "/v1/pages",
             method="POST",
@@ -168,6 +167,7 @@ class NotionClient:
             "/v1/file_uploads",
             method="POST",
             payload={"mode": mode, "filename": filename, "content_type": content_type},
+            retry=False,
         )
 
     def send_file_upload(
@@ -270,7 +270,6 @@ class NotionClient:
         if start_cursor is not None:
             payload["start_cursor"] = start_cursor
         # Notion queries use POST but are read-only, so this POST is safe to retry.
-        # Every other POST (create, upload) stays non-retryable.
         return self._request(
             f"/v1/data_sources/{data_source_id}/query{query}",
             method="POST",

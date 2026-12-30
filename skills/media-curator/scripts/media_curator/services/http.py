@@ -9,7 +9,8 @@ from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import OpenerDirector, Request
 
-DEFAULT_ATTEMPTS = 3
+DEFAULT_RETRIES = 3
+DEFAULT_ATTEMPTS = DEFAULT_RETRIES + 1
 BASE_BACKOFF_SECONDS = 0.5
 RETRYABLE_METHODS = frozenset({"GET", "PATCH"})
 
@@ -68,9 +69,10 @@ def request_with_retry(
     """Open ``request`` and return the body, retrying transient failures.
 
     Timeouts, URLErrors, connection resets, 5xx responses and 429 responses are
-    retried up to ``attempts`` times with exponential backoff; 429 honors the
-    ``Retry-After`` header. Other 4xx responses raise immediately. Callers with
-    non-idempotent requests pass ``retry=False``.
+    retried with exponential backoff, honoring a ``Retry-After`` header when
+    present. ``attempts`` is the total number of tries; the default allows one
+    initial call plus three retries. Other 4xx responses raise immediately.
+    Callers with non-idempotent requests pass ``retry=False``.
     """
     waiter = sleep or time.sleep
     attempt = 1
@@ -85,7 +87,7 @@ def request_with_retry(
             retryable = exc.code == 429 or 500 <= exc.code < 600
             if not retry or not retryable or attempt >= attempts:
                 raise HTTPStatusError(exc.code, detail, retry_after=retry_after) from exc
-            wait = retry_after if exc.code == 429 and retry_after is not None else _backoff(attempt)
+            wait = retry_after if retry_after is not None else _backoff(attempt)
             waiter(wait)
         except URLError, TimeoutError, ConnectionResetError:
             if not retry or attempt >= attempts:

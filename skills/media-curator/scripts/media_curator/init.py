@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -219,6 +220,83 @@ def _top_level_dirs(root: Path) -> list[str]:
         )
     except OSError:
         return []
+
+
+def _is_template_context(text: str) -> bool:
+    return any(line.strip().startswith("STATUS: template") for line in text.splitlines())
+
+
+def _render_context(
+    template: str,
+    library_roots: list[tuple[str, str]],
+    notes: list[str],
+    *,
+    today: str,
+) -> str:
+    """Fill the Environment block and append dated notes to template text."""
+    lines = [
+        line for line in template.splitlines() if not line.strip().startswith("STATUS: template")
+    ]
+    grouped: dict[str, list[str]] = {}
+    for key, path in library_roots:
+        grouped.setdefault(key, []).append(path)
+    env_lines = ["share_root:        <identifier of the media share, not a mountable path>"]
+    for key, paths in grouped.items():
+        env_lines.append(f"library_root/{key}: {', '.join(paths)}")
+    env_lines.append(
+        "qbit_download_root: <TODO — fill after asking the user for the "
+        "qBittorrent download root mount>"
+    )
+    env_lines.append(f"verified:          {today}")
+    env_index = next((i for i, line in enumerate(lines) if line.strip() == "## Environment"), None)
+    if env_index is not None:
+        open_index = next(
+            (i for i in range(env_index + 1, len(lines)) if lines[i].strip() == "```"), None
+        )
+        if open_index is not None:
+            close_index = next(
+                (i for i in range(open_index + 1, len(lines)) if lines[i].strip() == "```"),
+                None,
+            )
+            if close_index is not None:
+                lines = [*lines[: open_index + 1], *env_lines, *lines[close_index:]]
+    content = "\n".join(lines).rstrip("\n") + "\n"
+    if notes:
+        content += "\n" + "\n".join(f"- {today}: {note}" for note in notes) + "\n"
+    return content
+
+
+def fill_context_file(
+    path: Path,
+    library_roots: list[tuple[str, str]],
+    notes: list[str],
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Fill a missing or template CONTEXT.md; refuse to overwrite a filled one."""
+    target = Path(path)
+    if target.exists():
+        try:
+            text = target.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise ValueError(f"Cannot read CONTEXT.md at {target}: {exc}") from exc
+        if not _is_template_context(text):
+            raise ValueError(
+                f"CONTEXT.md is filled at {target} — append via dated entries instead, "
+                "never overwrite"
+            )
+    else:
+        text = _CONTEXT_TEMPLATE.read_text(encoding="utf-8")
+    content = _render_context(text, library_roots, notes, today=date.today().isoformat())
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    return {
+        "file": str(target),
+        "dry_run": dry_run,
+        "written": not dry_run,
+        "content": content,
+    }
 
 
 def run_init(

@@ -202,7 +202,7 @@ def _build_status(
 ) -> tuple[int, dict[str, Any]]:
     runtime_root = tmp_path / "jobs"
     _write_job(
-        runtime_root / "job-1" / "job.json",
+        runtime_root / ".media-curator" / "jobs" / "job-1.json",
         job_id="job-1",
         stage="organize",
         runtime_root=str(tmp_path / "job"),
@@ -308,7 +308,7 @@ def _build_task_sync_dry_run(
 ) -> tuple[int, dict[str, Any]]:
     runtime_root = tmp_path / "jobs"
     _write_job(
-        runtime_root / "job-1" / "job.json",
+        runtime_root / ".media-curator" / "jobs" / "job-1.json",
         job_id="job-1",
         stage="organize",
         runtime_root=str(tmp_path / "job"),
@@ -318,7 +318,7 @@ def _build_task_sync_dry_run(
         qbit_hash="abc123",
     )
     _write_job(
-        runtime_root / "job-2" / "job.json",
+        runtime_root / ".media-curator" / "jobs" / "job-2.json",
         job_id="job-2",
         stage="done",
         verify_status="passed",
@@ -413,7 +413,12 @@ def _build_preflight(
 ) -> tuple[int, dict[str, Any]]:
     root = tmp_path / "media"
     root.mkdir()
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    monkeypatch.setattr("media_curator.init.home_env_path", lambda: tmp_path / "home" / ".env")
     monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+    monkeypatch.setattr("media_curator.preflight.shutil.which", lambda _name: None)
     return _run(["preflight"], capsys)
 
 
@@ -421,6 +426,8 @@ def _build_task_bind_dry_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
     del monkeypatch
+    (tmp_path / "library").mkdir()
+    (tmp_path / "downloads" / "Release").mkdir(parents=True)
     return _run(
         [
             "task",

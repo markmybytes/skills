@@ -66,6 +66,54 @@ class SyncReport:
         return asdict(self)
 
 
+def _aggregate_evidence(entries: list[tuple[dict[str, Any], dict[str, Any] | None]]) -> str:
+    """Aggregate torrent evidence for every job bound to one page."""
+    if any(
+        torrent is not None and torrent.get("state") in _BLOCKING_STATES for _, torrent in entries
+    ):
+        return "blocked"
+    if any(torrent is None or not torrent.get("complete") for _, torrent in entries):
+        return "downloading"
+    return "downloaded"
+
+
+def _target_for_page(
+    entries: list[tuple[dict[str, Any], dict[str, Any] | None]],
+    row: dict[str, Any],
+    *,
+    new_entries: list[tuple[dict[str, Any], dict[str, Any] | None]] | None = None,
+) -> str | None:
+    """Return the next status for one page from all its job/torrent evidence."""
+    current = row.get("status")
+    evidence = _aggregate_evidence(entries)
+    if current == DONE:
+        if not new_entries:
+            return None
+        new_evidence = _aggregate_evidence(new_entries)
+        if new_evidence == "downloaded":
+            return DOWNLOADED
+        if new_evidence == "blocked":
+            return BLOCKED
+        return DOWNLOADING
+    if evidence == "downloaded" and current in _REDOWNLOADABLE:
+        return DOWNLOADED
+    if (
+        all(
+            job.get("stage") == "done" and job.get("verify_status") == "passed"
+            for job, _ in entries
+        )
+        and current != DONE
+    ):
+        return DONE
+    if evidence == "blocked":
+        return BLOCKED
+    if evidence == "downloading":
+        if current in (_REDOWNLOADABLE | {BLOCKED}):
+            return DOWNLOADING
+        return None
+    return None
+
+
 def _target_status(
     job: dict[str, Any],
     row: dict[str, Any],
@@ -73,19 +121,10 @@ def _target_status(
     *,
     is_new_hash: bool = False,
 ) -> str | None:
-    """Return the next status for one matched row, or ``None`` when unsafe."""
-    current = row.get("status")
-    if current == DONE:
-        if is_new_hash and job.get("stage") != "done" and torrent is not None:
-            return DOWNLOADED if torrent.get("complete") else DOWNLOADING
-        return None
-    if torrent is not None and torrent.get("complete") and current in _REDOWNLOADABLE:
-        return DOWNLOADED
-    if job.get("stage") == "done" and job.get("verify_status") == "passed" and current != DONE:
-        return DONE
-    if torrent is not None and torrent.get("state") in _BLOCKING_STATES:
-        return BLOCKED
-    return None
+    """Single-job compatibility wrapper around :func:`_target_for_page`."""
+    return _target_for_page(
+        [(job, torrent)], row, new_entries=[(job, torrent)] if is_new_hash else None
+    )
 
 
 def _page_context_text(page: dict[str, Any]) -> str:
@@ -112,15 +151,23 @@ def _page_context_text(page: dict[str, Any]) -> str:
     return "".join(parts)
 
 
-def _append_redownload_remark(
+def _remark_line(torrent_hash: str, torrent: dict[str, Any] | None) -> str:
+    """One dated redownload remark line for a torrent hash."""
+    name = torrent.get("name") if torrent is not None else None
+    remark = f"[{date.today().isoformat()}] redownload: {torrent_hash[:12]}"
+    if isinstance(name, str) and name:
+        remark += f" ({name})"
+    return remark
+
+
+def _append_redownload_remarks(
     client: NotionClient,
     page_id: str,
     row: dict[str, Any],
-    torrent_hash: str,
-    torrent: dict[str, Any] | None,
+    entries: list[tuple[str, dict[str, Any] | None]],
     errors: list[str],
 ) -> None:
-    """Append the dated redownload remark to ``Context``; report failures, never raise."""
+    """Append dated redownload remarks, one line per hash; report failures, never raise."""
     try:
         get_page = getattr(client, "get_page", None)
         if callable(get_page):
@@ -134,15 +181,24 @@ def _append_redownload_remark(
     except Exception as exc:  # Context read failure must not undo the status write
         errors.append(f"Notion Context read failed for page {page_id}: {exc}")
         return
-    name = torrent.get("name") if torrent is not None else None
-    remark = f"[{date.today().isoformat()}] redownload: {torrent_hash[:12]}"
-    if isinstance(name, str) and name:
-        remark += f" ({name})"
-    text = f"{existing}\n{remark}" if existing else remark
+    remarks = "\n".join(_remark_line(torrent_hash, torrent) for torrent_hash, torrent in entries)
+    text = f"{existing}\n{remarks}" if existing else remarks
     try:
         client.update_page_properties(page_id, {"Context": rich_text(text)})
     except Exception as exc:  # Context write failure must not undo the status write
         errors.append(f"Notion Context update failed for page {page_id}: {exc}")
+
+
+def _append_redownload_remark(
+    client: NotionClient,
+    page_id: str,
+    row: dict[str, Any],
+    torrent_hash: str,
+    torrent: dict[str, Any] | None,
+    errors: list[str],
+) -> None:
+    """Append one dated redownload remark to ``Context``."""
+    _append_redownload_remarks(client, page_id, row, [(torrent_hash, torrent)], errors)
 
 
 def sync_status(
@@ -166,39 +222,52 @@ def sync_status(
         if isinstance(torrent.get("hash"), str)
     }
 
-    hashes_by_page: dict[str, set[str]] = {}
+    grouped: dict[Any, list[tuple[dict[str, Any], dict[str, Any] | None]]] = {}
     for job in report.jobs:
         page_id = job.get("notion_page_id")
         torrent_hash = job.get("qbit_hash")
-        if isinstance(page_id, str) and isinstance(torrent_hash, str):
-            hashes_by_page.setdefault(page_id, set()).add(torrent_hash)
-
-    for job in report.jobs:
-        job_id = job.get("job_id")
-        page_id = job.get("notion_page_id")
-        torrent_hash = job.get("qbit_hash")
-        row = notion_by_id.get(page_id) if isinstance(page_id, str) else None
         torrent = torrent_by_hash.get(torrent_hash) if isinstance(torrent_hash, str) else None
-        is_new_hash = (
-            job.get("stage") != "done"
-            and isinstance(page_id, str)
-            and isinstance(torrent_hash, str)
-            and any(h != torrent_hash for h in hashes_by_page.get(page_id, set()))
-        )
+        grouped.setdefault(page_id, []).append((job, torrent))
+
+    for page_id, entries in grouped.items():
+        row = notion_by_id.get(page_id) if isinstance(page_id, str) else None
         current = row.get("status") if row is not None else None
+        new_entries: list[tuple[dict[str, Any], dict[str, Any] | None]] | None = None
+        if current == DONE and isinstance(page_id, str):
+            done_hashes = {
+                job.get("qbit_hash")
+                for job, _ in entries
+                if job.get("stage") == "done" and isinstance(job.get("qbit_hash"), str)
+            }
+            if done_hashes:
+                new_entries = [
+                    (job, torrent)
+                    for job, torrent in entries
+                    if job.get("stage") != "done"
+                    and isinstance(job.get("qbit_hash"), str)
+                    and job.get("qbit_hash") not in done_hashes
+                ] or None
         target = (
-            _target_status(job, row, torrent, is_new_hash=is_new_hash) if row is not None else None
+            _target_for_page(entries, row, new_entries=new_entries) if row is not None else None
         )
 
-        checked = {
-            "job_id": job_id,
-            "notion_page_id": page_id,
-            "qbit_hash": torrent_hash,
-            "stage": job.get("stage"),
-            "current": current,
-            "target": target,
-        }
-        result.checked.append(checked)
+        checks: list[dict[str, Any]] = []
+        for job, _ in entries:
+            checked = {
+                "job_id": job.get("job_id"),
+                "notion_page_id": job.get("notion_page_id"),
+                "qbit_hash": job.get("qbit_hash"),
+                "stage": job.get("stage"),
+                "current": current,
+                "target": target,
+            }
+            result.checked.append(checked)
+            checks.append(checked)
+
+        rep_job = entries[0][0]
+        if current == DONE and new_entries:
+            rep_job = new_entries[0][0]
+        checked = next(item for item in checks if item["job_id"] == rep_job.get("job_id"))
 
         if row is None or not isinstance(page_id, str):
             result.skipped.append({**checked, "reason": "unmatched_notion"})
@@ -209,7 +278,7 @@ def sync_status(
             continue
 
         write = {
-            "job_id": job_id,
+            "job_id": rep_job.get("job_id"),
             "notion_page_id": page_id,
             "from": current,
             "to": target,
@@ -223,9 +292,12 @@ def sync_status(
             result.errors.append(f"Notion update failed for page {page_id}: {exc}")
             continue
         result.applied.append(write)
-        if current == DONE and isinstance(torrent_hash, str):
-            _append_redownload_remark(
-                notion_client, page_id, row, torrent_hash, torrent, result.errors
-            )
+        if current == DONE and new_entries:
+            remark_entries = [
+                (str(job.get("qbit_hash")), torrent)
+                for job, torrent in new_entries
+                if isinstance(job.get("qbit_hash"), str)
+            ]
+            _append_redownload_remarks(notion_client, page_id, row, remark_entries, result.errors)
 
     return result

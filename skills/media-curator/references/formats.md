@@ -16,10 +16,11 @@ services, deploy) live in `workflow.md`.
 
 | Term | Meaning |
 |---|---|
-| `runtime_root` | The media root that holds `.media-curator/jobs/<job_id>/job.json`. The job file is `<runtime_root>/.media-curator/jobs/<job_id>/job.json`. |
+| `runtime_root` | The media root that holds `.media-curator/jobs/`. The job file is `<runtime_root>/.media-curator/jobs/<job_id>.json` (flat, no per-job folder). |
 | `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<runtime_root>/.media-curator/staging/<job_id>/`. |
 | `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `runtime_root`. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
+| `qbit_download_root` | `CONTEXT.md` Environment key: the qBit download root as this host mounts it. The agent maps qBittorrent `content_path` through it to `source_path`. The qBit-side path never enters job state. |
 | `organize_output_root` | Series candidate area. The CLI creates the series directory under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `movie_output_root` | Movie candidate area. Organize writes `<movie_output_root>/<movie folder>` under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie_output_root>/<movie folder>` for movies. Deploy consumes this path. |
@@ -30,9 +31,10 @@ Composition:
 
 ```text
 runtime_root           <media root>
-job.json           <runtime_root>/.media-curator/jobs/<job_id>/job.json
+job.json           <runtime_root>/.media-curator/jobs/<job_id>.json
 
 staging_root       <runtime_root>/.media-curator/staging/<job_id>/  # derived default
+archive            <runtime_root>/.media-curator/torrents/<hash12>.torrent
 source_path        Z:/Downloads/<release>         # opened by the CLI on this host
 
 series candidate   <organize_output_root>/<series dir>
@@ -42,7 +44,9 @@ deploy replace     candidate_root -> target_root
 ```
 
 A wrong `runtime_root` is an error, not an empty success: the job must resolve at
-`<runtime_root>/.media-curator/jobs/<job_id>/job.json`.
+`<runtime_root>/.media-curator/jobs/<job_id>.json`. Discovery never lies: a
+missing `jobs/` directory or zero jobs while Notion rows exist is an error,
+never an empty success.
 
 For movies, `task organize movie <staging_root> <movie_output_root>
 --folder-name <movie folder>` builds `<movie_output_root>/<movie folder>`.
@@ -63,9 +67,11 @@ library, deploy promotes it.
 `qbittorrent list` returns each torrent's `content_path`. That value is qBit's
 own view of the release. It is live qBit evidence: not a job field, not a
 config path, and never persisted. The agent maps it to this host's
-`source_path` before any file operation:
+`source_path` through the `qbit_download_root` entry in `CONTEXT.md` before any
+file operation:
 
 ```text
+qbit_download_root: Z:/Downloads
 qBit content_path: /downloads/Show [Group]/
 CLI/SMB view:      Z:/Downloads/Show [Group]/
 --source-path   Z:/Downloads/Show [Group]/
@@ -73,6 +79,13 @@ CLI/SMB view:      Z:/Downloads/Show [Group]/
 
 The two views may be the same string when both hosts share one path, but neither
 implies the other. Only `source_path` reaches file operations.
+
+### Notion list output
+
+`notion list` returns `{rows, limited}`. It fetches all pages by default.
+`limited: true` appears only when an explicit `--limit` stops pagination.
+`limited: true` is a hard stop for every consumer — never treat the row list as
+complete.
 
 ## Job file
 
@@ -84,18 +97,17 @@ The job file is a local execution join record, not a Notion status tracker.
 `狀態` in Notion stays the source of truth for status. The job file only records
 what the CLI executed on this host.
 
-Location:
+Location (flat, no per-job folder):
 
 ```text
-<runtime_root>/.media-curator/jobs/<job_id>/
-├─ job.json             # CLI-written
-├─ episode-map.json     # agent-written
-└─ inventory.json       # agent-written inventory output
+<runtime_root>/.media-curator/jobs/<job_id>.json   # CLI-written
+<runtime_root>/.media-curator/staging/<job_id>/    # derived default staging folder
 ```
 
 The CLI writes only `job.json`. It does not create `plan.json`, `events.jsonl`,
-or `reports/`. Any extra review notes are agent-written and are never read by
-the CLI.
+or `reports/`. Agent-written artifacts — `episode-map.json`, `inventory.json`,
+`mapping-notes.json` — live wherever the agent places them. Pass them
+explicitly (`--mapping`). The CLI never reads extra review notes.
 
 Required keys:
 
@@ -164,6 +176,19 @@ media-curator task bind \
 The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` exists
 (lowercase ascii, hyphen-separated, total ≤16 chars). Multi-item releases
 (M16/M17) bind one job per item with a distinct suffix.
+
+Multi-torrent row: one row may carry several torrents (split season). Bind one
+job per torrent with a distinct `--job-suffix`. `task sync` aggregates evidence
+per page: any in-progress → `Downloading`, any error → `Blocked`, all complete →
+`Downloaded`. `Context` lists every hash. One torrent matching several rows is
+a stop condition.
+
+Torrent archive: `qbittorrent export --archive-dir <dir>` writes
+`<archive-dir>/<hash12>.torrent` (recommended:
+`<runtime_root>/.media-curator/torrents/`). The Notion `Torrent 檔案`
+attachment is optional. Row identity lives in the torrent name and release
+group parsed from the name into `Context`. This avoids Notion free-plan storage
+limits.
 
 The CLI refuses rebinding to a different `notion_page_id` or `qbit_hash`.
 Fixing a bad bind means deleting or renaming the job file, a visible action.

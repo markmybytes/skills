@@ -91,7 +91,7 @@ def _torrent(torrent_hash: str, **overrides: object) -> TorrentStatus:
 
 
 def _write_job(root: Path, name: str, **fields: Any) -> Path:
-    path = root / name / "job.json"
+    path = root / ".media-curator" / "jobs" / f"{name}.json"
     data: dict[str, Any] = {
         "job_id": name,
         "stage": "download",
@@ -274,8 +274,8 @@ def test_single_corrupt_job_is_an_error(tmp_path: Path) -> None:
 def test_corrupt_job_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
     root = tmp_path / "jobs"
     _write_job(root, "good")
-    (root / "bad").mkdir(parents=True)
-    (root / "bad" / "job.json").write_text("{not json", encoding="utf-8")
+    bad = root / ".media-curator" / "jobs" / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
 
     report = collect_status(runtime_root=root)
 
@@ -284,6 +284,67 @@ def test_corrupt_job_in_root_is_skipped_with_warning(tmp_path: Path) -> None:
     assert len(job_warnings) == 1
     assert "bad" in job_warnings[0]
     assert report.errors == []
+
+
+def test_missing_jobs_directory_is_an_error(tmp_path: Path) -> None:
+    root = tmp_path / "wrong-root"
+    root.mkdir()
+
+    report = collect_status(runtime_root=root)
+
+    assert report.jobs == []
+    assert len(report.errors) == 1
+    assert str(root / ".media-curator" / "jobs") in report.errors[0]
+
+
+def test_unreadable_jobs_path_is_an_error(tmp_path: Path) -> None:
+    root = tmp_path / "wrong-root"
+    jobs_dir = root / ".media-curator" / "jobs"
+    jobs_dir.parent.mkdir(parents=True)
+    jobs_dir.write_text("not a directory", encoding="utf-8")
+
+    report = collect_status(runtime_root=root)
+
+    assert report.jobs == []
+    assert len(report.errors) == 1
+    assert str(jobs_dir) in report.errors[0]
+
+
+def test_empty_jobs_with_notion_rows_is_an_error(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    (root / ".media-curator" / "jobs").mkdir(parents=True)
+    notion = _FakeNotion([_page("p1"), _page("p2")])
+
+    report = collect_status(runtime_root=root, notion_client=notion)
+
+    assert len(report.errors) == 1
+    assert report.errors[0] == (
+        f"2 Notion rows but no job records under {root} — bind or pass --runtime-root"
+    )
+
+
+def test_missing_qbit_torrent_is_page_level_for_multi_job_page(tmp_path: Path) -> None:
+    root = tmp_path / "jobs"
+    _write_job(root, "one", notion_page_id="p1", qbit_hash="h1")
+    _write_job(root, "two", notion_page_id="p1", qbit_hash="h2")
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("Downloading")})])
+    qbit = _FakeQBit([_torrent("h1")])
+
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
+
+    assert [item["kind"] for item in report.mismatches].count("missing_qbit_torrent") == 0
+
+
+def test_missing_qbit_torrent_fires_once_when_no_page_torrent_exists(tmp_path: Path) -> None:
+    root = tmp_path / "jobs"
+    _write_job(root, "one", notion_page_id="p1", qbit_hash="h1")
+    _write_job(root, "two", notion_page_id="p1", qbit_hash="h2")
+    notion = _FakeNotion([_page("p1", **{"狀態": _select("Downloading")})])
+    qbit = _FakeQBit([_torrent("h9")])
+
+    report = collect_status(runtime_root=root, notion_client=notion, qbit_client=qbit)
+
+    assert [item["kind"] for item in report.mismatches].count("missing_qbit_torrent") == 1
 
 
 def test_join_uses_stored_ids_not_names(tmp_path: Path) -> None:

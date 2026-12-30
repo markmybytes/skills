@@ -78,6 +78,27 @@ def test_5xx_retries_with_backoff_then_succeeds() -> None:
     assert sleeps == [0.5, 1.0]
 
 
+def test_default_attempts_allows_three_retries() -> None:
+    opener: Any = _ScriptedOpener([_error(503), _error(503), _error(503), b"ok"])
+    sleeps: list[float] = []
+
+    body = request_with_retry(opener, _request(), timeout=5.0, sleep=sleeps.append)
+
+    assert body == b"ok"
+    assert opener.calls == 4
+    assert sleeps == [0.5, 1.0, 2.0]
+
+
+def test_5xx_honors_retry_after_header() -> None:
+    opener: Any = _ScriptedOpener([_error(503, Retry_After="4"), b"ok"])
+    sleeps: list[float] = []
+
+    body = request_with_retry(opener, _request(), timeout=5.0, sleep=sleeps.append)
+
+    assert body == b"ok"
+    assert sleeps == [4.0]
+
+
 def test_5xx_exhausts_attempts_with_status_error() -> None:
     opener: Any = _ScriptedOpener([_error(502, b"bad gateway") for _ in range(3)])
     sleeps: list[float] = []

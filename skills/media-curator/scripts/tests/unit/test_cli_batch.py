@@ -61,6 +61,7 @@ def _state(path: Path) -> dict[str, Any]:
 
 
 def _bind_argv(tmp_path: Path, *extra: str) -> list[str]:
+    (tmp_path / "library").mkdir(parents=True, exist_ok=True)
     return [
         "task",
         "bind",
@@ -331,7 +332,72 @@ def test_qbittorrent_export_help_lists_dry_run(capsys: pytest.CaptureFixture[str
         main(["qbittorrent", "export", "--help"])
 
     assert exc_info.value.code == 0
-    assert "--dry-run" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "--dry-run" in out
+    assert "--archive-dir" in out
+
+
+def test_qbittorrent_export_archives_identical_bytes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "release.torrent"
+    archive_dir = tmp_path / "runtime" / ".media-curator" / "torrents"
+
+    class FakeClient:
+        def export_torrent(self, torrent_hash: str, output: Path) -> None:
+            output.write_bytes(f"torrent:{torrent_hash}".encode())
+
+    monkeypatch.setattr(cli, "_qbit_client", lambda: FakeClient())
+    torrent_hash = "0123456789abcdef"
+
+    assert (
+        main(
+            [
+                "qbittorrent",
+                "export",
+                torrent_hash,
+                str(destination),
+                "--archive-dir",
+                str(archive_dir),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    archived = archive_dir / f"{torrent_hash[:12]}.torrent"
+    assert payload["exported"] == str(destination)
+    assert payload["archived"] == str(archived)
+    assert archived.read_bytes() == destination.read_bytes()
+
+
+def test_qbittorrent_export_archive_dry_run_lists_both_paths(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "release.torrent"
+    archive_dir = tmp_path / "torrents"
+    monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("client requested"))
+
+    assert (
+        main(
+            [
+                "qbittorrent",
+                "export",
+                "0123456789abcdef",
+                str(destination),
+                "--archive-dir",
+                str(archive_dir),
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["planned"]["exported"] == str(destination)
+    assert payload["planned"]["archived"] == str(archive_dir / "0123456789ab.torrent")
+    assert not destination.exists()
+    assert not archive_dir.exists()
 
 
 def test_notion_row_create_help_mentions_todo_default(
@@ -637,6 +703,35 @@ def test_finalize_promoted_pure_add_passes_gate(
     assert _state(job_path)["stage"] == "done"
 
 
+def test_finalize_field_pure_add_with_posix_history_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: candidate moved, target present, no backup, history path uses /."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "Show" / "Season 02"
+    destination.mkdir(parents=True)
+    job_path = _job_file(
+        tmp_path,
+        stage="verify",
+        verify_status="passed",
+        history=[
+            {
+                "task": "deploy_replace_pure_add",
+                "detail": f"promoted into {destination.as_posix()}",
+                "outcome": "ok",
+                "ts": "2026-12-21T00:00:00+00:00",
+            }
+        ],
+    )
+
+    assert main(_finalize_argv(job_path, candidate, destination)) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["state"] == "promoted_pure_add"
+    assert payload["gate_passed"] is True
+    assert _state(job_path)["stage"] == "done"
+
+
 def test_finalize_verify_status_none_fails_without_write(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -729,11 +824,12 @@ def test_job_suffix_composes_default_job_id_and_path(
         "s01",
     ]
 
+    (tmp_path / "library").mkdir(parents=True, exist_ok=True)
     assert main(argv) == 0
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["job_id"] == "0123456789ab-s01"
-    expected_path = tmp_path / ".media-curator" / "jobs" / "0123456789ab-s01" / "job.json"
+    expected_path = tmp_path / ".media-curator" / "jobs" / "0123456789ab-s01.json"
     assert Path(payload["job_path"]) == expected_path
     assert expected_path.exists()
 
@@ -746,6 +842,7 @@ def test_job_suffix_absent_keeps_hash_prefix(
 
 
 def _bind_argv_no_staging(tmp_path: Path, *extra: str) -> list[str]:
+    (tmp_path / "library").mkdir(parents=True, exist_ok=True)
     return [
         "task",
         "bind",
