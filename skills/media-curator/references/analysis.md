@@ -31,7 +31,7 @@ This part defines **how the agent identifies metadata from the torrent file tree
 
 ## 1.0 Iron rules
 
-1. **Release group tag is not identity**: strip every `[...]` bracket group (`[VCB-Studio]`, `[DMG&EMD&VCB-Studio]`, `[7³ACG]`) before identification. One torrent may use different groups in different folders (AoT: five folders, five combinations).
+1. **Release group tag is not identity**: strip every `[...]` bracket tag before identification. One torrent may use different groups in different folders (AoT: five folders, five combinations).
 2. **Folder-name season does not equal TMDB season**: `The Final Season` = TMDB S4. Inside the S4 folder, `[88-90]`/`[91-94]` are S0 specials. Always match against TMDB.
 3. **Filename numbering is fact. TMDB is the ruling.** Inconsistent numbering schemes are normal, not an exception.
 4. **Episode-count table check (scope limited)**: folder video count matching the TMDB season episode count counts as high confidence. A mismatch needs an agent-side explanation (absolute numbering, mixed specials). **Never report a gap to the user**: model has a pack with no entry = release-group choice, intent is unknowable. Visibility belongs to the neutral coverage summary in mapping approval. Match only within the coverage the torrent self-claims (from A-axis classification). A single-season pack never gets a false gap report for absent other seasons.
@@ -47,14 +47,14 @@ This part defines **how the agent identifies metadata from the torrent file tree
 | Subfolder restarts at 01 | 猫猫的呢喃 `[01]–[24]` | Needs offset: S2 minis = official episodes 25–48 → S0E25–46 + E49–50 (**skip** USJ special E47–48) |
 | **Arc folder (franchise pack)** | YuYuYu `Washio Sumi`/`Yuusha`/`Dai Mankai` | Arc name ↔ TMDB season name table + per-folder count check (6/6/12) → bare digits inside the arc map to the season sub-range (Washio=S2E1–6, Yuusha=S2E7–12. One season can span two folders) |
 | Named OVA/OAD file | Shigatsu `OVA - Moments`, Kyoukai `00 OVA`, AoT `OAD01(3.5)` | Match the TMDB S0 title table. `(3.5)`/`(0.5A)` are insertion-position hints |
-| Release-defined `[SPxx]` tag | Moozzi2 `[SP00]–[SP04]`, VCB Carnival Phantasm `SPs/[SP01]–[SP03]` | **The tag itself has zero semantics. Never map SPxx→S0Exx.** Two family semantics in §1.1.1 |
-| **`[SPxx-N]` multi-part special** | VCB Bakuon!! `SP01-1` | One episode split into two files: episode_end or two entries. Flag the granularity conflict |
-| **`EpNN` / `ENN` prefix** | Exiled-Destiny `_Ep09_Subbed`, OZC `E01` | Same rule as bare NN: infer season from title. Number after Ep = episode |
-| **`E NN(.5)` inserted episode** | OZC tokusatsu `E01.5 'What's in the name'` (BD box normal insert) | .5 = inter-scene special → S0 candidate. Match the TMDB S0 title table |
-| **`#NNN` hash number** | AI-Raws `#078` | Same as absolute continuous numbering rule |
-| **`第N話` CJK numbering** | Snow-Raws `第11話`, `第 05 話` (with spaces), `第02話(` (no space), also in DMG packs | Regex `第\s*(\d{1,3})\s*[話话集]`. Same bare-NN season inference rule |
+| Release-defined `[SPxx]` tag | Two real packs used `[SP00]–[SP04]` and `SPs/[SP01]–[SP03]` respectively | **The tag itself has zero semantics. Never map SPxx→S0Exx.** Two family semantics in §1.1.1 |
+| **`[SPxx-N]` multi-part special** | Bakuon!! `SP01-1` | One episode split into two files: episode_end or two entries. Flag the granularity conflict |
+| **`EpNN` / `ENN` prefix** | `_Ep09_Subbed`, `E01` | Same rule as bare NN: infer season from title. Number after Ep = episode |
+| **`E NN(.5)` inserted episode** | tokusatsu pack `E01.5 'What's in the name'` (BD box normal insert) | .5 = inter-scene special → S0 candidate. Match the TMDB S0 title table |
+| **`#NNN` hash number** | `#078` | Same as absolute continuous numbering rule |
+| **`第N話` CJK numbering** | `第11話`, `第 05 話` (with spaces), `第02話(` (no space), seen across several groups' packs | Regex `第\s*(\d{1,3})\s*[話话集]`. Same bare-NN season inference rule |
 | **Scene-style SxxEyy absolute episode** | Conan `S01E1284`, Fanren `S05E205` | **E>200 always flags per-item review. Never direct-map** |
-| **`- NN (per-season reset)`** | Snow-Raws resets `第02話` each season (Oreimo S2) | Same as bare NN: title + folder infer the season |
+| **`- NN (per-season reset)`** | `第02話` resets each season (Oreimo S2) | Same as bare NN: title + folder infer the season |
 | **Season claim vs file-number mismatch (general rule)** | The torrent name or root folder may claim the season (`Season N`, `S<N>`, `XXX S2/EP12-24`). File-name episode numbers follow whatever scheme the group chose: per-season, cumulative across the show, or provider-collapsed. The tokens do not reliably mean "season" and "episode". One multi-season collection torrent holds a `[Season 3]` folder with `[38]`–`[52]`, cumulative across seasons (S1=25 + S2=12 → `[38]` = S3E01) | **Alert rule**: file numbers that do not start at EP1 relative to the claimed season are an alert. So is any claim that tells a different story than the numbers. Do not guess. Consult the TMDB episode list (and Wikipedia) to reconcile before mapping. Identity = (season claim, number scheme) + provider cross-check |
 
 ### 1.1.1 `[SPxx]` two-family semantics
@@ -63,14 +63,14 @@ SP number is never a TMDB special number. Never map directly to S0Exx. Two empir
 
 | Family | Evidence | Structure | Handling |
 |---|---|---|---|
-| ① `[SPxx]` + descriptor token | Moozzi2 四月謊言: `[SP00]`=Menu/Tokuten, `[SP01]`=NCOP, `[SP02]`=NCED, `[SP03]`=Bonus CD, `[SP04]`=BD Scans | SP number = group-defined **bonus category** index. Identity signal is the descriptor (Menu/NCOP/NCED/CD/Scan) | Descriptor goes to the junk word list, whole group is junk. Real specials (OVA - Moments→S0E1) carry no SP tag instead |
-| ② `[SPxx]` with no descriptor | VCB Carnival Phantasm: `SPs/[SP01]` 342MB, `[SP02]` 293MB, `[SP03]` 111MB. Filename gives zero clue beyond the SP number | SP number = group ordering of **unnamed bonus content**, genuine and fake mixed | Each file enters the §1.2 three-category process. Junk in the same folder (CM/Menu/NCOP/NCED/PV) follows token rules |
+| ① `[SPxx]` + descriptor token | 四月謊言 pack: `[SP00]`=Menu/Tokuten, `[SP01]`=NCOP, `[SP02]`=NCED, `[SP03]`=Bonus CD, `[SP04]`=BD Scans | SP number = group-defined **bonus category** index. Identity signal is the descriptor (Menu/NCOP/NCED/CD/Scan) | Descriptor goes to the junk word list, whole group is junk. Real specials (OVA - Moments→S0E1) carry no SP tag instead |
+| ② `[SPxx]` with no descriptor | Carnival Phantasm: `SPs/[SP01]` 342MB, `[SP02]` 293MB, `[SP03]` 111MB. Filename gives zero clue beyond the SP number | SP number = group ordering of **unnamed bonus content**, genuine and fake mixed | Each file enters the §1.2 three-category process. Junk in the same folder (CM/Menu/NCOP/NCED/PV) follows token rules |
 
-Carnival Phantasm (tv/43295) external evidence: ACGRip subtitler only translated SP01/SP03 (they have narrative content). SP02 is commentary with no new footage. TMDB S0 has six entries (E1 Ilya's Castle, E2 EX Season, E3 EX Akiba, E4 Fate/Prototype, E5 HibiChika, E6 Ep5 Commentary). Tenrai remux points out that VCB split Ilya's Castle into two parts. → Pin the three SP file identities item by item with the §1.5 signal ladder. Granularity conflicts (Ilya's Castle split, `[Special Season]` = Koha-Ace + HibiChika + Date-hen three-segment merge) never auto-merge. Flag to the user.
+Carnival Phantasm (tv/43295) external evidence: a subtitler only translated SP01/SP03 (they have narrative content). SP02 is commentary with no new footage. TMDB S0 has six entries (E1 Ilya's Castle, E2 EX Season, E3 EX Akiba, E4 Fate/Prototype, E5 HibiChika, E6 Ep5 Commentary). An external remux note points out that the pack split Ilya's Castle into two parts. → Pin the three SP file identities item by item with the §1.5 signal ladder. Granularity conflicts (Ilya's Castle split, `[Special Season]` = Koha-Ace + HibiChika + Date-hen three-segment merge) never auto-merge. Flag to the user.
 
 ## 1.2 Special placement taxonomy (all empirical)
 
-1. **Dedicated top-level folder**: `OADs/` (AoT), `OAD Series/` + `Coleus no Yume/` (TenSura), `SPs/` (VCB common) → map to TMDB S0.
+1. **Dedicated top-level folder**: `OADs/` (AoT), `OAD Series/` + `Coleus no Yume/` (TenSura), `SPs/` (a common top-level folder) → map to TMDB S0.
 2. **Fractional file inside a season folder**: `[24.5]` family → S0 (see table above).
 3. **Mixed into root**: Kyoukai `00 OVA`, ep13 (TMDB S0E1). Shigatsu OVA.
 4. **Chinese-named mini-series folder**: `猫猫的呢喃` — folder name is not the show name. Files inside use romaji (`Maomao no Hitorigoto S2`).
@@ -80,7 +80,7 @@ Carnival Phantasm (tv/43295) external evidence: ACGRip subtitler only translated
 8. **A movie inside a movie pack can be a theatrical cut of TV episodes**: YuYuYu trilogy = another cut of the same story as S2 E1–6. Check content overlap to avoid double-counting with the TV episodes.
 9. **`[SPxx]` with no descriptor, genuine and fake mixed**: Carnival Phantasm `SPs/[SP01]–[SP03]` — folder CM/Menu/NCOP/PV judged junk by token. The three SPxx files carry no token. SP01/SP03 have narrative content, SP02 is commentary-type → per-file three-category classification. Junk prefilter never blanket-kills SPxx (§1.1.1 family ②).
 
-**Junk criteria (not in the episode table)**: NCOP/NCED/PV/CM/Menu/`Non Telop`/Commentary/Making. Add: Bonus/Creditless/Image/Karaoke/Next/Preview/Spot/Trailer/Yokoku/未収録/**IV** (interview video)/Teaser/MV/DigestNN/DramaNN/`MenuNN_N` sub-index/`EPxx_NCED` compound token. **Decision basis = whether TMDB S0 lists it**: Hoshikuzu, Saijo, Welsh & Shedar have TMDB S0 404 → every non-main-season video in these torrents is junk. **Trap**: do not auto-merge when granularity differs. Evidence: these VCB packs already bundle per BD release. AoT Chimichara Theater 9 files equal the TMDB S0 chibi 9 episodes. The S3/TFS batch is the same. Real conflict appears only when source packaging differs from the catalog → flag to the user, no auto-merge.
+**Junk criteria (not in the episode table)**: NCOP/NCED/PV/CM/Menu/`Non Telop`/Commentary/Making. Add: Bonus/Creditless/Image/Karaoke/Next/Preview/Spot/Trailer/Yokoku/未収録/**IV** (interview video)/Teaser/MV/DigestNN/DramaNN/`MenuNN_N` sub-index/`EPxx_NCED` compound token. **Decision basis = whether TMDB S0 lists it**: Hoshikuzu, Saijo, Welsh & Shedar have TMDB S0 404 → every non-main-season video in these torrents is junk. **Trap**: do not auto-merge when granularity differs. Evidence: these packs already bundle per BD release. AoT Chimichara Theater 9 files equal the TMDB S0 chibi 9 episodes. The S3/TFS batch is the same. Real conflict appears only when source packaging differs from the catalog → flag to the user, no auto-merge.
 
 ### Special content identity three-category classification (generic process)
 
@@ -171,27 +171,25 @@ Purpose: map non-main-season videos (fractional/named OVA/OAD folder/mini-series
 | Iron Man 3 | movie/68721 | Single film 4K HDR + external ass. Filename has no year, hash-named torrent | High |
 | Weathering with You BDMV | movie/568160 | Raw disc 5 discs → remux first | High |
 | YuYuYu franchise full pack | tv/71493 + 3 movie + tv/117786 | Arc folder→season sub-range (one season spans two folders). `[00]`→S0E7. Churutto→117786 S1. Trilogy = another cut of S2E1–6. 55 narrative + 84 junk of 139 files | High |
-| Kyoukai no Kanata (Anaskali) | tv TBD | S1 E1–12. `00 OVA` + Idol Saiban #1–5 → S0 (EXX TBD) | Medium (user note support, not deep-checked) |
-| Tasogare Otome (ANK-Raws) | tv TBD | S1 E1–13 (**E13 = hidden special S0E1, user note support**). CM/PV/Info/Creditless = junk. Audio commentary flac = junk sidecar | Medium (user note support, not deep-checked) |
-| Carnival Phantasm (VCB full pack) | tv/43295 | S1E1–12. Root `[EX Season 01/02]`→S0E2/E3. `[Fate/Prototype]`→S0E4. `[Special Season]` = three-segment merge (Koha-Ace + HibiChika + Date-hen, granularity conflict flag). `SPs/[SP01]–[SP03]` no descriptor → per-file three-category (SP01/SP03 narrative, SP02 = commentary. Ilya's Castle split two parts in VCB) | Medium (three SP files not item-by-item decided) |
+| Kyoukai no Kanata | tv TBD | S1 E1–12. `00 OVA` + Idol Saiban #1–5 → S0 (EXX TBD) | Medium (user note support, not deep-checked) |
+| Tasogare Otome | tv TBD | S1 E1–13 (**E13 = hidden special S0E1, user note support**). CM/PV/Info/Creditless = junk. Audio commentary flac = junk sidecar | Medium (user note support, not deep-checked) |
+| Carnival Phantasm (full pack) | tv/43295 | S1E1–12. Root `[EX Season 01/02]`→S0E2/E3. `[Fate/Prototype]`→S0E4. `[Special Season]` = three-segment merge (Koha-Ace + HibiChika + Date-hen, granularity conflict flag). `SPs/[SP01]–[SP03]` no descriptor → per-file three-category (SP01/SP03 narrative, SP02 = commentary. Ilya's Castle split two parts in the pack) | Medium (three SP files not item-by-item decided) |
 
 ### 1.7.1 Coverage matrix (live census)
 
 | Scheme | Supply side | User library anime | Conclusion |
 |---|---|---|---|
 | bare NN | 8,652 | 11,846 (41%) | User staple, coverage sufficient |
-| EpNN/ENN prefix | 20,146 (58%) | small (E-D legacy) | Largest supply-side scheme, §1.1 rule |
+| EpNN/ENN prefix | 20,146 (58%) | small (legacy packs) | Largest supply-side scheme, §1.1 rule |
 | SxxEyy | 2,171 | 981 (4%) | Scene WEB-DL ecosystem = on-air RSS v2 main form |
 | SxxEyy absolute (E>200) | Conan S01E1284 evidence | — | Rule: flag per item, no direct map |
-| 第N話 CJK | 136 | 752 (Snow-Raws 548) | User practical scheme, §1.1 rule |
+| 第N話 CJK | 136 | 752 (548 from one pack) | User practical scheme, §1.1 rule |
 | SPxx bare | 136 files / 29 torrents | 1,338 | §1.1.1 family ② evidence |
 | SPxx-N multi-part | Bakuon!! SP01-1 | — | §1.1 |
 | fractional NN.5 | 573 | 139 | Covered |
-| E NN(.5) insert | 80 (OZC tokusatsu) | — | Tokusatsu BD box normal, §1.1 |
+| E NN(.5) insert | 80 (tokusatsu) | — | Tokusatsu BD box normal, §1.1 |
 | #NNN hash | 270 | — | DVD-era raw group convention, §1.1 |
 | junk token | 1,059 | 2,904 + IV 200+ | Word list in §1.2 (includes IV/Teaser/MV/Digest/Drama/Menu_N/EPxx_NCED) |
-
-User main ecosystem = VCB-Studio/Nekomoe/Snow-Raws/DMG BD packs. Scene WEB-DL only appears via on-air RSS. Lives/tokusatsu are not targets.
 
 **Census methodology lesson (2026-12-30)**: the 1935-torrent census classified per-file tokens only. It missed structural relationships between tokens (folder season ↔ cumulative file number). Future census passes must record structure (folder↔number relationships), not only token families.
 
