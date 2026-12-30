@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 import media_curator.cli as cli
-import media_curator.init as init
+import media_curator.config as config
 import media_curator.init as init_mod
 from media_curator.cli import main
 from media_curator.init import _CONTEXT_TEMPLATE as _context_template
@@ -28,6 +28,7 @@ _MC_ENV = (
     "MC_NOTION_DATA_SOURCE_ID",
     "MC_RUNTIME_ROOT",
     "MC_QBIT_MOUNT",
+    "MC_ENV_FILE",
 )
 
 _SYNC_ENV = {
@@ -39,11 +40,12 @@ _SYNC_ENV = {
 
 @pytest.fixture(autouse=True)
 def _isolated_media_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Disable dotenv loading and redirect home config to tmp_path."""
+    """Isolate env and redirect per-host config to tmp_path."""
     for name in _MC_ENV:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
-    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / "media-curator" / ".env")
+    monkeypatch.setattr(
+        config, "config_path", lambda: tmp_path / "home" / "media-curator" / "config.json"
+    )
     monkeypatch.chdir(tmp_path)
 
 
@@ -407,47 +409,71 @@ def test_live_client_build_failure_reports_config_error(
     assert any("qBittorrent client not built" in e for e in payload["errors"]), payload["errors"]
 
 
-def test_init_seeds_home_and_share_env_files(
+def _config_file(tmp_path: Path) -> Path:
+    return tmp_path / "home" / "media-curator" / "config.json"
+
+
+def test_init_seeds_config_and_share_env_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    home = tmp_path / "home" / "media-curator" / ".env"
+    config_file = _config_file(tmp_path)
     share = root / ".media-curator" / ".env"
 
     assert main(["init", "--runtime-root", str(root)]) == 0
 
-    home_text = home.read_text(encoding="utf-8")
-    assert home_text.startswith("#")
-    assert f"MC_RUNTIME_ROOT={root.resolve()}\n" in home_text
-    assert home_text.count("MC_RUNTIME_ROOT=") == 1
+    assert json.loads(config_file.read_text(encoding="utf-8")) == {
+        "runtime_root": str(root.resolve())
+    }
     share_text = share.read_text(encoding="utf-8")
     assert "MC_NOTION_TOKEN=" in share_text
     assert "MC_RUNTIME_ROOT=" not in share_text
     payload = json.loads(capsys.readouterr().out)
     checks = _checks(payload)
-    assert checks["env_home"]["ok"] is True
+    assert checks["runtime_root"]["ok"] is True
+    assert checks["qbit_mount"]["ok"] is False
     assert checks["env_share"]["ok"] is True
     assert "env_runtime_root_in_share" not in checks
 
 
-def test_init_home_env_existing_mismatch_is_report_only(
+def test_init_config_existing_mismatch_is_report_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    home = tmp_path / "home" / "media-curator" / ".env"
-    home.parent.mkdir(parents=True)
-    home.write_text("MC_RUNTIME_ROOT=/elsewhere\n", encoding="utf-8")
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    original = json.dumps({"runtime_root": "/elsewhere", "custom": "keep"})
+    config_file.write_text(original, encoding="utf-8")
 
     assert main(["init", "--runtime-root", str(root)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
-    home_check = _checks(payload)["env_home"]
-    assert home_check["ok"] is False
-    assert home_check["detail"] == "differs: /elsewhere"
+    root_check = _checks(payload)["runtime_root"]
+    assert root_check["ok"] is False
+    assert root_check["detail"] == "differs: /elsewhere"
     assert payload["errors"] == []
-    assert home.read_text(encoding="utf-8") == "MC_RUNTIME_ROOT=/elsewhere\n"
+    assert config_file.read_text(encoding="utf-8") == original
+
+
+def test_init_config_merge_preserves_unknown_keys(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    mount = tmp_path / "downloads"
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"custom": "keep"}), encoding="utf-8")
+
+    assert main(["init", "--runtime-root", str(root), "--qbit-mount", str(mount)]) == 0
+
+    assert json.loads(config_file.read_text(encoding="utf-8")) == {
+        "custom": "keep",
+        "runtime_root": str(root.resolve()),
+        "qbit_mount": str(mount.resolve()),
+    }
 
 
 def test_init_share_env_with_runtime_root_is_report_only(
@@ -465,37 +491,38 @@ def test_init_share_env_with_runtime_root_is_report_only(
     payload = json.loads(capsys.readouterr().out)
     share_check = _checks(payload)["env_runtime_root_in_share"]
     assert share_check["ok"] is False
-    assert share_check["detail"] == "MC_RUNTIME_ROOT belongs in the per-host home file"
+    assert share_check["detail"] == "runtime_root belongs in config.json, not the share env"
     assert payload["errors"] == []
     assert share.read_text(encoding="utf-8") == content
 
 
-def test_init_without_home_skips_home_seed(
+def test_init_without_home_skips_config_seed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    monkeypatch.setattr(init, "home_env_path", lambda: None)
+    monkeypatch.setattr(config, "config_path", lambda: None)
 
     assert main(["init", "--runtime-root", str(root)]) == 0
 
     payload = json.loads(capsys.readouterr().out)
-    assert _checks(payload)["env_home"]["ok"] is False
+    checks = _checks(payload)
+    assert checks["runtime_root"]["ok"] is False
+    assert checks["qbit_mount"]["ok"] is False
     assert (root / ".media-curator" / ".env").is_file()
 
 
-def test_init_qbit_mount_seeds_home_env(
+def test_init_qbit_mount_seeds_config(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
     mount = tmp_path / "downloads"
-    home = tmp_path / "home" / "media-curator" / ".env"
+    config_file = _config_file(tmp_path)
 
     assert main(["init", "--runtime-root", str(root), "--qbit-mount", str(mount)]) == 0
 
-    home_text = home.read_text(encoding="utf-8")
-    assert f"MC_QBIT_MOUNT={mount.resolve()}\n" in home_text
+    assert json.loads(config_file.read_text(encoding="utf-8"))["qbit_mount"] == str(mount.resolve())
     payload = json.loads(capsys.readouterr().out)
     check = _checks(payload)["qbit_mount"]
     assert check["ok"] is True
@@ -507,10 +534,10 @@ def test_init_qbit_mount_never_overwrites_existing_value(
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    home = tmp_path / "home" / "media-curator" / ".env"
-    home.parent.mkdir(parents=True)
-    original = f"MC_RUNTIME_ROOT={root.resolve()}\nMC_QBIT_MOUNT=/elsewhere\n"
-    home.write_text(original, encoding="utf-8")
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    original = json.dumps({"runtime_root": str(root.resolve()), "qbit_mount": "/elsewhere"})
+    config_file.write_text(original, encoding="utf-8")
 
     assert main(["init", "--runtime-root", str(root), "--qbit-mount", str(tmp_path / "qb")]) == 0
 
@@ -518,7 +545,7 @@ def test_init_qbit_mount_never_overwrites_existing_value(
     check = _checks(payload)["qbit_mount"]
     assert check["ok"] is False
     assert check["detail"] == "differs: /elsewhere"
-    assert home.read_text(encoding="utf-8") == original
+    assert config_file.read_text(encoding="utf-8") == original
     assert payload["errors"] == []
 
 
@@ -528,10 +555,10 @@ def test_init_qbit_mount_already_present_is_ok(
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
     mount = tmp_path / "downloads"
-    home = tmp_path / "home" / "media-curator" / ".env"
-    home.parent.mkdir(parents=True)
-    home.write_text(
-        f"MC_RUNTIME_ROOT={root.resolve()}\nMC_QBIT_MOUNT={mount.resolve()}\n",
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        json.dumps({"runtime_root": str(root.resolve()), "qbit_mount": str(mount.resolve())}),
         encoding="utf-8",
     )
 
@@ -542,23 +569,23 @@ def test_init_qbit_mount_already_present_is_ok(
     assert "already present" in check["detail"]
 
 
-def test_init_qbit_mount_missing_in_existing_home_is_report_only(
+def test_init_qbit_mount_seeds_missing_key_in_existing_config(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _set_env(monkeypatch)
     root = _runtime_root(tmp_path)
-    home = tmp_path / "home" / "media-curator" / ".env"
-    home.parent.mkdir(parents=True)
-    original = f"MC_RUNTIME_ROOT={root.resolve()}\n"
-    home.write_text(original, encoding="utf-8")
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"runtime_root": str(root.resolve())}), encoding="utf-8")
 
     assert main(["init", "--runtime-root", str(root), "--qbit-mount", str(tmp_path / "qb")]) == 0
 
     payload = json.loads(capsys.readouterr().out)
     check = _checks(payload)["qbit_mount"]
-    assert check["ok"] is False
-    assert "missing" in check["detail"]
-    assert home.read_text(encoding="utf-8") == original
+    assert check["ok"] is True
+    assert "created" in check["detail"]
+    data = json.loads(config_file.read_text(encoding="utf-8"))
+    assert data["qbit_mount"] == str((tmp_path / "qb").resolve())
     assert payload["errors"] == []
 
 

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-import media_curator.cli as cli
+import media_curator.config as config
 from media_curator.cli import main
 
 _MC_ENV = (
@@ -26,11 +26,13 @@ _MC_ENV = (
 
 
 @pytest.fixture(autouse=True)
-def _isolated_media_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Disable dotenv loading so tests do not read the developer's real .env."""
+def _isolated_media_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate env and config.json from the developer's real host setup."""
     for name in _MC_ENV:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
+    monkeypatch.setattr(
+        config, "config_path", lambda: tmp_path / "home" / "media-curator" / "config.json"
+    )
 
 
 def _plan_file(tmp_path: Path, renames: Any) -> Path:

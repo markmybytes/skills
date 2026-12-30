@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 import media_curator.cli as cli
+import media_curator.config as config
 import media_curator.init as init
 import media_curator.job as job
 from media_curator.cli import main
@@ -31,8 +32,9 @@ def _isolated_media_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         "MC_QBIT_MOUNT",
     ):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
-    monkeypatch.setattr(init, "home_env_path", lambda: tmp_path / "home" / ".env")
+    monkeypatch.setattr(
+        config, "config_path", lambda: tmp_path / "home" / "media-curator" / "config.json"
+    )
 
 
 def test_context_init_dry_run_prints_planned_content_without_write(

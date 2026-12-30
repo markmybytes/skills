@@ -26,24 +26,34 @@ context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... 
 Env files never live inside the skill package — upgrades replace the
 package. Two files exist on every setup:
 
-- Per-host home file. It holds only `MC_RUNTIME_ROOT=<this host's mount of
-  the share root>` and `MC_QBIT_MOUNT=<this host's mount of the qBit download
-  root>`. Location: `~/.config/media-curator/.env` on all platforms.
-- Shared file `<runtime_root>/.media-curator/.env`. It holds secrets and
+- Per-host config `~/.config/media-curator/config.json` on all platforms. It
+  holds per-host facts only:
+
+  ```json
+  {"runtime_root": "<this host's mount of the share root>", "qbit_mount": "<this host's mount of the qBit download root>"}
+  ```
+
+  Two keys only, no comments.
+- Shared env `<runtime_root>/.media-curator/.env`. It holds secrets and
   endpoints only: `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`,
-  `MC_QBIT_URL`, and the qBittorrent auth variables. It never holds
-  `MC_RUNTIME_ROOT` or `MC_QBIT_MOUNT`.
+  `MC_QBIT_URL`, and the qBittorrent auth variables. It never holds per-host
+  facts.
 
 Secrets never flow through chat. The agent points at the share env file and
 the line to change. The user hand-edits the secret there. The agent never
 asks the user to paste a secret and never writes one.
 
-Load order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
-share file. Earlier sources win. A later file never overrides an earlier
-one. `init` seeds the home file (`MC_RUNTIME_ROOT` line, plus `MC_QBIT_MOUNT`
-from `--qbit-mount`) and the share file (secret placeholders) when
-absent. It never overwrites. It reports mismatches: a different
-`MC_RUNTIME_ROOT` value, or `MC_RUNTIME_ROOT` found in the share file.
+Load order for secrets: real environment > share env
+(`<runtime_root>/.media-curator/.env`). Earlier sources win. No environment
+variable overrides `config.json`.
+
+`--runtime-root` overrides the config value at invocation
+(`runtime_root_source`: `flag` or `config`).
+
+`init` seeds the share env from `env.sample` minus per-host keys (secret
+placeholders) when absent, and seeds `config.json` with a JSON merge that
+never overwrites an existing key. `--qbit-mount` fills `qbit_mount` when the
+key is absent. It reports missing config keys.
 
 `init` also reports `top_level_dirs`: the non-dot directories directly
 under the runtime data root.
@@ -54,15 +64,74 @@ under the runtime data root.
 
 | State | Meaning | Next step |
 |---|---|---|
-| `no_runtime_root` | `MC_RUNTIME_ROOT` is not set on this host | Ask the user for the runtime root path, then run `init --runtime-root <path>` |
+| `no_runtime_root` | `runtime_root` is not set in `config.json` and the invocation passes no `--runtime-root` flag | Ask the user for the runtime root path, then run `init --runtime-root <path>` |
 | `runtime_root_missing` | The configured path is not an existing directory | Ask the user to state this host's mount path |
 | `needs_init` | The root exists, `.media-curator/` is missing | Ask the user to approve the path, then run `init --runtime-root <path>` |
 | `needs_context` | `CONTEXT.md` is missing or still has `STATUS: template` | Fill CONTEXT.md through the interview, then `context init` |
 | `ready` | Setup is complete | Report the observed state and suggest one next step |
 
-Probe fields are report-only and never fail a run: `ffmpeg`, `qbit_env`
-(with `qbit_env_source`: environment / MC_ENV_FILE / cwd .env / home env /
-share env), `share_env`, `qbit_mount` (with `qbit_mount_source`).
+`preflight` returns a v3 payload with these top-level keys: `state`,
+`message`, `runtime_root`, `runtime_root_source` (`config` | `flag` | `null`),
+`context` (`{path, filled}` | `null`), `top_level_dirs`, `config`
+(`{ok, missing[]}` | `null` — null when no runtime root), `capabilities`
+(`ffmpeg` always, `notion` and `qbittorrent` only with `--live`), and
+`errors`. Runtime root existence stays encoded in the state. `config.missing`
+does not duplicate it.
+
+`config.missing` items carry where-to-fill hints, for example
+`"MC_NOTION_TOKEN (real env or share env)"`, `"qbit_mount (config.json)"`,
+or `"library_root/TV: /share/media/Series missing on this host"`.
+
+`capabilities` entries are `{"ok": bool}` on success, plus `detail` only on
+failure.
+
+Ready sample:
+
+```json
+{
+  "state": "ready",
+  "message": "Host is ready. Report the observed state and suggest one next step. Write nothing before the user approves.",
+  "runtime_root": "/share/media",
+  "runtime_root_source": "config",
+  "context": {"path": "/share/media/.media-curator/CONTEXT.md", "filled": true},
+  "top_level_dirs": ["Movies", "TV"],
+  "config": {"ok": true, "missing": []},
+  "capabilities": {"ffmpeg": {"ok": true}},
+  "errors": []
+}
+```
+
+Config-missing sample:
+
+```json
+{
+  "state": "ready",
+  "message": "Host is ready. Report the observed state and suggest one next step. Write nothing before the user approves.",
+  "runtime_root": "/share/media",
+  "runtime_root_source": "flag",
+  "context": {"path": "/share/media/.media-curator/CONTEXT.md", "filled": true},
+  "top_level_dirs": ["Movies", "TV"],
+  "config": {
+    "ok": false,
+    "missing": [
+      "MC_NOTION_TOKEN (real env or share env)",
+      "qbit_mount (config.json)",
+      "library_root/TV: /share/media/Series missing on this host"
+    ]
+  },
+  "capabilities": {
+    "ffmpeg": {"ok": true},
+    "notion": {"ok": false, "detail": "401 Unauthorized"},
+    "qbittorrent": {"ok": false, "detail": "connection refused"}
+  },
+  "errors": []
+}
+```
+
+`preflight --live` runs the Notion and qBittorrent pings (same as `init
+--live`) and adds `notion` and `qbittorrent` entries under `capabilities`.
+Without `--live`, `capabilities` holds `ffmpeg` only. All of it is
+report-only and never fails a run.
 
 `init --live` queries Notion and qBittorrent. It is the live verification
 after CONTEXT setup: compare the mapped `library_root/<Destination value>` entries
@@ -74,7 +143,7 @@ one-time interview. It refuses when the file is already filled (no
 `STATUS: template` marker). `--note <line>` appends one dated line for host
 notes or rulings. `context init` writes no qBit line. The qBit-side root
 arrives per torrent from the API (`save_path`). The per-host mount lives in
-the home env file as `MC_QBIT_MOUNT`, seeded by `init --qbit-mount`.
+`config.json` as `qbit_mount`, seeded by `init --qbit-mount`.
 
 ## Division of responsibility
 
@@ -83,11 +152,11 @@ the home env file as `MC_QBIT_MOUNT`, seeded by `init --qbit-mount`.
 | Runtime data root | Verify it exists and is a directory. Fail loudly if not. | Ask the user for the path and recommend the library root (media share root) so `.media-curator/` sits under it by default. Interpret the failure: wrong mount, wrong path style, or the share is not mounted on this host. |
 | `.media-curator/jobs` and `.media-curator/staging` | Create when missing. Report created vs already present. | Nothing to judge — but note a stale tree from a previous attempt. |
 | Top-level directories | Report `top_level_dirs`: non-dot directories directly under the runtime data root. | Ask the user about every listed directory (see below). |
-| Library roots | Verify each `--library-root` value exists. Fail per key. Repeat flags append roots in order. `--live` reports live Notion `Destination` values. | Use the `library_root/<Destination value>` entries in `CONTEXT.md`. Compose `<MC_RUNTIME_ROOT> + <relative path>`, verify each composite with a live listing, and pass one `--library-root <Destination value>=<path>` per mapped value. Verify with `init --live`. An unmapped live `Destination` is a stop. |
-| Env vars | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence. Report `MC_RUNTIME_ROOT` and `MC_QBIT_MOUNT` source. | Missing vars mean the share file lacks values on this host. Point the user at the file and line for each missing key. Never invent values and never accept secrets in chat. |
-| Env files | Seed the home file (`MC_RUNTIME_ROOT` line, plus `MC_QBIT_MOUNT` with `--qbit-mount`) and the share file (secret placeholders) when absent. Never overwrite. Report every env file found, seeded paths, and mismatches. | After seeding, point the user at the share file and the line for each secret key. The user hand-edits them there. Never invent values. Re-run init to verify. |
+| Library roots | Verify each `--library-root` value exists. Fail per key. Repeat flags append roots in order. `--live` reports live Notion `Destination` values. | Use the `library_root/<Destination value>` entries in `CONTEXT.md`. Compose `<runtime_root> + <relative path>`, verify each composite with a live listing, and pass one `--library-root <Destination value>=<path>` per mapped value. Verify with `init --live`. An unmapped live `Destination` is a stop. |
+| Secrets and config | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence and `config.missing` with its where-to-fill hints. Report `runtime_root_source` (`config` or `flag`). | Missing secrets mean the real env and share env lack values. Point the user at the share env file and line for each key. Missing `qbit_mount` or `library_root/<Destination>` means the user fills `config.json` or the library mapping. Never invent values and never accept secrets in chat. |
+| Config and env files | Seed `config.json` by JSON merge and never overwrite an existing key. `--qbit-mount` fills `qbit_mount`. Seed the share env from `env.sample` minus per-host keys when absent. Report seeded paths. | After seeding, point the user at the share env file and the line for each secret key. The user hand-edits them there. Never invent values. Re-run init to verify. |
 | Live ping (`--live`) | Query Notion (1 page) and qBit (torrent list). Report ok or the error text. | Interpret: 401 = bad token. DNS failure = wrong host. Refused = service down. Report to the user. Do not retry blindly. |
-| Preflight probes | Report-only: ffmpeg availability, qBit env presence with its source, share env readability, `qbit_mount` presence with its source. Never an error. | Read the report once. Share env unreadable or qBit env absent means setup is incomplete. Point the user at the file. |
+| Preflight `config` and `capabilities` | Report-only: `config` is `{ok, missing[]}` with where-to-fill hints per item (null when no runtime root). `capabilities` holds `ffmpeg` always. `preflight --live` adds `notion` and `qbittorrent`. Each entry is `{"ok": bool}` on success, plus `detail` only on failure. Never an error. | Read the report once. A missing config item names its file and key. Point the user there. A failed capability means setup is incomplete. |
 | ffmpeg | Report presence only. Never an error. | If absent: fine for v1 (probe/frames degrade). Say so once. |
 | CONTEXT.md | Copy the packaged skeleton when absent. `context init` writes it after the interview and refuses when already filled. | Run the one-time interview (below), then write the file with `context init`. Use `--note` for later additions. |
 
@@ -105,8 +174,8 @@ completes it before any task. This interview happens once:
    serves, or that it is not a library. Ask even when the name looks
    obvious. Ask about all of them, not only the ones you expect to
    matter. Ask for the qBit download root as this host mounts it, then
-   seed it with `init --qbit-mount <path>`. It lives in the home env
-   file, not in CONTEXT.md.
+   seed it with `init --qbit-mount <path>`. It lives in `config.json`,
+   not in CONTEXT.md.
 3. Write the file with `context init`:
 
    ```bash
@@ -135,7 +204,7 @@ The user approves the resulting block before anything relies on it. Re-run
 
 - runtime_root missing or not a directory.
 - Any `--library-root` composite missing.
-- Required env var absent (the env verification always runs, with or without `--live`).
+- Required secret or config key absent (verification runs always, with or without `--live`).
 - `context init` refuses because the file is already filled.
 - A live Notion `Destination` value has no `library_root` mapping.
 - The user has not approved the CONTEXT.md Environment block.

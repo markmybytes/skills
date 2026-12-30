@@ -152,8 +152,14 @@ Every CLI response carries a fixed `errors[]` key (empty on success, actionable 
 
 ## Services
 
-`preflight` probes are report-only: ffmpeg availability, qBit env presence,
-share env readability, and `qbit_mount` presence. They never fail a run.
+Per-host facts live in `~/.config/media-curator/config.json` (`runtime_root`,
+`qbit_mount`). `--runtime-root` overrides the config value at invocation.
+Secrets live in the real environment or the share env
+`<runtime_root>/.media-curator/.env`. The real environment wins.
+
+`preflight` reports are report-only: `config.missing` lists keys with
+where-to-fill hints, and `capabilities` covers `ffmpeg` always, `notion` and
+`qbittorrent` only with `preflight --live`. They never fail a run.
 
 ### qBittorrent
 
@@ -175,8 +181,8 @@ media-curator status --source job --runtime-root <runtime-root>
 
 `qbittorrent list` returns each torrent's `content_path` and `save_path` — qBit's
 own view of the release path. The agent composes this host's `source_path` before
-any file operation (`formats.md`): `source_path = MC_QBIT_MOUNT + content_path −
-save_path`. `MC_QBIT_MOUNT` lives in the home env file, seeded by
+any file operation (`formats.md`): `source_path = qbit_mount + content_path −
+save_path`. `qbit_mount` lives in `config.json`, seeded by
 `init --qbit-mount`. The qBit-side path never enters job state.
 `qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
@@ -189,7 +195,7 @@ not a filesystem path. Complete states: `uploading`, `stalledUP`, `forcedUP`,
 ### Notion
 
 REST only. Base URL `https://api.notion.com`. Every request sends `Notion-Version: 2026-12-01`.
-Credentials: `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` in loaded env files (`SKILL.md` §Environment).
+Credentials: `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` from the real environment or the share env (`<runtime_root>/.media-curator/.env`).
 Database `428494c3-1912-81c9-bc35-000b5d0b5b22`. Data source `collection://428494c3-1912-81c9-bc35-000b5d0b5b22`.
 The client retries 429 and 5xx responses 3 times with exponential backoff.
 
@@ -244,7 +250,7 @@ path, and Windows, macOS, or Linux agent hosts. Required paths: `source_path`,
 `staging_root`, `candidate_root` (outside the active Jellyfin library),
 `library_root`, `runtime_root` — see `formats.md`. Notion setup: REST per
 §Services. Share database `428494c3-1912-81c9-bc35-000b5d0b5b22` with the
-integration or reads and writes fail. Tokens stay in loaded env files. Never in
+integration or reads and writes fail. Tokens stay in the real environment or the share env. Never in
 prompts, job state, or Notion properties.
 
 Transfer rules:

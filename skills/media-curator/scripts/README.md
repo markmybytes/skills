@@ -30,26 +30,35 @@ pip install -e ".[dev]"
 
 ## Environment
 
-Env files never live inside the skill package. `init` seeds both files
-when absent and never overwrites. The per-host home file holds only
-`MC_RUNTIME_ROOT=<this host's mount of the share root>` and
-`MC_QBIT_MOUNT=<this host's mount of the qBit download root>`. On all
-platforms it is `~/.config/media-curator/.env`. The shared file
-`<runtime_root>/.media-curator/.env` holds secrets and endpoints only. Load
-order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
-share file. Earlier sources win. Fill the secret keys in the shared file.
-`init --qbit-mount <path>` seeds `MC_QBIT_MOUNT` and never overwrites it.
+Env files never live inside the skill package. Two files exist on every setup,
+with no environment-variable override for per-host facts.
+
+- Per-host config `~/.config/media-curator/config.json` on all platforms.
+  Shape: `{"runtime_root": "<path>", "qbit_mount": "<path>"}` — two keys only,
+  no comments.
+- Shared env `<runtime_root>/.media-curator/.env`. Secrets and endpoints only.
+
+Load order for secrets: real environment > share env. Earlier sources win.
+`--runtime-root` overrides the config value at invocation
+(`runtime_root_source`: `flag` or `config`).
+
+`init` seeds the share env from `env.sample` minus per-host keys (secret
+placeholders) and seeds `config.json` by JSON merge, never overwriting an
+existing key. `init --qbit-mount <path>` fills `qbit_mount` when absent.
 `context init` writes no qBit line. The qBit-side root arrives per torrent
 from the API (`save_path`). Compose
-`source_path = MC_QBIT_MOUNT + content_path − save_path`.
+`source_path = qbit_mount + content_path − save_path`.
 When the agent asks the user for the runtime data root, recommend the library
 root (the media share root) so `.media-curator/` lives under it by default.
 `preflight` and `init` recommend that placement. Secrets never flow through
-chat. The agent points at the share file and line. The user hand-edits them.
+chat. The agent points at the share env file and line. The user hand-edits them.
 
-`preflight` reports report-only probes: ffmpeg availability, qBit env presence,
-share env readability, and `qbit_mount` presence. It also reports the runtime
-data root state.
+`preflight` returns the v3 payload: `state`, `message`, `runtime_root`,
+`runtime_root_source`, `context`, `top_level_dirs`, `config`, `capabilities`,
+`errors`. `config` is `{ok, missing[]}` (null when no runtime root) with
+where-to-fill hints per item. `capabilities` holds `ffmpeg` always.
+`preflight --live` adds the Notion and qBittorrent pings. All of it is
+report-only.
 
 Preflight states: `no_runtime_root`, `runtime_root_missing`, `needs_init`,
 `needs_context`, `ready` (`../references/init.md`).
@@ -67,15 +76,17 @@ is an error, never an empty success.
 | `context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...` | Write `CONTEXT.md` from the template after the one-time interview. It refuses when the file is already filled. `--note` appends dated lines |
 
 ```text
-MC_RUNTIME_ROOT           # home file only: this host's mount of the share root
-MC_QBIT_MOUNT             # home file only: this host's mount of the qBit download root
+# ~/.config/media-curator/config.json
+runtime_root          # config.json: this host's mount of the share root
+qbit_mount            # config.json: this host's mount of the qBit download root
 
-MC_QBIT_URL           # share file
-MC_QBIT_AUTH          # share file: auto | none | cookie | bearer; default auto
-MC_QBIT_API_KEY       # share file: bearer mode; requires qBittorrent >= v5.2.0
-MC_QBIT_USER          # share file: cookie mode
-MC_QBIT_PASSWORD      # share file: cookie mode
-MC_QBIT_PROXY_USER    # share file: optional proxy Basic auth
+# share env: <runtime_root>/.media-curator/.env
+MC_QBIT_URL           # share env
+MC_QBIT_AUTH          # share env: auto | none | cookie | bearer; default auto
+MC_QBIT_API_KEY       # share env: bearer mode; requires qBittorrent >= v5.2.0
+MC_QBIT_USER          # share env: cookie mode
+MC_QBIT_PASSWORD      # share env: cookie mode
+MC_QBIT_PROXY_USER    # share env: optional proxy Basic auth
 MC_QBIT_PROXY_PASSWORD
 MC_NOTION_TOKEN
 MC_NOTION_DATA_SOURCE_ID
@@ -97,7 +108,7 @@ allows Proxy Basic + cookie.
 
 REST only, base `https://api.notion.com`, `Notion-Version: 2026-12-01`.
 Credentials come from `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` in
-the shared env file. The CLI makes every call.
+the real environment or the share env. The CLI makes every call.
 
 | Command | Effect |
 |---|---|
@@ -130,7 +141,7 @@ TMDB id before proposing the row. Row creation goes through the approved
 ## Commands
 
 ```bash
-media-curator preflight
+media-curator preflight [--live]
 media-curator init --runtime-root <runtime-root> [--qbit-mount <path>] [--library-root <Destination value>=<path>]... [--live]
 media-curator context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
 media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <狀態>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
@@ -177,7 +188,7 @@ media-curator task deploy finalize --job <job.json> --candidate-root <item> --de
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
 `job`), not a filesystem path. `qbittorrent list` returns each torrent's
 `content_path` and `save_path`. Compose
-`source_path = MC_QBIT_MOUNT + content_path − save_path`.
+`source_path = qbit_mount + content_path − save_path`.
 `qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
 `<runtime_root>/.media-curator/torrents/` as the archive directory. That path is

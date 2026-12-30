@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 import media_curator.cli as cli
+import media_curator.config as config
 from media_curator import __version__
 from media_curator.cli import main
 from media_curator.features.nfo.api import MappedNFOResult
@@ -19,8 +20,6 @@ from media_curator.features.replace import ReplaceResult
 from media_curator.features.subtitles.mapped import MappedSubtitleResult
 from media_curator.services.qbittorrent import TorrentStatus
 from media_curator.verification import VerificationResult
-
-_REAL_DOTENV_PATHS = cli._dotenv_paths
 
 _MC_ENV = (
     "MC_QBIT_URL",
@@ -34,20 +33,24 @@ _MC_ENV = (
     "MC_NOTION_DATA_SOURCE_ID",
     "MC_RUNTIME_ROOT",
     "MC_QBIT_MOUNT",
+    "MC_ENV_FILE",
 )
 
 
 @pytest.fixture(autouse=True)
-def _isolated_media_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Disable dotenv loading so tests do not read the developer's real .env."""
+def _isolated_media_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate env and redirect config.json so tests never read the real host config."""
     for name in _MC_ENV:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
+    monkeypatch.setattr(
+        config, "config_path", lambda: tmp_path / "home" / "media-curator" / "config.json"
+    )
 
 
-def _allow_cwd_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opt one test into loading ``.env`` from the current directory."""
-    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [Path.cwd() / ".env"])
+def _write_config(tmp_path: Path, data: dict[str, Any]) -> None:
+    path = tmp_path / "home" / "media-curator" / "config.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
 
 
 def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
@@ -63,13 +66,16 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.strip() == __version__
 
 
-def test_env_file_loads_variables(
+def test_share_env_loads_variables(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _allow_cwd_dotenv(monkeypatch)
+    share = tmp_path / "share"
+    (share / ".media-curator").mkdir(parents=True)
+    _write_config(tmp_path, {"runtime_root": str(share)})
+    (share / ".media-curator" / ".env").write_text(
+        "MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8"
+    )
     monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
 
     assert main([]) == 0
     capsys.readouterr()
@@ -77,13 +83,14 @@ def test_env_file_loads_variables(
     assert os.environ["MC_QBIT_URL"] == "http://localhost:8080"
 
 
-def test_env_file_real_environment_wins(
+def test_share_env_real_environment_wins(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _allow_cwd_dotenv(monkeypatch)
+    share = tmp_path / "share"
+    (share / ".media-curator").mkdir(parents=True)
+    _write_config(tmp_path, {"runtime_root": str(share)})
+    (share / ".media-curator" / ".env").write_text("MC_QBIT_URL=file\n", encoding="utf-8")
     monkeypatch.setattr(os, "environ", {"MC_QBIT_URL": "real"})
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text("MC_QBIT_URL=file\n", encoding="utf-8")
 
     assert main([]) == 0
     capsys.readouterr()
@@ -91,142 +98,88 @@ def test_env_file_real_environment_wins(
     assert os.environ["MC_QBIT_URL"] == "real"
 
 
+def test_share_env_first_set_wins(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    share = tmp_path / "share"
+    (share / ".media-curator").mkdir(parents=True)
+    _write_config(tmp_path, {"runtime_root": str(share)})
+    (share / ".media-curator" / ".env").write_text(
+        "MC_QBIT_URL=first\nMC_QBIT_URL=second\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(os, "environ", {})
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert os.environ["MC_QBIT_URL"] == "first"
+
+
+def test_cwd_dotenv_and_env_overrides_are_ignored(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("MC_QBIT_URL=http://cwd:8080\n", encoding="utf-8")
+    monkeypatch.setattr(os, "environ", {"MC_ENV_FILE": str(tmp_path / ".env")})
+
+    assert main([]) == 0
+    capsys.readouterr()
+
+    assert "MC_QBIT_URL" not in os.environ
+
+
 def test_env_file_missing_is_a_no_op(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    share = tmp_path / "share"
+    share.mkdir()
+    _write_config(tmp_path, {"runtime_root": str(share)})
     monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
 
     assert main([]) == 0
     assert "usage: media-curator" in capsys.readouterr().out
     assert "MC_QBIT_URL" not in os.environ
 
 
-def test_env_file_falls_back_to_project_root(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    project_root = tmp_path / "project"
-    project_root.mkdir()
-    monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(
-        "media_curator.cli._dotenv_paths",
-        lambda: [tmp_path / ".env", project_root / ".env"],
-    )
-    (project_root / ".env").write_text("MC_QBIT_URL=http://fallback:8080\n", encoding="utf-8")
-
-    assert main([]) == 0
-    capsys.readouterr()
-
-    assert os.environ["MC_QBIT_URL"] == "http://fallback:8080"
-
-
-def test_env_candidates_never_touch_the_skill_package(monkeypatch: pytest.MonkeyPatch) -> None:
-    """D25: upgrades replace the package, so no fixed-path candidate lives in it."""
-    monkeypatch.setattr(os, "environ", {"MC_RUNTIME_ROOT": "Z:/media"})
-    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
-    package_root = Path(cli.__file__).resolve().parent.parent
-    fixed = [p for p in cli._dotenv_paths() if p.is_absolute()]
-    for path in fixed:
-        assert not path.resolve().is_relative_to(package_root), path
-
-
-def test_env_precedence_mc_env_file_wins(
+def test_dead_runtime_root_env_does_not_resolve(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    explicit = tmp_path / "explicit.env"
-    explicit.write_text("MC_QBIT_URL=http://explicit:8080\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
-    monkeypatch.setattr(os, "environ", {"MC_ENV_FILE": str(explicit)})
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(tmp_path))
+    monkeypatch.setenv("MC_QBIT_MOUNT", str(tmp_path))
+    captured = _patch_status_api(monkeypatch)
 
-    assert main([]) == 0
-    capsys.readouterr()
-
-    assert os.environ["MC_QBIT_URL"] == "http://explicit:8080"
+    assert main(["status", "--source", "job"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["runtime_root"] is None
+    assert payload["jobs"] == []
 
 
-def test_env_precedence_runtime_root_after_cwd(
+def test_share_env_parses_quoted_values(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     share = tmp_path / "share"
     (share / ".media-curator").mkdir(parents=True)
+    _write_config(tmp_path, {"runtime_root": str(share)})
     (share / ".media-curator" / ".env").write_text(
-        "MC_QBIT_URL=http://share:8080\n", encoding="utf-8"
-    )
-    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
-    monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-
-    assert main([]) == 0
-    capsys.readouterr()
-
-    assert "MC_QBIT_URL" not in os.environ
-
-    monkeypatch.setattr(os, "environ", {"MC_RUNTIME_ROOT": str(share)})
-    assert main([]) == 0
-    capsys.readouterr()
-    assert os.environ["MC_QBIT_URL"] == "http://share:8080"
-
-
-def test_env_home_file_sets_runtime_root_for_share_file(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "home" / "media-curator" / ".env"
-    home.parent.mkdir(parents=True)
-    share = tmp_path / "share"
-    (share / ".media-curator").mkdir(parents=True)
-    home.write_text(
-        f"MC_RUNTIME_ROOT={share}\nMC_QBIT_URL=http://home:8080\n",
+        "MC_NOTION_TOKEN=\"token with spaces\"\nexport MC_QBIT_API_KEY='plain'\n",
         encoding="utf-8",
     )
-    (share / ".media-curator" / ".env").write_text(
-        "MC_QBIT_URL=http://share:8080\nMC_NOTION_TOKEN=share-token\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(cli, "_dotenv_paths", _REAL_DOTENV_PATHS)
-    monkeypatch.setattr(cli.init_mod, "home_env_path", lambda: home)
     monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-
-    assert main([]) == 0
-    capsys.readouterr()
-
-    assert os.environ["MC_RUNTIME_ROOT"] == str(share)
-    assert os.environ["MC_QBIT_URL"] == "http://home:8080"
-    assert os.environ["MC_NOTION_TOKEN"] == "share-token"
-
-
-def test_env_file_parses_quoted_values(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _allow_cwd_dotenv(monkeypatch)
-    monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text(
-        'MC_NOTION_TOKEN="token with spaces"\n'
-        "export MC_RUNTIME_ROOT='/tmp/job'\n"
-        "MC_QBIT_API_KEY=plain\n",
-        encoding="utf-8",
-    )
 
     assert main([]) == 0
     capsys.readouterr()
 
     assert os.environ["MC_NOTION_TOKEN"] == "token with spaces"
-    assert os.environ["MC_RUNTIME_ROOT"] == "/tmp/job"
     assert os.environ["MC_QBIT_API_KEY"] == "plain"
 
 
-def test_env_file_unreadable_exits_one(
+def test_share_env_unreadable_exits_one(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _allow_cwd_dotenv(monkeypatch)
+    share = tmp_path / "share"
+    (share / ".media-curator" / ".env").mkdir(parents=True)
+    _write_config(tmp_path, {"runtime_root": str(share)})
     monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").mkdir()
 
     assert main([]) == 1
 
@@ -234,13 +187,16 @@ def test_env_file_unreadable_exits_one(
     assert ".env" in payload["errors"][0]
 
 
-def test_env_file_does_not_change_existing_commands(
+def test_share_env_does_not_change_existing_commands(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _allow_cwd_dotenv(monkeypatch)
+    share = tmp_path / "share"
+    (share / ".media-curator").mkdir(parents=True)
+    _write_config(tmp_path, {"runtime_root": str(share)})
+    (share / ".media-curator" / ".env").write_text(
+        "MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8"
+    )
     monkeypatch.setattr(os, "environ", {})
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text("MC_QBIT_URL=http://localhost:8080\n", encoding="utf-8")
     (tmp_path / "episode.mkv").touch()
 
     assert main(["inventory", str(tmp_path)]) == 0
@@ -1002,7 +958,7 @@ def test_status_source_env_falls_back(
     monkeypatch.setenv("MC_NOTION_TOKEN", "token")
     monkeypatch.setenv("MC_NOTION_DATA_SOURCE_ID", "data-source-1")
     monkeypatch.setattr(cli, "_qbit_client", lambda: object())
-    monkeypatch.setenv("MC_RUNTIME_ROOT", str(tmp_path))
+    _write_config(tmp_path, {"runtime_root": str(tmp_path)})
     captured = _patch_status_api(monkeypatch)
 
     assert main(["status", "--stage", "organize"]) == 0
@@ -1044,7 +1000,6 @@ def test_status_report_errors_exit_one(
 def test_status_requires_job_source(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("MC_RUNTIME_ROOT", raising=False)
     monkeypatch.setattr(cli, "_qbit_client", lambda: pytest.fail("qbit client requested"))
     captured = _patch_status_api(monkeypatch)
 
@@ -1052,7 +1007,7 @@ def test_status_requires_job_source(
 
     payload = json.loads(capsys.readouterr().out)
     assert "job" in payload["errors"][0]
-    assert "MC_RUNTIME_ROOT" in payload["errors"][0]
+    assert "config.json" in payload["errors"][0]
     assert payload["jobs"] == []
     assert captured["job_path"] is None
     assert captured["runtime_root"] is None
@@ -1314,7 +1269,6 @@ _SYNC_ENV = {
 def _set_sync_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in _SYNC_ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("MC_RUNTIME_ROOT", raising=False)
 
 
 def _patch_sync_api(
@@ -1450,7 +1404,7 @@ def test_task_sync_requires_job_source(
     assert main(["task", "sync"]) == 1
 
     errors = json.loads(capsys.readouterr().out)["errors"]
-    assert "MC_RUNTIME_ROOT" in errors[0]
+    assert "config.json" in errors[0]
 
 
 def test_task_sync_partial_report_errors_exit_one(

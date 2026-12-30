@@ -18,11 +18,6 @@
   },
   "checks": [
     {
-      "name": "runtime_root",
-      "ok": true,
-      "detail": "<PATH>/media"
-    },
-    {
       "name": "jobs_dir",
       "ok": true,
       "detail": "created <PATH>/media/.media-curator/jobs"
@@ -38,14 +33,14 @@
       "detail": "created <PATH>/media/.media-curator/CONTEXT.md (unfilled skeleton: complete Environment before first use)"
     },
     {
-      "name": "env_home",
+      "name": "runtime_root",
       "ok": true,
-      "detail": "created <PATH>/home/media-curator/.env"
+      "detail": "created <PATH>/home/media-curator/config.json"
     },
     {
       "name": "qbit_mount",
       "ok": false,
-      "detail": "MC_QBIT_MOUNT missing"
+      "detail": "qbit_mount missing"
     },
     {
       "name": "env_share",

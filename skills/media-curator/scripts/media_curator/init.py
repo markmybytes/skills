@@ -7,6 +7,7 @@ creates the missing ``.media-curator`` directories. Hard failures land in
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from media_curator import config
 from media_curator.features.inspect import probe_available
 from media_curator.services.notion import NotionClient
 from media_curator.services.qbittorrent import QBitClient
@@ -21,14 +23,6 @@ from media_curator.services.qbittorrent import QBitClient
 REQUIRED_ENV = ("MC_NOTION_TOKEN", "MC_NOTION_DATA_SOURCE_ID", "MC_QBIT_URL")
 _CONTEXT_TEMPLATE = Path(__file__).parent / "templates" / "CONTEXT.template.md"
 _ENV_TEMPLATE = Path(__file__).parent / "templates" / "env.sample"
-
-
-def home_env_path() -> Path | None:
-    """Per-host env location: ~/.config/media-curator/.env on all platforms."""
-    try:
-        return Path.home() / ".config" / "media-curator" / ".env"
-    except RuntimeError:
-        return None
 
 
 @dataclass
@@ -134,79 +128,72 @@ def _env_file_value(text: str, name: str) -> str | None:
     return None
 
 
-def _without_runtime_root(text: str) -> str:
-    """Drop any MC_RUNTIME_ROOT assignment from dotenv text."""
-    kept: list[str] = []
-    for line in text.splitlines(keepends=True):
-        parsed = _parse_env_assignment(line)
-        if parsed is not None and parsed[0] == "MC_RUNTIME_ROOT":
-            continue
-        kept.append(line)
-    return "".join(kept)
-
-
-def _report_mount_value(
-    content: str, expected: str | None, home_env: Path, checks: list[dict[str, Any]]
-) -> None:
-    """Report MC_QBIT_MOUNT state in an existing home env file."""
-    value = _env_file_value(content, "MC_QBIT_MOUNT")
-    if value is None:
-        checks.append(_check("qbit_mount", False, "MC_QBIT_MOUNT missing"))
-    elif expected is not None and value != expected:
-        checks.append(_check("qbit_mount", False, f"differs: {value}"))
-    else:
-        checks.append(_check("qbit_mount", True, f"already present {home_env}"))
-
-
-def _seed_home_env(
+def _seed_config(
     resolved_root: Path,
     qbit_mount: Path | None,
     checks: list[dict[str, Any]],
     errors: list[str],
 ) -> None:
-    """Seed the per-host home file with MC_RUNTIME_ROOT and MC_QBIT_MOUNT; never overwrite."""
-    home_env = home_env_path()
-    if home_env is None:
-        checks.append(_check("env_home", False, "home directory could not be resolved; not seeded"))
+    """Seed config.json with runtime_root and qbit_mount; never overwrite an existing key."""
+    path = config.config_path()
+    if path is None:
+        checks.append(
+            _check("runtime_root", False, "home directory could not be resolved; not seeded")
+        )
         checks.append(
             _check("qbit_mount", False, "home directory could not be resolved; not seeded")
         )
         return
+    data, read_error = config.read_config()
+    if read_error is not None:
+        checks.append(_check("runtime_root", False, read_error))
+        checks.append(_check("qbit_mount", False, read_error))
+        return
+    expected_root = str(resolved_root)
     expected_mount = str(qbit_mount.expanduser().resolve()) if qbit_mount is not None else None
-    if home_env.exists():
-        try:
-            content = home_env.read_text(encoding="utf-8")
-        except OSError as exc:
-            checks.append(_check("env_home", False, f"cannot read {home_env}: {exc}"))
-            return
-        value = _env_file_value(content, "MC_RUNTIME_ROOT")
-        expected = str(resolved_root)
-        if value is None:
-            checks.append(_check("env_home", False, "MC_RUNTIME_ROOT missing"))
-        elif value != expected:
-            checks.append(_check("env_home", False, f"differs: {value}"))
-        else:
-            checks.append(_check("env_home", True, f"already present {home_env}"))
-        _report_mount_value(content, expected_mount, home_env, checks)
-        return
-    lines = [
-        "# media-curator per-host settings: this host's mount of the runtime data root",
-        f"MC_RUNTIME_ROOT={resolved_root}",
-    ]
-    if expected_mount is not None:
-        lines.append(f"MC_QBIT_MOUNT={expected_mount}")
-    try:
-        home_env.parent.mkdir(parents=True, exist_ok=True)
-        home_env.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    except OSError as exc:
-        checks.append(_check("env_home", False, f"cannot create {home_env}: {exc}"))
-        errors.append(f"Failed to create home env file {home_env}: {exc}")
-        return
-    checks.append(_check("env_home", True, f"created {home_env}"))
-    if expected_mount is not None:
-        checks.append(_check("qbit_mount", True, f"created {home_env}"))
+    root_value = data.get("runtime_root")
+    if not isinstance(root_value, str) or not root_value:
+        data["runtime_root"] = expected_root
+        root_action = "created"
+    elif root_value != expected_root:
+        root_action = "differs"
     else:
-        checks.append(_check("qbit_mount", False, "MC_QBIT_MOUNT missing"))
+        root_action = "already"
+    mount_value = data.get("qbit_mount")
+    if not isinstance(mount_value, str) or not mount_value:
+        if expected_mount is not None:
+            data["qbit_mount"] = expected_mount
+            mount_action = "created"
+        else:
+            mount_action = "missing"
+    elif expected_mount is not None and mount_value != expected_mount:
+        mount_action = "differs"
+    else:
+        mount_action = "already"
+    if root_action == "created" or mount_action == "created":
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            detail = f"cannot create {path}: {exc}"
+            checks.append(_check("runtime_root", False, detail))
+            checks.append(_check("qbit_mount", False, detail))
+            errors.append(f"Failed to create config file {path}: {exc}")
+            return
+    if root_action == "created":
+        checks.append(_check("runtime_root", True, f"created {path}"))
+    elif root_action == "differs":
+        checks.append(_check("runtime_root", False, f"differs: {root_value}"))
+    else:
+        checks.append(_check("runtime_root", True, f"already present {path}"))
+    if mount_action == "created":
+        checks.append(_check("qbit_mount", True, f"created {path}"))
+    elif mount_action == "differs":
+        checks.append(_check("qbit_mount", False, f"differs: {mount_value}"))
+    elif mount_action == "missing":
+        checks.append(_check("qbit_mount", False, "qbit_mount missing"))
+    else:
+        checks.append(_check("qbit_mount", True, f"already present {path}"))
 
 
 def _seed_share_env(resolved_root: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
@@ -224,14 +211,13 @@ def _seed_share_env(resolved_root: Path, checks: list[dict[str, Any]], errors: l
                 _check(
                     "env_runtime_root_in_share",
                     False,
-                    "MC_RUNTIME_ROOT belongs in the per-host home file",
+                    "runtime_root belongs in config.json, not the share env",
                 )
             )
         return
     try:
         share_env.parent.mkdir(parents=True, exist_ok=True)
-        template = _ENV_TEMPLATE.read_text(encoding="utf-8")
-        share_env.write_text(_without_runtime_root(template), encoding="utf-8")
+        share_env.write_text(_ENV_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
     except OSError as exc:
         checks.append(_check("env_share", False, f"cannot create {share_env}: {exc}"))
         errors.append(f"Failed to create share env file {share_env}: {exc}")
@@ -343,16 +329,14 @@ def run_init(
     errors: list[str] = []
 
     root_ok = runtime_root.is_dir()
-    checks.append(
-        _check("runtime_root", root_ok, str(resolved_root) if root_ok else "not a directory")
-    )
     if not root_ok:
+        checks.append(_check("runtime_root", False, "not a directory"))
         errors.append(f"runtime_root does not exist or is not a directory: {runtime_root}")
     else:
         _ensure_dir("jobs_dir", jobs_dir, checks, errors)
         _ensure_dir("staging_dir", staging_dir, checks, errors)
         _ensure_context_file(resolved_root / ".media-curator" / "CONTEXT.md", checks, errors)
-        _seed_home_env(resolved_root, qbit_mount, checks, errors)
+        _seed_config(resolved_root, qbit_mount, checks, errors)
         _seed_share_env(resolved_root, checks, errors)
 
     resolved_libraries: dict[str, list[str]] = {}

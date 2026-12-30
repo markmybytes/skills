@@ -1,16 +1,27 @@
 {
   "state": "needs_init",
-  "runtime_root": "<PATH>/media",
-  "resolved_from": "real_env",
-  "context_file": "<PATH>/media/.media-curator/CONTEXT.md",
-  "top_level_dirs": [],
   "message": "<PATH>/media has no .media-curator/ directory. Ask the user: create a new runtime data root at this path, or use another path. Recommended default: place .media-curator/ under the library root (the media share root), e.g. <library root>/.media-curator/. Create only after the user confirms: run init --runtime-root <PATH>/media.",
-  "ffmpeg": false,
-  "ffmpeg_detail": "missing: ffprobe, ffmpeg",
-  "qbit_env": false,
-  "qbit_env_source": null,
-  "qbit_mount": false,
-  "qbit_mount_source": null,
-  "share_env": false,
+  "runtime_root": "<PATH>/media",
+  "runtime_root_source": "config",
+  "context": {
+    "path": "<PATH>/media/.media-curator/CONTEXT.md",
+    "filled": false
+  },
+  "top_level_dirs": [],
+  "config": {
+    "ok": false,
+    "missing": [
+      "MC_NOTION_TOKEN (real env or share env)",
+      "MC_NOTION_DATA_SOURCE_ID (real env or share env)",
+      "MC_QBIT_URL (real env or share env)",
+      "qbit_mount (config.json)"
+    ]
+  },
+  "capabilities": {
+    "ffmpeg": {
+      "ok": false,
+      "detail": "missing: ffprobe, ffmpeg"
+    }
+  },
   "errors": []
 }

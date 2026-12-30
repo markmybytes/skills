@@ -37,6 +37,7 @@ from typing import Any
 import pytest
 
 import media_curator.cli as cli
+import media_curator.config as config
 from media_curator.cli import main
 from media_curator.features.inspect import InspectError
 from media_curator.services.qbittorrent import TorrentStatus
@@ -68,11 +69,13 @@ Builder = Callable[
 
 
 @pytest.fixture(autouse=True)
-def _isolated_media_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Disable dotenv loading so tests never read the developer's real .env."""
+def _isolated_media_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate env and config.json from the developer's real host setup."""
     for name in _MC_ENV:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
+    monkeypatch.setattr(
+        config, "config_path", lambda: tmp_path / "home" / "media-curator" / "config.json"
+    )
 
 
 def _normalize(payload: Any, tmp_root: Path) -> Any:
@@ -376,10 +379,6 @@ def _build_init(
     movies.mkdir()
     series = tmp_path / "series"
     series.mkdir()
-    monkeypatch.setattr(
-        "media_curator.init.home_env_path",
-        lambda: tmp_path / "home" / "media-curator" / ".env",
-    )
     for name, value in (
         ("MC_NOTION_TOKEN", "token"),
         ("MC_NOTION_DATA_SOURCE_ID", "data-source-1"),
@@ -416,8 +415,9 @@ def _build_preflight(
     cwd = tmp_path / "cwd"
     cwd.mkdir()
     monkeypatch.chdir(cwd)
-    monkeypatch.setattr("media_curator.init.home_env_path", lambda: tmp_path / "home" / ".env")
-    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+    config_file = tmp_path / "home" / "media-curator" / "config.json"
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(json.dumps({"runtime_root": str(root)}), encoding="utf-8")
     monkeypatch.setattr("media_curator.preflight.shutil.which", lambda _name: None)
     return _run(["preflight"], capsys)
 

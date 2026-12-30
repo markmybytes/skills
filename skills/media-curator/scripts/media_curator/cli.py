@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from media_curator import __version__, job, preflight
+from media_curator import __version__, config, job, preflight
 from media_curator import init as init_mod
 from media_curator.classification import classify_extension
 from media_curator.core.media import is_video
@@ -59,7 +59,10 @@ JOB_SUFFIX_MAX_LENGTH = 16
 
 
 def _add_preflight_args(parser: argparse.ArgumentParser) -> None:
-    del parser
+    parser.add_argument("--runtime-root", type=Path, help="Runtime data root directory (optional)")
+    parser.add_argument(
+        "--live", action="store_true", help="Run live Notion and qBittorrent pings (optional)"
+    )
 
 
 def _add_status_args(parser: argparse.ArgumentParser) -> None:
@@ -720,28 +723,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _dotenv_paths() -> list[Path]:
-    """Env file candidates in precedence order.
-
-    Never a path inside the skill package: upgrades replace the package, so
-    user-owned config must live outside it (D25). The shared
-    ``<runtime_root>/.media-curator/.env`` follows the per-host home file so
-    ``MC_RUNTIME_ROOT`` from the home file resolves it.
-    """
-    explicit = os.environ.get("MC_ENV_FILE")
-    candidates: list[Path] = []
-    if explicit:
-        candidates.append(Path(explicit))
-    candidates.append(Path(".env"))
-    home_env = init_mod.home_env_path()
-    if home_env is not None:
-        candidates.append(home_env)
-    runtime_root = os.environ.get("MC_RUNTIME_ROOT")
-    if runtime_root:
-        candidates.append(Path(runtime_root) / ".media-curator" / ".env")
-    return candidates
-
-
 def _load_dotenv_file(path: Path) -> None:
     """Apply one dotenv file without overriding already-set keys."""
     try:
@@ -765,17 +746,14 @@ def _load_dotenv_file(path: Path) -> None:
             os.environ[key] = value
 
 
-def _load_dotenv() -> None:
-    """Load env files in precedence order without overriding real env."""
-    loaded: list[Path] = []
-    for path in _dotenv_paths():
-        loaded.append(path)
-        _load_dotenv_file(path)
-    runtime_root = os.environ.get("MC_RUNTIME_ROOT")
-    if runtime_root:
-        share = Path(runtime_root) / ".media-curator" / ".env"
-        if share not in loaded:
-            _load_dotenv_file(share)
+def _load_share_env(runtime_root: str | None) -> None:
+    """Load <runtime_root>/.media-curator/.env without overriding real env."""
+    if not runtime_root:
+        return
+    root = Path(runtime_root)
+    if not root.is_dir():
+        return
+    _load_dotenv_file(root / ".media-curator" / ".env")
 
 
 def _emit(value: dict[str, Any]) -> None:
@@ -988,13 +966,8 @@ def _run_frames(args: argparse.Namespace) -> int:
 
 
 def _runtime_root(args: argparse.Namespace) -> Path | None:
-    explicit: Path | None = args.runtime_root
-    if explicit is not None:
-        return explicit
-    env_root: str | None = os.environ.get("MC_RUNTIME_ROOT")
-    if not env_root:
-        return None
-    return Path(env_root)
+    root, _source = config.runtime_root_from(args.runtime_root)
+    return Path(root) if root is not None else None
 
 
 def _require_job(path: Path) -> dict[str, Any]:
@@ -1059,7 +1032,9 @@ def _run_status(args: argparse.Namespace) -> int:
 
     runtime_root = _runtime_root(args)
     if args.source in ("all", "job") and args.job is None and runtime_root is None:
-        source_errors.append("job source requires --job, --runtime-root or MC_RUNTIME_ROOT")
+        source_errors.append(
+            "job source requires --job, --runtime-root or runtime_root in config.json"
+        )
 
     status_args: dict[str, Any] = {
         "runtime_root": runtime_root,
@@ -1083,8 +1058,7 @@ def _run_status(args: argparse.Namespace) -> int:
 
 
 def _run_preflight(args: argparse.Namespace) -> int:
-    del args
-    payload = preflight.run_preflight()
+    payload = preflight.run_preflight(runtime_root_flag=args.runtime_root, live=args.live)
     _emit(payload)
     return 0 if payload["state"] == "ready" else 1
 
@@ -1142,7 +1116,9 @@ def _run_task_sync(args: argparse.Namespace) -> int:
     ]
     runtime_root = _runtime_root(args)
     if args.job is None and runtime_root is None:
-        source_errors.append("job source requires --job, --runtime-root or MC_RUNTIME_ROOT")
+        source_errors.append(
+            "job source requires --job, --runtime-root or runtime_root in config.json"
+        )
     if source_errors:
         _emit({"errors": source_errors})
         return 1
@@ -1768,17 +1744,17 @@ def _force_utf8_stdio() -> None:
 def main(argv: CLIArgs = None) -> int:
     """Run the command-line interface."""
     _force_utf8_stdio()
-    tokens = list(sys.argv[1:] if argv is None else argv)
-    # preflight resolves env sources itself without mutating the environment.
-    if not tokens or tokens[0] != "preflight":
-        try:
-            _load_dotenv()
-        except (OSError, UnicodeDecodeError) as exc:
-            _emit({"errors": [f"Failed to read .env: {exc}"]})
-            return 1
     parser = build_parser()
     args = parser.parse_args(argv)
     handler: Handler | None = getattr(args, "handler", None)
+    # preflight resolves env sources itself without mutating the environment.
+    if getattr(args, "command", None) != "preflight":
+        runtime_root, _source = config.runtime_root_from(getattr(args, "runtime_root", None))
+        try:
+            _load_share_env(runtime_root)
+        except (OSError, UnicodeDecodeError) as exc:
+            _emit({"errors": [f"Failed to read .env: {exc}"]})
+            return 1
     if handler is None:
         parser.print_help()
         return 0

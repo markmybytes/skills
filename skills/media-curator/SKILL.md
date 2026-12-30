@@ -73,14 +73,14 @@ Collect only missing values:
   or "process completed releases".
 - `source_path`: the release path this host can open. `qbittorrent list`
   returns each torrent's `content_path` and `save_path`. The per-host
-  mount is `MC_QBIT_MOUNT` in the home env file. Compose
-  `source_path = MC_QBIT_MOUNT + (content_path − save_path)`. Never copy
+  mount is `qbit_mount` in `~/.config/media-curator/config.json`. Compose
+  `source_path = qbit_mount + (content_path − save_path)`. Never copy
   the composed absolute path into any shared file. Job state stores it
   once at bind, tied to this host.
 - `runtime_root` and `library_root`, resolved from the row's
   `Destination` value through the `library_root/<Destination value>`
   entries in CONTEXT.md. Share-relative only. Compose absolute paths at
-  runtime as `<this host's mount (MC_RUNTIME_ROOT)> + <relative>` — never
+  runtime as `<this host's mount (runtime_root in config.json)> + <relative>` — never
   copy an absolute path out of CONTEXT.md. First root is the deploy
   default. All roots are the search space. An unmapped `Destination`
   value is a stop condition.
@@ -93,17 +93,19 @@ Collect only missing values:
 
 ## Environment
 
-Env files never live inside the skill package — upgrades replace the
-package. Recommended default: place `.media-curator/` (runtime data)
-under the library root — the media share root. `init` seeds both files
-when absent and never overwrites. The per-host home file
-`~/.config/media-curator/.env` holds only
-`MC_RUNTIME_ROOT=<this host's mount of the share root>`. The shared file
-`<runtime_root>/.media-curator/.env` holds secrets and endpoints only. It
-never holds `MC_RUNTIME_ROOT`. Secrets never flow through chat: the agent
-points at the file and line to add. The user types them there. Load
-order: real environment > `MC_ENV_FILE` > CWD `.env` > home file > share
-file. Earlier sources win. Variable names live in the packaged
+Env and config files never live inside the skill package — upgrades
+replace the package. Recommended default: place `.media-curator/`
+(runtime data) under the library root — the media share root. `init`
+seeds both homes when absent and never overwrites. The per-host config
+`~/.config/media-curator/config.json` is JSON with exactly two keys:
+`runtime_root` (this host's mount of the share root) and `qbit_mount`
+(this host's mount of the qBit download root). No environment variable
+overrides them. The `--runtime-root` flag overrides at invocation only.
+The shared file `<runtime_root>/.media-curator/.env` holds secrets and
+endpoints only. It never holds per-host paths. Secrets never flow
+through chat: the agent points at the file and line to add. The user
+types them there. Load order: real environment, then share file.
+Earlier sources win. Variable names live in the packaged
 `templates/env.sample`. Notion is REST only, called by the CLI with
 `Notion-Version: 2026-12-01` — agents never build REST payloads or pass
 tokens elsewhere.
@@ -150,7 +152,7 @@ round trips (`--help` stays the full usage source). Every
 filesystem-mutating command takes `--dry-run`.
 
 ```bash
-preflight
+preflight [--live]
 init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
 context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
 status --notion-status <status> --qbit-state <state> --source all|notion|qbittorrent|job
@@ -297,8 +299,8 @@ schema: `references/formats.md` (§Subtitles).
 - Multiple or zero Notion matches for a torrent.
 - qBit torrent is incomplete or errored, or no longer in qBit.
 - A duplicate torrent matching a row that already holds a bound job.
-- Missing path mapping (`MC_QBIT_MOUNT` unset, or `content_path` cannot
-  compose with `save_path`).
+- Missing path mapping (`qbit_mount` unset in config.json, or
+  `content_path` cannot compose with `save_path`).
 - A video under staging with no episode-map entry.
 - A target show found in more than one library root.
 - Ambiguous episode or special mapping that survived the research ladder.
