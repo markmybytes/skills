@@ -145,12 +145,34 @@ def _without_runtime_root(text: str) -> str:
     return "".join(kept)
 
 
-def _seed_home_env(resolved_root: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
-    """Seed the per-host home file with MC_RUNTIME_ROOT; never overwrite."""
+def _report_mount_value(
+    content: str, expected: str | None, home_env: Path, checks: list[dict[str, Any]]
+) -> None:
+    """Report MC_QBIT_MOUNT state in an existing home env file."""
+    value = _env_file_value(content, "MC_QBIT_MOUNT")
+    if value is None:
+        checks.append(_check("qbit_mount", False, "MC_QBIT_MOUNT missing"))
+    elif expected is not None and value != expected:
+        checks.append(_check("qbit_mount", False, f"differs: {value}"))
+    else:
+        checks.append(_check("qbit_mount", True, f"already present {home_env}"))
+
+
+def _seed_home_env(
+    resolved_root: Path,
+    qbit_mount: Path | None,
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    """Seed the per-host home file with MC_RUNTIME_ROOT and MC_QBIT_MOUNT; never overwrite."""
     home_env = home_env_path()
     if home_env is None:
         checks.append(_check("env_home", False, "home directory could not be resolved; not seeded"))
+        checks.append(
+            _check("qbit_mount", False, "home directory could not be resolved; not seeded")
+        )
         return
+    expected_mount = str(qbit_mount.expanduser().resolve()) if qbit_mount is not None else None
     if home_env.exists():
         try:
             content = home_env.read_text(encoding="utf-8")
@@ -165,19 +187,26 @@ def _seed_home_env(resolved_root: Path, checks: list[dict[str, Any]], errors: li
             checks.append(_check("env_home", False, f"differs: {value}"))
         else:
             checks.append(_check("env_home", True, f"already present {home_env}"))
+        _report_mount_value(content, expected_mount, home_env, checks)
         return
+    lines = [
+        "# media-curator per-host settings: this host's mount of the runtime data root",
+        f"MC_RUNTIME_ROOT={resolved_root}",
+    ]
+    if expected_mount is not None:
+        lines.append(f"MC_QBIT_MOUNT={expected_mount}")
     try:
         home_env.parent.mkdir(parents=True, exist_ok=True)
-        home_env.write_text(
-            "# media-curator per-host settings: this host's mount of the runtime data root\n"
-            f"MC_RUNTIME_ROOT={resolved_root}\n",
-            encoding="utf-8",
-        )
+        home_env.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except OSError as exc:
         checks.append(_check("env_home", False, f"cannot create {home_env}: {exc}"))
         errors.append(f"Failed to create home env file {home_env}: {exc}")
         return
     checks.append(_check("env_home", True, f"created {home_env}"))
+    if expected_mount is not None:
+        checks.append(_check("qbit_mount", True, f"created {home_env}"))
+    else:
+        checks.append(_check("qbit_mount", False, "MC_QBIT_MOUNT missing"))
 
 
 def _seed_share_env(resolved_root: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
@@ -243,10 +272,6 @@ def _render_context(
     env_lines = ["share_root:        <identifier of the media share, not a mountable path>"]
     for key, paths in grouped.items():
         env_lines.append(f"library_root/{key}: {', '.join(paths)}")
-    env_lines.append(
-        "qbit_download_root: <TODO — fill after asking the user for the "
-        "qBittorrent download root mount>"
-    )
     env_lines.append(f"verified:          {today}")
     env_index = next((i for i, line in enumerate(lines) if line.strip() == "## Environment"), None)
     if env_index is not None:
@@ -306,6 +331,7 @@ def run_init(
     live: bool = False,
     notion_client: NotionClient | None = None,
     qbit_client: QBitClient | None = None,
+    qbit_mount: Path | None = None,
     ffmpeg_check: bool = True,
 ) -> InitReport:
     """Validate the workspace and create its ``.media-curator`` directories."""
@@ -326,7 +352,7 @@ def run_init(
         _ensure_dir("jobs_dir", jobs_dir, checks, errors)
         _ensure_dir("staging_dir", staging_dir, checks, errors)
         _ensure_context_file(resolved_root / ".media-curator" / "CONTEXT.md", checks, errors)
-        _seed_home_env(resolved_root, checks, errors)
+        _seed_home_env(resolved_root, qbit_mount, checks, errors)
         _seed_share_env(resolved_root, checks, errors)
 
     resolved_libraries: dict[str, list[str]] = {}

@@ -20,7 +20,7 @@ services, deploy) live in `workflow.md`.
 | `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<runtime_root>/.media-curator/staging/<job_id>/`. |
 | `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `runtime_root`. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
-| `qbit_download_root` | `CONTEXT.md` Environment key: the qBit download root as this host mounts it. The agent maps qBittorrent `content_path` through it to `source_path`. The qBit-side path never enters job state. |
+| `MC_QBIT_MOUNT` | Per-host home env var (`~/.config/media-curator/.env`), seeded by `init --qbit-mount` and never overwritten. The qBit-side root arrives per torrent from the qBittorrent API (`save_path`). `context init` writes no qBit line. Compose `source_path = MC_QBIT_MOUNT + content_path − save_path`. The qBit-side path never enters job state. |
 | `organize_output_root` | Series candidate area. The CLI creates the series directory under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `movie_output_root` | Movie candidate area. Organize writes `<movie_output_root>/<movie folder>` under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie_output_root>/<movie folder>` for movies. Deploy consumes this path. |
@@ -35,7 +35,7 @@ job.json           <runtime_root>/.media-curator/jobs/<job_id>.json
 
 staging_root       <runtime_root>/.media-curator/staging/<job_id>/  # derived default
 archive            <runtime_root>/.media-curator/torrents/<hash12>.torrent
-source_path        Z:/Downloads/<release>         # opened by the CLI on this host
+source_path        <MC_QBIT_MOUNT> + content_path − save_path  # opened by the CLI on this host
 
 series candidate   <organize_output_root>/<series dir>
 movie candidate    <movie_output_root>/<movie folder>
@@ -53,7 +53,7 @@ For movies, `task organize movie <staging_root> <movie_output_root>
 --folder-name <movie folder>` builds `<movie_output_root>/<movie folder>`.
 The resulting `candidate_root` is that folder, outside the library.
 `task verify movie <movie_output_root> --folder-name <movie folder>` runs on
-that same folder. `task deploy new --candidate-root <folder>` promotes it into
+the candidate `<movie_output_root>/<movie folder>`. `task deploy new --candidate-root <folder>` promotes it into
 the library. Movies and series share this one model: candidate outside the
 library, deploy promotes it.
 
@@ -71,19 +71,22 @@ The dry-run reports `{move, skip_same_size, collision}`, collision paths, and
 - `--transfer` selects the organize transfer: `move` (default) or `copy`.
 - `--season` is a season number, not a path.
 
-`qbittorrent list` returns each torrent's `content_path`. That value is qBit's
-own view of the release. It is live qBit evidence: not a job field, not a
-config path, and never persisted. The agent maps it to this host's
-`source_path` through the `qbit_download_root` entry in `CONTEXT.md` before any
-file operation:
+`qbittorrent list` returns each torrent's `content_path` and `save_path`. Those
+values are qBit's own view of the release. They are live qBit evidence: not job
+fields, not config paths, and never persisted. The agent composes this host's
+`source_path` before any file operation:
 
 ```text
-qbit_download_root: Z:/Downloads
-qBit content_path: /downloads/Show [Group]/
+composition:       MC_QBIT_MOUNT + content_path − save_path
+MC_QBIT_MOUNT:     Z:/Downloads
+save_path:         /downloads/
+content_path:      /downloads/Show [Group]/
 CLI/SMB view:      Z:/Downloads/Show [Group]/
---source-path   Z:/Downloads/Show [Group]/
+--source-path      Z:/Downloads/Show [Group]/
 ```
 
+Drop the `save_path` prefix from `content_path`, then prepend `MC_QBIT_MOUNT`.
+`MC_QBIT_MOUNT` lives in the home env file and `init --qbit-mount` seeds it.
 The two views may be the same string when both hosts share one path, but neither
 implies the other. Only `source_path` reaches file operations.
 
@@ -198,6 +201,12 @@ job per torrent with a distinct `--job-suffix`. `task sync` aggregates evidence
 per page: any error → `Blocked`, else any in-progress → `Downloading`, all
 complete → `Downloaded`. `task sync` appends one line per bound torrent to
 `Torrent Name`. One torrent matching several rows is a stop condition.
+A missing torrent on an incomplete job is evidence lost: `task sync` writes
+`Blocked` (reason: no longer in qBit). A `Done` job keeps terminal protection.
+Duplicate torrent suspicion: a candidate whose normalized title + season matches
+a row that already has a bound job with the same title + season never auto-binds.
+Run Stage 3 classification with `qbittorrent files` evidence. Default: ignore
+and archive the torrent. The user may pick replace.
 
 Torrent archive: `qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
@@ -284,6 +293,7 @@ Validation:
 - `season: 0`: specials.
 - `title`: required non-empty string.
 - File paths: unique.
+- File basenames: unique.
 - `(season, episode)`: unique.
 - Provider IDs: optional positive integers.
 - `series.tmdb_id`: TMDB show id for TV or movie id for movies. Never a season id.
@@ -312,7 +322,10 @@ approval flags. Stop until the user approves every flagged item.
   "approvals": {
     "season_00": ["Show - SP01.mkv"],
     "absolute_conversion": [],
+    "scheme_choice": [],
     "merged_episodes": ["Show - 24-25.mkv"],
+    "cross_show": [],
+    "competing_versions": [],
     "low_confidence": ["Show - SP01.mkv"]
   }
 }
@@ -320,9 +333,12 @@ approval flags. Stop until the user approves every flagged item.
 
 - `items[]`: per-item evidence — source URL, title, release date, sequence,
   and confidence.
-- `approvals`: user approval flags for Season 00, absolute conversions, merged
-  episodes, and low-confidence mappings. List the approved file paths per flag.
-  An empty list means no approval requested for that category.
+- `approvals`: user approval flags: `season_00` (Season 00),
+  `absolute_conversion` (absolute conversions), `scheme_choice` (single-season
+  collapse or ruler choice), `merged_episodes` (merged episodes), `cross_show`
+  (cross-show material), `competing_versions` (competing versions), and
+  `low_confidence` (low-confidence mappings). List the approved file paths per
+  flag. An empty list means no approval requested for that category.
 
 ## Media layout
 
@@ -339,6 +355,12 @@ Series folder/
 - Use zero-padded `Season NN`.
 - Use `Season 00` for specials.
 - Episode NFO basename must match the video basename.
+- Every video under staging needs an episode-map entry before organize applies.
+  An unmapped video stops organize (fail-closed) and lists the file. The agent
+  flags it for the user.
+- Organize re-run: an existing destination with the same size skips and reports
+  under `already_placed`. The re-run re-pairs its subtitles and fixes a
+  missing NFO. A different-size destination conflict stops.
 
 Movies:
 
@@ -359,7 +381,7 @@ blocks it.
 - **Embedded soft subs**: muxed subtitle tracks count as "has subtitles" —
   detect with ffprobe (`probe`) before flagging a file as sub-less. When no
   probe is available, infer from filename tags (`SRTx2`, `ASSx2`,
-  `内嵌`, `内封`, `Sub(...)`, `CHS&CHT`). `外挂`/`外掛` means external
+  `内嵌`, `内封`, `簡日`, `Sub(...)`, `CHS&CHT`). `外挂`/`外掛` means external
   sidecars, not embedded. The organize report labels each file as
   `verified`, `absent`, `inferred`, or `uninferable`. `verified` means probe
   confirms embedded tracks. `absent` means probe confirms zero embedded tracks
@@ -414,6 +436,12 @@ at least one video. Destinations live under `<staging>/_items/<name>/`.
 Unplanned files stay untouched. Two-phase: full validation, then moves. Any
 violation moves nothing. The CLI skips a same-size existing destination. A
 different-size destination aborts the split.
+
+Split items may be season-scoped: one item per season folder, one bind per
+season row (`季度` rows share the show's `TMDB ID`). Walk: `inventory` → seasons
+detected → split plan (season items) → bind each item to its row. Cross-ref
+`analysis.md` §1.4 (non-standard structures) and §2.6 (M10/M11 multi-season
+collection).
 
 Extras:
 

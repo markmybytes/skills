@@ -49,6 +49,14 @@ def test_complete_uploading_torrent() -> None:
     assert _status().is_complete
 
 
+def test_torrent_status_save_path_defaults_empty() -> None:
+    assert _status().save_path == ""
+
+
+def test_torrent_status_reads_save_path() -> None:
+    assert _status(save_path="/downloads").save_path == "/downloads"
+
+
 @pytest.mark.parametrize(
     "state",
     ["uploading", "stalledUP", "forcedUP", "queuedUP", "pausedUP", "stoppedUP"],

@@ -14,7 +14,7 @@ next steps). Data shapes: `formats.md`. Judgement: `analysis.md`.
 | `Organizing` | `stage`→`organize` | `notion set-status` (automatic) | `task organize` run applied |
 | `Verifying` | `organize`→`verify` | `notion set-status` (automatic) | `task verify` passed |
 | `Done` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal except a new-hash re-open |
-| `Blocked` | any | `task sync` (evidence) | qBittorrent `error` or `missingFiles` only. Cleared by fresh qBittorrent evidence |
+| `Blocked` | any | `task sync` (evidence) | qBittorrent `error` or `missingFiles`. Torrent missing from qBit on an incomplete job (reason: torrent no longer in qBit). Cleared by fresh qBittorrent evidence |
 
 Status values use capital letters. No mapping layer exists. `Pending` replaces the
 old `tbc`. The live database may still expose legacy select options `待字幕`
@@ -30,12 +30,19 @@ and `待配對`. No task writes them — leave them in place.
 - Standard tasks: `sync`, `stage`, `organize`, `nfo`, `verify`, `deploy`.
   `task subtitles series|movie` are auxiliary, do not advance the stage, and are
   never required for `Done`.
-- `task organize` writes episode NFOs. `task nfo` fills gaps or applies an
-  approved correction (`--force` only then), updates job artifacts, and does not
-  advance the stage. `task deploy` requires `verify_status == "passed"`.
+- `task organize` writes episode NFOs. Every video under staging needs an
+  episode-map entry before organize applies. A video with no entry stops organize
+  (fail-closed) and lists the file. The agent flags it for the user. A re-run
+  skips a same-size destination (`already_placed`), re-pairs its subtitles, and
+  fixes a missing NFO. `task nfo` fills gaps or applies an approved correction
+  (`--force` only then), updates job artifacts, and does not advance the stage.
+  Any NFO rewrite by `task nfo` clears the job's `verify_status` — re-verify
+  before deploy. `task deploy` requires `verify_status == "passed"`.
 - `task sync` is the only writer of evidence transitions: `Downloaded`, `Done`,
   `Blocked`. `Blocked` comes ONLY from qBittorrent evidence (`error`,
-  `missingFiles`). A filesystem failure — destination conflict, verify failure,
+  `missingFiles`, or a missing torrent on an incomplete job — no longer in qBit).
+  A `Done` job keeps terminal protection. A filesystem failure — destination
+  conflict, verify failure,
   rename failure — NEVER writes Notion `Blocked`. Filesystem failures,
   partial-download facts, and blocked evidence are report-only. Report them to
   the user and derive facts from qBit or job state on demand. Write no Notion
@@ -67,6 +74,15 @@ and `待配對`. No task writes them — leave them in place.
   normalized title + season against candidate rows. Zero matches: ask the user
   for Destination, release year, and TMDB id before proposing the row. Multiple
   matches: ask and stop until decided.
+- Duplicate torrent suspicion: candidate normalized title + season matches a row
+  with an existing bound job. Such a candidate never auto-binds. Run Stage 3
+  classification with `qbittorrent files` evidence. Default: ignore and archive
+  the torrent. The user may pick replace.
+- Multi-root duplicate show: a target or destination search that finds the same
+  show folder in more than one library root is a stop. List the paths and ask the
+  user.
+- Mid-batch pause: user "stop" means the agent finishes at the next mutation-free
+  point. Job state already lives on disk. Report Shape 1 with a resume pointer.
 - Discovery never lies. Missing `jobs/` or zero jobs while Notion rows exist is
   an error, never an empty success. A wrong runtime root is an error.
 - `notion list` fetches all pages by default. `limited: true` appears only when
@@ -77,12 +93,24 @@ and `待配對`. No task writes them — leave them in place.
 - Multi-item releases: create the approved rows and archive the `.torrent` per
   row first. Run `task split`. Then bind one job per item with `--staging-root
   <staging>/_items/<name> --job-suffix <slug>`. Each item flows independently.
+- Multi-season single torrent: `task split` items may be season-scoped — one item
+  per season folder, one bind per season row. `季度` rows of one show share the
+  show's `TMDB ID`. Walk: `inventory` → seasons detected → split plan (season
+  items) → bind each item to its row. Cross-ref `analysis.md` §1.4
+  (non-standard structures) and §2.6 (M10/M11 multi-season collection).
 
 ## Jump rules
 
 Start from any stage when requested. Infer readiness from qBit, Notion, job, and filesystem evidence. Stop when evidence is insufficient. Process multiple releases sequentially. A blocked release never blocks the batch.
 Follow `references/presentation.md` for every user-facing report: Shape 1 observation, Shape 2 batch plan, Shape 3 exception question, Shape 4 close-out. Use outcome language and closed questions. Junk never surfaces.
-Stage 3 is the one consolidated approval per batch: Shape 2 with the per-release table, exceptions, and rows to create. Proceed only on approval. Stage 4 deploys, then closes out in Shape 4.
+Stage 3 is the one consolidated approval per batch: Shape 2 with the per-release table, exceptions, and rows to create. Proceed only on approval. Stage 4 deploys, then closes out in Shape 4. A user "stop" finishes at the next mutation-free point (see State rules).
+
+### Resuming across sessions
+
+1. Run `preflight`.
+2. Run `status --source job`.
+3. Locate the hold point (`verify` or `deploy`).
+4. Continue Stage 3 or Stage 4 from that hold point. Do not re-bind: rebinding the same page and hash is idempotent.
 
 ### Existing-row classification
 
@@ -97,6 +125,7 @@ map, never on raw filename numbers. Release numbering schemes diverge
 | Mapped-disjoint | Merge. Plain table row, no question |
 | Mapped-full-overlap + same group + repack/v2 token | Replace. Plain table row |
 | Different-group competing versions, partial overlap, or contradictory evidence | Shape 3 exception: merge, replace, or ignore |
+| Duplicate torrent (same normalized title + season as a row that already has a bound job) | Do not auto-bind. Stage 3 classification with `qbittorrent files` evidence. Default: ignore (archive the torrent). User may pick replace |
 
 Ignore means no bind, no re-open, and the row stays untouched. Archive the
 torrent on the share. Every merge or replace selection still needs its normal
@@ -108,14 +137,14 @@ Stage 3 approval row.
 |---|---|---|---|
 | `target` | Wait. Do not touch qBit | `WAIT_TORRENT` | `Pending`/`Todo` row exists, no torrent added yet |
 | `download` / `process-completed` | Match torrent to one row. Archive the `.torrent` to `<runtime_root>/.media-curator/torrents/`. Then run `task bind`. Bind sets `Downloading` | `WAIT_MATCH` / `IGNORE_UNRELATED` | Several matching rows — ask the user. No tracked row — ignore |
-| `download` sync | Join `Downloading` rows to qBit state. Run `task sync` | `WAIT_DOWNLOAD` / `BLOCK_DOWNLOAD` | qBit not complete — wait. qBit `error`/`missingFiles` — `task sync` writes `Blocked` |
+| `download` sync | Join `Downloading` rows to qBit state. Run `task sync` | `WAIT_DOWNLOAD` / `BLOCK_DOWNLOAD` | qBit not complete — wait. qBit `error`/`missingFiles`, or torrent missing on an incomplete job — `task sync` writes `Blocked`. `Done` jobs keep terminal protection |
 | `stage` | Copy the mapped `source_path` to media staging (`task stage`) | — | `Downloaded` already came from `task sync` evidence |
-| `organize` | Inventory staging. Build episode map or movie plan. Collect exceptions for Stage 3. Run `task organize` | `WAIT_MAPPING` | Episode identity needs approval — hold for Stage 3 |
+| `organize` | Inventory staging. Build episode map or movie plan. Collect exceptions for Stage 3. Run `task organize` | `WAIT_MAPPING` | Every staging video needs a map entry. An unmapped video stops organize and lists the file. Episode identity needs approval — hold for Stage 3 |
 | `verify` | Run `task verify` | `BLOCK_VERIFY` | Verification failed — report and ask the user. No Notion write |
-| `deploy new` | Promote the candidate into the library | `BLOCK_CONFLICT` / `BLOCK_RENAME` | Destination conflict or rename failed — report and ask the user. No Notion write |
-| `deploy replace` / `deploy merge` / `done` | Prepare merge or replacement after approval. Then `task sync` writes `Done` | `WAIT_REPLACE` / `DONE` / `POST_DONE` | Scope or target unapproved — ask. `Done` written. Optional scrape/Jellyfin finished |
+| `deploy new` | Promote the candidate into the library | `BLOCK_CONFLICT` / `BLOCK_RENAME` | Destination conflict, rename failure, or duplicate show folder across roots — report and ask the user with paths. No Notion write |
+| `deploy replace` / `deploy merge` / `done` | Prepare merge or replacement after approval. Then `task sync` writes `Done` | `WAIT_REPLACE` / `DONE` / `POST_DONE` | Scope or target unapproved — ask. Duplicate target show across roots — stop and list paths. `Done` written. Optional scrape/Jellyfin finished |
 
-Movies and series share one model: organize builds the candidate outside the library (`organize_output_root` or `movie_output_root`), and deploy promotes it. Judgement conditions live in `SKILL.md` and `analysis.md`.
+Movies and series share one model: organize builds the candidate outside the library (`organize_output_root` or `movie_output_root`), and deploy promotes it. Judgement conditions live in `SKILL.md` and `analysis.md`. For a movie, `task verify movie <movie_output_root> --folder-name <movie folder>` verifies the candidate `<movie_output_root>/<movie-folder>` — the root plus the folder name.
 
 ## CLI response contract
 
@@ -124,7 +153,7 @@ Every CLI response carries a fixed `errors[]` key (empty on success, actionable 
 ## Services
 
 `preflight` probes are report-only: ffmpeg availability, qBit env presence,
-share env readability. They never fail a run.
+share env readability, and `qbit_mount` presence. They never fail a run.
 
 ### qBittorrent
 
@@ -144,9 +173,12 @@ media-curator qbittorrent files <hash>
 media-curator status --source job --runtime-root <runtime-root>
 ```
 
-`qbittorrent list` returns each torrent's `content_path` — qBit's own view of
-the release path. The agent maps it to this host's `source_path` before any
-file operation (`formats.md`). `qbittorrent export --archive-dir <dir>` writes
+`qbittorrent list` returns each torrent's `content_path` and `save_path` — qBit's
+own view of the release path. The agent composes this host's `source_path` before
+any file operation (`formats.md`): `source_path = MC_QBIT_MOUNT + content_path −
+save_path`. `MC_QBIT_MOUNT` lives in the home env file, seeded by
+`init --qbit-mount`. The qBit-side path never enters job state.
+`qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
 `<runtime_root>/.media-curator/torrents/` as the archive directory. That path is
 the only torrent history location.
@@ -190,7 +222,7 @@ rewritten. The database has no `Context` or `Torrent 檔案` property.
 |---|---|
 | qBit complete + `Todo`/`Downloading` | `Downloaded` |
 | Job `done` + verification passed + row not `Blocked`/`Done` | `Done` |
-| qBit `error`/`missingFiles` + row not `Blocked`/`Done` | `Blocked` |
+| qBit `error`/`missingFiles`, or missing torrent on an incomplete job + row not `Blocked`/`Done` | `Blocked` (reason: torrent no longer in qBit). `Done` jobs keep terminal protection |
 | `Blocked` + fresh qBit evidence that the fault is gone | clear to the applicable evidence status |
 | `Done` + NEW hash job | Re-open to `Downloaded` when the new torrent is complete, else `Downloading`. Append the re-open record to the new job history |
 | Missing row or torrent | Zero matches: ask the user for Destination, release year, and TMDB id, then propose row creation. Multiple matches: ask, stop. Never create a row silently |
@@ -220,6 +252,10 @@ Transfer rules:
 - qBittorrent to staging: `copy` into `<name>.part`, then atomic same-directory rename to the final name. Never delete the qBittorrent source.
 - Staging is restart-safe: skip an existing final file with the same size, reject a different size, delete leftover `.part` files and re-copy them. A free-space pre-flight refuses a copy that cannot fit. Refuse case-fold collisions.
 - Organize refuses to run while any `.part` file remains in staging.
+- Organize fails closed: every video under staging needs an episode-map entry. An
+  unmapped video stops organize and lists the file.
+- Organize re-run: an existing destination with the same size skips
+  (`already_placed`). The re-run re-pairs its subtitles and fixes a missing NFO.
 - Organize within the media filesystem: `move` by default. `copy` is optional with a free-space pre-flight.
 - Stop when rename fails. Report the failure and ask the user. Do not write Notion `Blocked`.
 
@@ -302,6 +338,7 @@ media-curator task deploy merge --candidate-root <item> \
 Rules: every deploy requires user approval. The dry-run JSON is the plan. Whole-series replacement needs explicit approval.
 Require `verify_status == "passed"`. Prefer the Notion `TMDB ID` for target identity. If blank, use the single exact local NFO id.
 Normalized title + Jellyfin kind (release structure) + `季度` decide scope. Year is a tie-breaker only. Keep the generated backup until the user explicitly deletes it.
+A target or destination search that finds the same show folder in more than one library root is a stop. List the paths and ask the user.
 
 ### Recovery and inspection
 
@@ -320,7 +357,7 @@ Propose one next step per row in outcome language only — never a command name.
 |---|---|
 | `Downloading`, qBit complete | Stage the release and build the episode plan |
 | `Downloading`, qBit still downloading | Wait. Report progress only |
-| `Downloading`, qBit errored or torrent missing | Mark the release `Blocked` and show the qBit fault |
+| `Downloading`, qBit errored, `missingFiles`, or torrent missing | Mark the release `Blocked` and show the qBit fault |
 | qBit complete, no `Downloading` row matches | Ask for Destination, release year, and TMDB id to propose a row |
 | Multiple candidate matches | Ask which row or torrent to use |
 | `Downloaded`, staging present | Build the episode plan |

@@ -252,8 +252,8 @@ M numbers stay fixed, never renumber them. A axis (torrent content) and B axis (
 
 | M | Torrent content (A) | Existing media (B) | Decision |
 |---|---|---|---|
-| M07 | A2 complete single-season pack | Same season exists, candidate lacks target files | Manual — present diff evidence + ask intent. Record intent in `Context` |
-| M11 | A3 multi-season finished | Show exists, target has seasons the torrent lacks | Manual — present evidence + ask intent. Record intent in `Context` |
+| M07 | A2 complete single-season pack | Same season exists, candidate lacks target files | Manual — present diff evidence + ask intent. Record decision in Stage 3 approval and action job history entry |
+| M11 | A3 multi-season finished | Show exists, target has seasons the torrent lacks | Manual — present evidence + ask intent. Record decision in Stage 3 approval and action job history entry |
 
 ### Group 6 — Content structure block (torrent itself not collectable)
 
@@ -269,7 +269,7 @@ M numbers stay fixed, never renumber them. A axis (torrent content) and B axis (
 | M | Torrent content (A) | Decision |
 |---|---|---|
 | M17 | A7 multi-series collection | Row creation flow: present per-show facts + recommend opening rows, create after approval. Split or approve per series (same as M16) |
-| M20 | A11 single episode/partial season (any B) | Manual — A10 family: ask user intent, record intent in `Context` |
+| M20 | A11 single episode/partial season (any B) | Manual — A10 family: ask user intent, record decision in Stage 3 approval and action job history entry |
 
 ## 2.4 Agent checks (every time, before deploy planning)
 
@@ -331,7 +331,7 @@ M numbers stay fixed, never renumber them. A axis (torrent content) and B axis (
 
 ### M07 — Candidate lacks target files (Manual)
 
-- No generic rule. Agent presents diff evidence (replaced/lost/gained counts + collateral item by item) → asks user intent → records intent in `Context` via `set-context`.
+- No generic rule. Agent presents diff evidence (replaced/lost/gained counts + collateral item by item) → asks user intent. The decision goes in the Stage 3 approval and the action job history entry (`deploy_replace`). Facts go to the user and re-derive from qBit/job state on demand.
 - CLI `--delete` (old name `--allow-partial-replacement`) still exists as an escape hatch, but is not a flow gate. User intent decides its use.
 - Folder swap stays as is. Cross-group release swaps conventionally replace the whole folder.
 - Notion: no change before the user decides. Done/failure: same as M06.
@@ -340,10 +340,11 @@ M numbers stay fixed, never renumber them. A axis (torrent content) and B axis (
 
 - Entry: standard flow. One staging root, per-file mapping across seasons.
 - Checks: mapping clean (every file has an unambiguous season/episode). Specials go into `Season 00`. User approves the multi-season mapping before organize.
+- One torrent spanning several real seasons of ONE show: split per season (`task split` with one season-scoped item per season). Bind one job per season row. Rows share the show TMDB ID and differ by `季度`. Each season follows the normal chain and deploys independently (first per-season deploy may be `new`, later ones `merge`). See §1.1 multi-season collection family rule (folder season + cumulative numbers).
 - **M10** torrent covers all target seasons: two CLI paths:
   - `deploy replace --scope series`: one approval, whole-show swap. `missing_files` must be empty (otherwise the user must accept partial loss).
   - Per-season `deploy replace --scope season --season <n>`: N approvals, independent `missing_files` check per season. Show-level metadata stays untouched. The per-season loop is the safer default: small blast radius, zero risk to other seasons.
-- **M11** target has seasons the torrent lacks: Manual — present evidence (for example a whole-show swap moves the extra seasons into backup) → ask user intent. Handle only covered seasons one by one, or stop. Record intent in `Context`.
+- **M11** target has seasons the torrent lacks: Manual — present evidence (for example a whole-show swap moves the extra seasons into backup) → ask user intent. Handle only covered seasons one by one, or stop. Record the decision in the Stage 3 approval and the action job history entry (`deploy_replace` or `deploy_merge`).
 - No existing show → M09. Done: same as M06.
 
 ### M12 · M16–M19 — Stop

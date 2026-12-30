@@ -32,18 +32,27 @@ pip install -e ".[dev]"
 
 Env files never live inside the skill package. `init` seeds both files
 when absent and never overwrites. The per-host home file holds only
-`MC_RUNTIME_ROOT=<this host's mount of the share root>`. On all platforms it
-is `~/.config/media-curator/.env`. The shared file
+`MC_RUNTIME_ROOT=<this host's mount of the share root>` and
+`MC_QBIT_MOUNT=<this host's mount of the qBit download root>`. On all
+platforms it is `~/.config/media-curator/.env`. The shared file
 `<runtime_root>/.media-curator/.env` holds secrets and endpoints only. Load
 order: real environment > `MC_ENV_FILE` > CWD `.env` > home file >
 share file. Earlier sources win. Fill the secret keys in the shared file.
+`init --qbit-mount <path>` seeds `MC_QBIT_MOUNT` and never overwrites it.
+`context init` writes no qBit line. The qBit-side root arrives per torrent
+from the API (`save_path`). Compose
+`source_path = MC_QBIT_MOUNT + content_path − save_path`.
 When the agent asks the user for the runtime data root, recommend the library
 root (the media share root) so `.media-curator/` lives under it by default.
 `preflight` and `init` recommend that placement. Secrets never flow through
 chat. The agent points at the share file and line. The user hand-edits them.
 
 `preflight` reports report-only probes: ffmpeg availability, qBit env presence,
-share env readability. It also reports the runtime data root state.
+share env readability, and `qbit_mount` presence. It also reports the runtime
+data root state.
+
+Preflight states: `no_runtime_root`, `runtime_root_missing`, `needs_init`,
+`needs_context`, `ready` (`../references/init.md`).
 
 Runtime state is flat: the CLI is the sole writer of
 `<runtime_root>/.media-curator/jobs/<job_id>.json` (no per-job folder). Staging
@@ -59,6 +68,7 @@ is an error, never an empty success.
 
 ```text
 MC_RUNTIME_ROOT           # home file only: this host's mount of the share root
+MC_QBIT_MOUNT             # home file only: this host's mount of the qBit download root
 
 MC_QBIT_URL           # share file
 MC_QBIT_AUTH          # share file: auto | none | cookie | bearer; default auto
@@ -96,7 +106,9 @@ the shared env file. The CLI makes every call.
 | `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties). Defaults `狀態` to `Todo` |
 
 Evidence statuses `Downloaded`, `Done`, `Blocked` belong to `task sync` alone.
-`Blocked` comes only from qBittorrent evidence (`error`, `missingFiles`).
+`Blocked` comes only from qBittorrent evidence (`error`, `missingFiles`, or a
+missing torrent on an incomplete job — no longer in qBit). `Done` jobs keep
+terminal protection.
 The CLI never writes `備注`. The write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. `notion list` fetches all pages by default. It reports
@@ -107,6 +119,10 @@ bound torrent to `Torrent Name`. Existing lines never change. The database has
 no `Context` or `Torrent 檔案` property. The CLI reports a torrent with no
 matching row and matches it on normalized title + season against candidate
 rows. It stops on zero or multiple matches and never creates rows silently.
+Duplicate torrent suspicion: a candidate whose normalized title + season
+matches a row that already has a bound job with the same title + season never
+auto-binds. Run Stage 3 classification with `qbittorrent files` evidence.
+Default: ignore and archive the torrent. The user may pick replace.
 On zero matches the agent asks the user for Destination, release year, and
 TMDB id before proposing the row. Row creation goes through the approved
 `notion row-create` flow: dry-run plan, user approval, then create.
@@ -115,7 +131,7 @@ TMDB id before proposing the row. Row creation goes through the approved
 
 ```bash
 media-curator preflight
-media-curator init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
+media-curator init --runtime-root <runtime-root> [--qbit-mount <path>] [--library-root <Destination value>=<path>]... [--live]
 media-curator context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
 media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <狀態>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
 media-curator status --source job --runtime-root <runtime-root>
@@ -159,16 +175,31 @@ media-curator task deploy finalize --job <job.json> --candidate-root <item> --de
 ```
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
-`job`), not a filesystem path. `qbittorrent export --archive-dir <dir>` writes
+`job`), not a filesystem path. `qbittorrent list` returns each torrent's
+`content_path` and `save_path`. Compose
+`source_path = MC_QBIT_MOUNT + content_path − save_path`.
+`qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
 `<runtime_root>/.media-curator/torrents/` as the archive directory. That path is
 the only torrent history location.
 
 `task sync` on a multi-torrent row aggregates evidence per page: any error →
 `Blocked`, else any in-progress → `Downloading`, all complete → `Downloaded`.
+A missing torrent on an incomplete job is evidence lost: `task sync` writes
+`Blocked` (reason: torrent no longer in qBit). A `Done` job keeps terminal protection.
 Bind one job per torrent with `--job-suffix`. `task sync` appends one line per
 bound torrent to `Torrent Name`. Existing lines never change. One torrent
 matching several rows is a stop.
+
+`task split` items may be season-scoped: one item per season folder, one bind
+per season row (`季度` rows share the show's `TMDB ID`).
+
+A re-run of `task organize` skips a same-size destination (`already_placed`),
+re-pairs its subtitles, and fixes a missing NFO. Every video under staging
+needs an episode-map entry. An unmapped video stops organize and lists the file.
+`task verify movie <movie_output_root> --folder-name <movie-folder>` verifies
+the candidate `<movie_output_root>/<movie-folder>` — the root plus the folder
+name.
 
 `task deploy merge` adds the files the existing season lacks for a split-season
 row. It never deletes or overwrites and keeps no backup.
@@ -237,6 +268,9 @@ Season `0` is valid for specials. File paths must be safe relative paths.
 overlap any other episode in the same season (singles count as one-point
 ranges). `task nfo` writes `<episodenumberend>` when `episode_end` exists.
 `task nfo` resolves `episode.file` under the supplied `candidate_root`.
+File basenames must be unique. Every staging video needs a map entry before
+organize applies. `task nfo` rewriting any NFO clears the job's `verify_status`
+— re-verify before deploy.
 `series.year` is show/movie-level. Notion `發佈年份` is the season or movie
 release year. Place the agent-side `mapping-notes.json` review artifact beside
 the episode map. The CLI never reads it (`../references/formats.md`).

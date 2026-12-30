@@ -120,11 +120,21 @@ def _named_env_value(path: Path, name: str) -> str | None:
     return value if value else None
 
 
+def _ffmpeg_probe() -> tuple[bool, str]:
+    missing = [name for name in ("ffprobe", "ffmpeg") if shutil.which(name) is None]
+    if not missing:
+        return True, "available"
+    return False, f"missing: {', '.join(missing)}"
+
+
 def _probe_fields(runtime_root: str | None) -> dict[str, Any]:
     share_path = Path(runtime_root) / ".media-curator" / ".env" if runtime_root else None
+    ffmpeg_ok, ffmpeg_detail = _ffmpeg_probe()
     return {
-        "ffmpeg": shutil.which("ffprobe") is not None,
+        "ffmpeg": ffmpeg_ok,
+        "ffmpeg_detail": ffmpeg_detail,
         "qbit_env": _resolve_env_value("MC_QBIT_URL", runtime_root) is not None,
+        "qbit_mount": _resolve_env_value("MC_QBIT_MOUNT", runtime_root) is not None,
         "share_env": share_path is not None and _readable_file(share_path),
     }
 

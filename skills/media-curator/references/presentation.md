@@ -31,26 +31,34 @@ follows the user.
 
 ## Shape 2 — Batch plan (the one approval per batch)
 
-Before any deploy. One table per release, then one exceptions table.
+Before any deploy. One table per release, then one exceptions table, then the
+Not ready list.
 
 ```
 Ready to place <N> releases:
 
-| # | Release | → Row (match) | Episodes | Junk | New folder | Action |
-|---|---|---|---|---|---|---|
-| 1 | <torrent name> | <row title> | S2E01–24 | 6 files → EXTRA | <show>/Season 02 (new) | deploy new |
-| 2 | <torrent name> | <row title> | S0E01–03 | 2 files → EXTRA | <show> (existing) | replace season 2 |
+| # | Release | → Row (match) | Episodes | Junk | Subs | New folder | Action |
+|---|---|---|---|---|---|---|---|
+| 1 | <torrent name> | <row title> | S2E01–24 | 6 files → EXTRA | ok | <show>/Season 02 (new) | deploy new |
+| 2 | <torrent name> | <row title> | S0E01–03 | 2 files → EXTRA | 3 collisions | <show> (existing) | replace season 2 |
 
 Exceptions (need your word):
 | # | Item | Evidence | Options | Recommendation | Default |
 |---|---|---|---|---|---|
 | a | <SP01> | title card, 24 s, NCOP token | skip / S0 | skip | skip |
 
+Not ready (<N>):
+| Release | Reason |
+|---|---|
+| <torrent name> | blocked: torrent no longer in qBit |
+| <torrent name> | mapping held: unmap
+
 Rows to create: <none | name + Destination + year + TMDB id>
 ```
 
 Keep the columns fixed. "Match" shows torrent → row so a wrong pair is
-visible.
+visible. `Subs` shows the subtitle flag or the collision count.
+Not ready lists blocked rows and mapping-held rows with their reasons.
 A release with no exception row has nothing to confirm beyond the table.
 
 ## Shape 3 — Exception question
@@ -68,6 +76,7 @@ One line per release:
 
 ```
 <name> → <destination> (<action>, <N> episodes, backup: <path|none>)
+<name> → ignored (<reason>)
 ```
 
-Plus one line for the batch: `<K> done, <M> blocked (reason), <J> skipped`.
+Plus one line for the batch: `<K> done, <M> blocked (reason), <J> skipped, <I> ignored`.

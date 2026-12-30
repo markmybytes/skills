@@ -623,6 +623,48 @@ def test_series_passes_original_language_to_subtitle_placement(
     assert result.subtitle_collisions == [collision]
 
 
+def test_unmapped_video_blocks_all_moves(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    (source_root / "EXTRA").mkdir(parents=True)
+    mapped_video = source_root / "Show - 01.mkv"
+    mapped_video.write_bytes(b"media")
+    stray = source_root / "stray.mkv"
+    stray.write_bytes(b"stray")
+    nested = source_root / "EXTRA" / "junk.mkv"
+    nested.write_bytes(b"junk")
+
+    result = organize_mapped_series(source_root, library_root, from_dict(_episode_map()))
+
+    assert result.files_placed == []
+    assert len(result.errors) == 1
+    assert "Unmapped video blocks organize" in result.errors[0]
+    assert "stray.mkv" in result.errors[0]
+    assert "EXTRA/junk.mkv" in result.errors[0]
+    assert not library_root.exists()
+    assert mapped_video.exists() and stray.exists() and nested.exists()
+
+
+def test_all_mapped_videos_organize_unchanged(tmp_path: Path) -> None:
+    source_root = tmp_path / "downloads"
+    library_root = tmp_path / "library"
+    source_root.mkdir()
+    (source_root / "Show - 01.mkv").write_bytes(b"one")
+    episode_map = {
+        "series": {"title": "Show", "year": 2026, "tmdb_id": 123},
+        "episodes": [
+            {"file": "Show - 01.mkv", "season": 1, "episode": 1, "title": "One"},
+        ],
+    }
+
+    result = organize_mapped_series(
+        source_root, library_root, from_dict(episode_map), transfer_mode="move"
+    )
+
+    assert result.errors == []
+    assert len(result.files_placed) == 1
+
+
 def test_zh_original_series_resolves_bilingual_subtitles_to_english(tmp_path: Path) -> None:
     source_root = tmp_path / "downloads"
     library_root = tmp_path / "library"

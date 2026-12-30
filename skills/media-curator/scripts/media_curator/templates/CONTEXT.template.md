@@ -21,7 +21,6 @@ init records them only after the user answers.
 
 ```
 share_root:        <identifier of the media share, not a mountable path>
-qbit_download_root: <qBit download root as this host mounts it>
 library_root/<Destination value>: <share-relative root(s), comma-ordered>
                      (first = default deploy; all = search space)
 verified:          YYYY-MM-DD

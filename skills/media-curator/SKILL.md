@@ -72,9 +72,11 @@ Collect only missing values:
 - Requested task: `sync`, `stage`, `organize`, `nfo`, `verify`, `deploy`,
   or "process completed releases".
 - `source_path`: the release path this host can open. `qbittorrent list`
-  returns each torrent's `content_path` — map that through the
-  `qbit_download_root` entry in CONTEXT.md. The qBit-side path never
-  enters job state.
+  returns each torrent's `content_path` and `save_path`. The per-host
+  mount is `MC_QBIT_MOUNT` in the home env file. Compose
+  `source_path = MC_QBIT_MOUNT + (content_path − save_path)`. Never copy
+  the composed absolute path into any shared file. Job state stores it
+  once at bind, tied to this host.
 - `runtime_root` and `library_root`, resolved from the row's
   `Destination` value through the `library_root/<Destination value>`
   entries in CONTEXT.md. Share-relative only. Compose absolute paths at
@@ -123,7 +125,9 @@ tokens elsewhere.
 ## Global rules
 
 - Releases process sequentially — never two mutations on the share at
-  once. A blocked release never blocks the batch.
+  once. A blocked release never blocks the batch. When the user says
+  stop, finish at the next mutation-free point. Job state already lives
+  on disk. Report Shape 1 with a resume pointer.
 - The approval set is exactly three: row creation, exception mappings
   (Season 00, absolute conversions, cross-show material, low confidence,
   competing versions), and deploy. Everything else runs without asking.
@@ -176,7 +180,7 @@ task organize movie <staging_root> <movie_output_root> \
 task nfo <candidate_root> --mapping <episode-map.json> --job <job.json> \
   [--force] --dry-run
 task verify series <candidate_root> --mapping <episode-map.json> --job <job.json>
-task verify movie <candidate_root> --folder-name <movie-folder> --job <job.json>
+task verify movie <movie_output_root> --folder-name <movie-folder> --job <job.json>
 task subtitles series <staging_root> <candidate_root> \
   --mapping <episode-map.json> --job <job.json> --dry-run
 task subtitles movie <staging_root> <candidate_root> \
@@ -198,8 +202,10 @@ Command facts the help does not carry:
   `Done`, `Blocked`. It appends `Torrent Name` lines: one line per bound
   torrent, from the job's torrent name. Existing lines are never
   rewritten. `notion set-status` writes only the judgment statuses
-  `Downloading`, `Organizing`, `Verifying` — automatically at the points
-  in §Stages, never a user question.
+  `Downloading`, `Organizing`, `Verifying`. The agent writes them at the
+  trigger points in the `references/workflow.md` status table:
+  `Downloading` at bind. `Organizing` after the organize run applies.
+  `Verifying` after verify passes.
   `qbittorrent export --archive-dir` archives the `.torrent` to
   `<runtime_root>/.media-curator/torrents/<hash12>.torrent`. Nothing
   torrent-related attaches to Notion. There is no `Context` property.
@@ -249,7 +255,10 @@ Command facts the help does not carry:
 2. **Process (autonomous chain).** "Process completed torrents" or named
    releases. For each release, sequentially: match `名稱`＋`季度` against
    `qbittorrent list`. Single high-confidence matches auto-link. Zero
-   matches and multiple matches become Stage 3 items. Then `task bind` →
+   matches and multiple matches become Stage 3 items. A candidate whose
+   normalized title + season matches a row that already has a bound job
+   is a duplicate suspicion. No auto-bind: straight to Stage 3 with qBit
+   files evidence. Default: ignore and archive. Then `task bind` →
    `task sync` → `task stage` (skip when the user already moved the
    files) → `inventory`. Build `episode-map.json` per
    `references/formats.md` (§Episode map) and `references/analysis.md`
@@ -262,8 +271,11 @@ Command facts the help does not carry:
    between long copies. Record a failed release with its reason and skip
    it — the batch continues.
 3. **Gate (one approval per batch).** Present Shape 2: the per-release
-   table (match pair, episode ranges, junk count, new folder name,
-   action) plus the exceptions table plus rows to create. `發佈年份` is
+   table (match pair, episode ranges, junk count, subs flag, new folder
+    name, action). Add the exceptions table and the rows to create.
+   Multi-season single torrents split per season here: one item per
+   season folder, one bind per season row (`季度` rows share the show's
+   TMDB id). `發佈年份` is
    the season or movie release year. `episode-map.series.year` is the
    show year — never copy one into the other. Proceed only on approval.
 4. **Deploy and close.** Apply the approved deploys. Deploy gates:
@@ -283,8 +295,12 @@ schema: `references/formats.md` (§Subtitles).
 ## Stop conditions
 
 - Multiple or zero Notion matches for a torrent.
-- qBit torrent is incomplete or errored.
-- Missing path mapping (qBit `content_path` has no host mount).
+- qBit torrent is incomplete or errored, or no longer in qBit.
+- A duplicate torrent matching a row that already holds a bound job.
+- Missing path mapping (`MC_QBIT_MOUNT` unset, or `content_path` cannot
+  compose with `save_path`).
+- A video under staging with no episode-map entry.
+- A target show found in more than one library root.
 - Ambiguous episode or special mapping that survived the research ladder.
 - Destination conflict or basename collision.
 - Replacement target or scope is uncertain.

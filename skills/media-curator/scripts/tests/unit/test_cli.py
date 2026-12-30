@@ -33,6 +33,7 @@ _MC_ENV = (
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
     "MC_RUNTIME_ROOT",
+    "MC_QBIT_MOUNT",
 )
 
 
@@ -299,6 +300,106 @@ def test_nfo_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     payload = json.loads(capsys.readouterr().out)
     assert payload["errors"] == []
     assert video.with_suffix(".nfo").exists()
+
+
+def _nfo_fixture(
+    tmp_path: Path, *, preexisting_nfo: bool = False, verify_status: str | None = "passed"
+) -> tuple[Path, Path]:
+    video = tmp_path / "Show - 01.mkv"
+    video.write_bytes(b"video")
+    if preexisting_nfo:
+        video.with_suffix(".nfo").write_text("old", encoding="utf-8")
+    mapping = tmp_path / "episode-map.json"
+    mapping.write_text(
+        json.dumps(
+            {
+                "series": {"title": "Show"},
+                "episodes": [{"file": video.name, "season": 1, "episode": 1, "title": "One"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    fields: dict[str, Any] = {"stage": "verify"}
+    if verify_status is not None:
+        fields["verify_status"] = verify_status
+    return mapping, _job_file(tmp_path, **fields)
+
+
+@pytest.mark.parametrize(
+    ("force", "preexisting_nfo"),
+    [(False, False), (True, True)],
+    ids=["created", "forced-update"],
+)
+def test_nfo_rewrite_clears_passed_verify(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    force: bool,
+    preexisting_nfo: bool,
+) -> None:
+    mapping, job_path = _nfo_fixture(tmp_path, preexisting_nfo=preexisting_nfo)
+    argv = ["task", "nfo", str(tmp_path), "--mapping", str(mapping), "--job", str(job_path)]
+    if force:
+        argv.append("--force")
+
+    assert main(argv) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert "NFO rewritten — re-verify required before deploy" in payload["messages"]
+    state = _state(job_path)
+    assert state["verify_status"] is None
+    assert state["nfo_status"] == "complete"
+
+
+def test_nfo_dry_run_reports_planned_verify_clear(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mapping, job_path = _nfo_fixture(tmp_path)
+
+    assert (
+        main(
+            [
+                "task",
+                "nfo",
+                str(tmp_path),
+                "--mapping",
+                str(mapping),
+                "--job",
+                str(job_path),
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["planned"] == {"clear_verify_status": True}
+    assert "NFO rewritten — re-verify required before deploy" in payload["messages"]
+    assert _state(job_path)["verify_status"] == "passed"
+
+
+def test_nfo_no_rewrite_leaves_verify_untouched(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mapping, job_path = _nfo_fixture(tmp_path, preexisting_nfo=True)
+
+    assert (
+        main(["task", "nfo", str(tmp_path), "--mapping", str(mapping), "--job", str(job_path)]) == 0
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["skipped"]
+    assert "messages" not in payload
+    assert "planned" not in payload
+    assert _state(job_path)["verify_status"] == "passed"
+
+
+def test_nfo_force_help_text(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["task", "nfo", "--help"])
+
+    assert exc_info.value.code == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Overwrite existing NFO files" in out
 
 
 def test_organize_dry_run_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -619,6 +720,7 @@ def test_qbit_list_json(
                     completion_on=123,
                     content_path=str(tmp_path),
                     size=456,
+                    save_path="/downloads",
                 )
             ]
 
@@ -629,6 +731,7 @@ def test_qbit_list_json(
     payload = json.loads(capsys.readouterr().out)
     assert payload["torrents"][0]["complete"] is True
     assert payload["torrents"][0]["hash"] == "abc"
+    assert payload["torrents"][0]["save_path"] == "/downloads"
 
 
 def test_qbit_export_command(

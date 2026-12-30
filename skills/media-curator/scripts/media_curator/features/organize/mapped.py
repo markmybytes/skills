@@ -9,7 +9,7 @@ from typing import Literal
 
 from media_curator.classification import MediaRole, classify_extension, probe_role
 from media_curator.core.fileops import FileOps
-from media_curator.core.media import is_subtitle_candidate
+from media_curator.core.media import is_subtitle_candidate, is_video
 from media_curator.features.nfo.api import MappedNFOResult, write_episode_nfo
 from media_curator.features.organize.movie import (
     EXTRA_DIR,
@@ -78,6 +78,23 @@ def series_directory_name(series: SeriesIdentity) -> str:
     if series.tmdb_id is not None:
         title = f"{title} [tmdbid-{series.tmdb_id}]"
     return title
+
+
+def _unmapped_video_errors(source_root: Path, episode_map: EpisodeMap) -> list[str]:
+    """Refuse staging trees holding videos outside the episode map (fail-closed)."""
+    mapped = {(source_root / episode.file).resolve() for episode in episode_map.episodes}
+    unmapped = [
+        path.relative_to(source_root).as_posix()
+        for path in sorted(source_root.rglob("*"))
+        if path.is_file() and is_video(path) and path.resolve() not in mapped
+    ]
+    if not unmapped:
+        return []
+    return [
+        f"Unmapped video blocks organize: {', '.join(unmapped)}. "
+        "Add every video to the episode map or remove it from staging; "
+        "only mapped videos are touched."
+    ]
 
 
 def _validate_video(source: Path) -> None:
@@ -275,6 +292,16 @@ def organize_mapped_series(
             subtitles=subtitles,
             nfos=nfos,
             errors=part_errors,
+            series_root=series_dir,
+        )
+
+    unmapped_errors = _unmapped_video_errors(source_root, episode_map)
+    if unmapped_errors:
+        return MappedOrganizeResult(
+            files_placed=[],
+            subtitles=subtitles,
+            nfos=nfos,
+            errors=unmapped_errors,
             series_root=series_dir,
         )
 

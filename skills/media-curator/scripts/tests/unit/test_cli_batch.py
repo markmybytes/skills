@@ -29,6 +29,7 @@ _MC_ENV = (
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
     "MC_RUNTIME_ROOT",
+    "MC_QBIT_MOUNT",
 )
 
 
@@ -764,7 +765,7 @@ def test_finalize_ambiguous_state_exits_one(
     candidate = tmp_path / "candidate"
     destination = tmp_path / "destination"
     destination.mkdir()
-    job_path = _job_file(tmp_path, stage="verify", verify_status="passed")
+    job_path = _job_file(tmp_path, stage="verify", verify_status=None)
     before = job_path.read_text(encoding="utf-8")
 
     assert main(_finalize_argv(job_path, candidate, destination)) == 1
@@ -773,6 +774,28 @@ def test_finalize_ambiguous_state_exits_one(
     assert payload["state"] == "ambiguous"
     assert payload["gate_passed"] is False
     assert job_path.read_text(encoding="utf-8") == before
+
+
+def test_finalize_unrecorded_promoted_advances_and_records_deploy_new(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    destination.mkdir()
+    job_path = _job_file(tmp_path, stage="verify", verify_status="passed")
+
+    assert main(_finalize_argv(job_path, candidate, destination)) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["state"] == "promoted_unrecorded"
+    assert payload["gate_passed"] is True
+    assert payload["stage"] == "done"
+    state = _state(job_path)
+    assert state["stage"] == "done"
+    assert state["destination_root"] == str(destination)
+    tasks = [entry["task"] for entry in state["history"]]
+    assert "deploy_new" in tasks
+    assert "deploy_finalize" in tasks
 
 
 def test_finalize_intact_state_exits_one(

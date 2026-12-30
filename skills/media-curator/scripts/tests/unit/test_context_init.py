@@ -28,6 +28,7 @@ def _isolated_media_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
         "MC_NOTION_TOKEN",
         "MC_NOTION_DATA_SOURCE_ID",
         "MC_RUNTIME_ROOT",
+        "MC_QBIT_MOUNT",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(cli, "_dotenv_paths", lambda: [])
@@ -64,7 +65,7 @@ def test_context_init_dry_run_prints_planned_content_without_write(
     content = payload["content"]
     assert "STATUS: template" not in content
     assert "library_root/電影: 電影, 電影4K" in content
-    assert "qbit_download_root" in content
+    assert "qbit_download_root" not in content
     assert f"verified:          {datetime.now().date().isoformat()}" in content
     assert "NAS mount is Z:" in content
     assert payload["planned"]["content"] == content
@@ -117,6 +118,7 @@ def test_context_init_fills_packaged_template_copy(
     text = target.read_text(encoding="utf-8")
     assert "STATUS: template" not in text
     assert "library_root/電影: Movies" in text
+    assert "qbit_download_root" not in text
 
 
 def test_context_init_refuses_filled_file(

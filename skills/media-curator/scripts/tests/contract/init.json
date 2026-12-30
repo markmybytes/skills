@@ -43,6 +43,11 @@
       "detail": "created <PATH>/home/media-curator/.env"
     },
     {
+      "name": "qbit_mount",
+      "ok": false,
+      "detail": "MC_QBIT_MOUNT missing"
+    },
+    {
       "name": "env_share",
       "ok": true,
       "detail": "created <PATH>/media/.media-curator/.env"

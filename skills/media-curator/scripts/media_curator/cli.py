@@ -190,6 +190,11 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--live", action="store_true", help="Run live Notion and qBittorrent pings (optional)"
     )
+    parser.add_argument(
+        "--qbit-mount",
+        type=Path,
+        help="This host's mount path of the qBittorrent download root (optional)",
+    )
 
 
 def _add_notion_list_args(parser: argparse.ArgumentParser) -> None:
@@ -440,7 +445,7 @@ def _add_nfo_args(parser: argparse.ArgumentParser) -> None:
         "--dry-run", action="store_true", help="Print the plan without writing (optional)"
     )
     parser.add_argument(
-        "--force", action="store_true", help="Overwrite mismatched NFO files (optional)"
+        "--force", action="store_true", help="Overwrite existing NFO files (optional)"
     )
 
 
@@ -837,6 +842,7 @@ def _run_qbit_list(args: argparse.Namespace) -> int:
                     "progress": torrent.progress,
                     "completion_on": torrent.completion_on,
                     "content_path": torrent.content_path,
+                    "save_path": torrent.save_path,
                     "size": torrent.size,
                     "complete": torrent.is_complete,
                 }
@@ -1106,6 +1112,7 @@ def _run_init(args: argparse.Namespace) -> int:
         live=args.live,
         notion_client=notion_client,
         qbit_client=qbit_client,
+        qbit_mount=args.qbit_mount,
     )
     report.errors.extend(build_errors)
     _emit(report.to_dict())
@@ -1461,7 +1468,7 @@ def _run_deploy_finalize(args: argparse.Namespace) -> int:
     state = _require_job(job_path)
     evidence = inspect_deploy_state(args.candidate_root, args.destination_root, job_data=state)
     gate_passed = (
-        evidence["state"] in ("promoted", "promoted_pure_add")
+        evidence["state"] in ("promoted", "promoted_pure_add", "promoted_unrecorded")
         and job.STAGE_RANKS[state["stage"]] >= job.STAGE_RANKS["verify"]
         and state.get("verify_status") == "passed"
     )
@@ -1475,7 +1482,15 @@ def _run_deploy_finalize(args: argparse.Namespace) -> int:
     if args.dry_run or not gate_passed:
         _emit_job(payload, job_path)
         return 0 if gate_passed else 1
-    job.set_stage(job_path, "done")
+    if evidence["state"] == "promoted_unrecorded":
+        job.update(
+            job_path,
+            destination_root=str(args.destination_root),
+            stage=_stage_at_least(state["stage"], "done"),
+        )
+        _record_history(job_path, "deploy_new", f"promoted into {args.destination_root}")
+    else:
+        job.set_stage(job_path, "done")
     payload["stage"] = "done"
     _record_history(job_path, "deploy_finalize", f"finalized {args.destination_root}")
     _emit_job(payload, job_path)
@@ -1507,7 +1522,7 @@ def _run_inventory(args: argparse.Namespace) -> int:
 
 def _run_nfo(args: argparse.Namespace) -> int:
     job_path: Path = args.job
-    _require_job(job_path)
+    state = _require_job(job_path)
     episode_map = load(args.mapping)
     result = generate_mapped_episode_nfos(
         args.candidate_root,
@@ -1515,21 +1530,29 @@ def _run_nfo(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         force=args.force,
     )
+    rewritten = bool(result.created or result.updated)
+    stale_verify = rewritten and state.get("verify_status") == "passed"
     payload: dict[str, Any] = {
         "created": _path_list(result.created),
         "updated": _path_list(result.updated),
         "skipped": _path_list(result.skipped),
         "errors": result.errors,
     }
+    if stale_verify:
+        payload["messages"] = ["NFO rewritten — re-verify required before deploy"]
+        if args.dry_run:
+            payload["planned"] = {"clear_verify_status": True}
     _emit_job(payload, job_path)
     if result.errors:
         return 1
     if not args.dry_run:
-        job.update(
-            job_path,
-            nfo_status="complete",
-            episode_map_path=str(args.mapping.resolve()),
-        )
+        fields: dict[str, Any] = {
+            "nfo_status": "complete",
+            "episode_map_path": str(args.mapping.resolve()),
+        }
+        if stale_verify:
+            fields["verify_status"] = None
+        job.update(job_path, **fields)
         _record_history(
             job_path,
             "nfo",

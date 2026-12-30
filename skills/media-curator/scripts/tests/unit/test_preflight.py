@@ -18,6 +18,7 @@ def _isolated_preflight_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv("MC_RUNTIME_ROOT", raising=False)
     monkeypatch.delenv("MC_ENV_FILE", raising=False)
     monkeypatch.delenv("MC_QBIT_URL", raising=False)
+    monkeypatch.delenv("MC_QBIT_MOUNT", raising=False)
     cwd = tmp_path / "cwd"
     cwd.mkdir()
     monkeypatch.chdir(cwd)
@@ -56,7 +57,9 @@ def test_no_runtime_root(capsys: pytest.CaptureFixture[str]) -> None:
             "the user to write an env file by hand."
         ),
         "ffmpeg": False,
+        "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_mount": False,
         "share_env": False,
         "errors": [],
     }
@@ -149,7 +152,9 @@ def test_runtime_root_missing(
             "task until it exists."
         ),
         "ffmpeg": False,
+        "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_mount": False,
         "share_env": False,
         "errors": [],
     }
@@ -178,7 +183,9 @@ def test_needs_init(
             f"init --runtime-root {root}."
         ),
         "ffmpeg": False,
+        "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_mount": False,
         "share_env": False,
         "errors": [],
     }
@@ -243,7 +250,9 @@ def test_ready(
             "nothing before the user approves."
         ),
         "ffmpeg": False,
+        "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_mount": False,
         "share_env": False,
         "errors": [],
     }
@@ -274,7 +283,7 @@ def test_probe_fields_report_only(
     monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
     monkeypatch.setattr(
         "media_curator.preflight.shutil.which",
-        lambda name: "/usr/bin/ffprobe" if name == "ffprobe" else None,
+        lambda name: f"/usr/bin/{name}" if name in ("ffprobe", "ffmpeg") else None,
     )
 
     code, payload = _run(capsys)
@@ -282,8 +291,67 @@ def test_probe_fields_report_only(
     assert code == 0
     assert payload["state"] == "ready"
     assert payload["ffmpeg"] is True
+    assert payload["ffmpeg_detail"] == "available"
     assert payload["share_env"] is True
     assert payload["qbit_env"] is False
+
+
+@pytest.mark.parametrize(
+    ("present", "missing"),
+    [("ffprobe", "ffmpeg"), ("ffmpeg", "ffprobe")],
+)
+def test_ffmpeg_probe_requires_both_binaries(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    present: str,
+    missing: str,
+) -> None:
+    root = tmp_path / "media"
+    root.mkdir()
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+    monkeypatch.setattr(
+        "media_curator.preflight.shutil.which",
+        lambda name: f"/usr/bin/{name}" if name == present else None,
+    )
+
+    _, payload = _run(capsys)
+
+    assert payload["ffmpeg"] is False
+    assert payload["ffmpeg_detail"] == f"missing: {missing}"
+
+
+def test_qbit_mount_probe_resolves_from_env(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    meta = root / ".media-curator"
+    meta.mkdir(parents=True)
+    (meta / "CONTEXT.md").write_text("# context\n## Environment\n", encoding="utf-8")
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+    monkeypatch.setenv("MC_QBIT_MOUNT", str(tmp_path / "downloads"))
+
+    code, payload = _run(capsys)
+
+    assert code == 0
+    assert payload["qbit_mount"] is True
+    assert payload["state"] == "ready"
+
+
+def test_qbit_mount_probe_resolves_from_share_env(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "media"
+    meta = root / ".media-curator"
+    meta.mkdir(parents=True)
+    (meta / "CONTEXT.md").write_text("# context\n## Environment\n", encoding="utf-8")
+    (meta / ".env").write_text("MC_QBIT_MOUNT=/mnt/downloads\n", encoding="utf-8")
+    monkeypatch.setenv("MC_RUNTIME_ROOT", str(root))
+
+    code, payload = _run(capsys)
+
+    assert code == 0
+    assert payload["qbit_mount"] is True
 
 
 def test_qbit_env_resolvable_from_share_env(

@@ -73,11 +73,21 @@ class SyncReport:
         return asdict(self)
 
 
+MISSING_TORRENT_REASON = "torrent no longer in qBit"
+
+
+def _missing_torrent(entries: list[tuple[dict[str, Any], dict[str, Any] | None]]) -> bool:
+    """Whether an incomplete job has no matching torrent in qBittorrent."""
+    return any(torrent is None and job.get("stage") != "done" for job, torrent in entries)
+
+
 def _aggregate_evidence(entries: list[tuple[dict[str, Any], dict[str, Any] | None]]) -> str:
     """Aggregate torrent evidence for every job bound to one page."""
     if any(
         torrent is not None and torrent.get("state") in _BLOCKING_STATES for _, torrent in entries
     ):
+        return "blocked"
+    if _missing_torrent(entries):
         return "blocked"
     if any(torrent is None or not torrent.get("complete") for _, torrent in entries):
         return "downloading"
@@ -303,6 +313,11 @@ def sync_status(
                 "from": current,
                 "to": target,
             }
+            evidence_entries = (
+                new_entries if current == DONE and new_entries is not None else entries
+            )
+            if target == BLOCKED and _missing_torrent(evidence_entries):
+                write["reason"] = MISSING_TORRENT_REASON
             result.planned.append(write)
             if not dry_run:
                 try:

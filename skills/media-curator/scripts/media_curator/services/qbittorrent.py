@@ -102,6 +102,7 @@ class TorrentStatus:
     completion_on: int
     content_path: str
     size: int
+    save_path: str = ""
 
     @property
     def is_complete(self) -> bool:
@@ -119,6 +120,7 @@ class TorrentStatus:
             completion_on=int(value.get("completion_on", 0)),
             content_path=str(value.get("content_path", "")),
             size=int(value.get("size", 0)),
+            save_path=str(value.get("save_path", "")),
         )
 
 

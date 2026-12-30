@@ -54,6 +54,7 @@ _MC_ENV = (
     "MC_NOTION_TOKEN",
     "MC_NOTION_DATA_SOURCE_ID",
     "MC_RUNTIME_ROOT",
+    "MC_QBIT_MOUNT",
 )
 
 _ISO_TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$")

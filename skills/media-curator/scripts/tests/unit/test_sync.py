@@ -313,7 +313,7 @@ def test_unmatched_notion_row_writes_nothing() -> None:
     assert result.skipped[0]["reason"] == "unmatched_notion"
 
 
-def test_missing_torrent_writes_nothing() -> None:
+def test_missing_torrent_blocks_incomplete_job() -> None:
     client = _FakeNotion()
     report = _report(
         jobs=[_job(torrent_hash="h9")],
@@ -323,7 +323,47 @@ def test_missing_torrent_writes_nothing() -> None:
 
     result = sync_status(report, client)
 
+    assert result.planned == [
+        {
+            "job_id": "c1",
+            "notion_page_id": "p1",
+            "from": "Downloading",
+            "to": "Blocked",
+            "reason": "torrent no longer in qBit",
+        }
+    ]
+    assert [write["to"] for write in result.applied] == ["Blocked"]
+    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Blocked"}}}
+
+
+def test_missing_torrent_on_done_job_is_terminal_skip() -> None:
+    client = _FakeNotion()
+    report = _report(
+        jobs=[_job(stage="done", verify_status="passed", torrent_hash="h9")],
+        rows=[_row(status="Done")],
+        torrents=[_torrent()],
+    )
+
+    result = sync_status(report, client)
+
     assert result.planned == []
+    assert client.updates == []
+    assert result.skipped[0]["reason"] == "terminal"
+
+
+def test_missing_torrent_dry_run_plans_blocked_write() -> None:
+    client = _FakeNotion()
+    report = _report(
+        jobs=[_job(torrent_hash="h9")],
+        rows=[_row(status="Downloading")],
+        torrents=[],
+    )
+
+    result = sync_status(report, client, dry_run=True)
+
+    assert [write["to"] for write in result.planned] == ["Blocked"]
+    assert result.planned[0]["reason"] == "torrent no longer in qBit"
+    assert result.applied == []
     assert client.updates == []
 
 

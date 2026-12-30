@@ -624,6 +624,27 @@ def test_inspect_deploy_state_destination_without_history_is_ambiguous(tmp_path:
     )
 
 
+def test_inspect_deploy_state_promoted_unrecorded_when_gates_pass(tmp_path: Path) -> None:
+    """Destination present, candidate gone, no history but verify passed is unrecorded."""
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    destination.mkdir()
+    job_data = {"stage": "verify", "verify_status": "passed"}
+
+    evidence = inspect_deploy_state(candidate, destination, job_data=job_data)
+
+    assert evidence["state"] == "promoted_unrecorded"
+
+
+def test_inspect_deploy_state_without_verify_stays_ambiguous(tmp_path: Path) -> None:
+    candidate = tmp_path / "candidate"
+    destination = tmp_path / "destination"
+    destination.mkdir()
+    job_data = {"stage": "verify", "verify_status": None}
+
+    assert inspect_deploy_state(candidate, destination, job_data=job_data)["state"] == "ambiguous"
+
+
 def test_inspect_deploy_state_field_pure_add_with_mixed_path_form(
     tmp_path: Path,
 ) -> None:

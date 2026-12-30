@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from media_curator import job as job_state
+
 ARTWORK_STEMS = frozenset({"poster", "fanart", "backdrop", "logo", "clearlogo", "folder", "thumb"})
 IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 PURE_ADD_NOTE = "pure add, no backup"
@@ -450,15 +452,15 @@ def _same_or_nested_path(left: str, right: str) -> bool:
     )
 
 
-def _history_references_pure_add(job_data: dict[str, Any], destination: Path) -> bool:
-    """Whether the job history records a pure add for this destination."""
+def _history_references_task(job_data: dict[str, Any], destination: Path, task: str) -> bool:
+    """Whether the job history records ``task`` for this destination."""
     entries = job_data.get("history")
     if not isinstance(entries, list):
         return False
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        if entry.get("task") != "deploy_replace_pure_add":
+        if entry.get("task") != task:
             continue
         detail = entry.get("detail")
         if not isinstance(detail, str):
@@ -469,6 +471,11 @@ def _history_references_pure_add(job_data: dict[str, Any], destination: Path) ->
         if recorded and _same_or_nested_path(recorded, str(destination)):
             return True
     return False
+
+
+def _history_references_pure_add(job_data: dict[str, Any], destination: Path) -> bool:
+    """Whether the job history records a pure add for this destination."""
+    return _history_references_task(job_data, destination, "deploy_replace_pure_add")
 
 
 def inspect_deploy_state(
@@ -490,9 +497,18 @@ def inspect_deploy_state(
     backups = _backups_for(destination)
     backup_exists = bool(backups)
     pure_add_history = _history_references_pure_add(job_data, destination)
+    deploy_new_history = _history_references_task(job_data, destination, "deploy_new")
+    gate_fields_ok = (
+        job_state.STAGE_RANKS.get(str(job_data.get("stage")), -1) >= job_state.STAGE_RANKS["verify"]
+        and job_data.get("verify_status") == "passed"
+    )
 
     if destination_exists and not backup_exists and pure_add_history:
         state = "promoted_pure_add"
+    elif destination_exists and not candidate_exists and not backup_exists and deploy_new_history:
+        state = "promoted"
+    elif destination_exists and not candidate_exists and not backup_exists and gate_fields_ok:
+        state = "promoted_unrecorded"
     elif candidate_exists and destination_exists:
         state = "intact"
     elif candidate_exists and not destination_exists and backup_exists:
