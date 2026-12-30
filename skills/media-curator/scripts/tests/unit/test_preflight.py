@@ -59,7 +59,9 @@ def test_no_runtime_root(capsys: pytest.CaptureFixture[str]) -> None:
         "ffmpeg": False,
         "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_env_source": None,
         "qbit_mount": False,
+        "qbit_mount_source": None,
         "share_env": False,
         "errors": [],
     }
@@ -154,7 +156,9 @@ def test_runtime_root_missing(
         "ffmpeg": False,
         "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_env_source": None,
         "qbit_mount": False,
+        "qbit_mount_source": None,
         "share_env": False,
         "errors": [],
     }
@@ -185,7 +189,9 @@ def test_needs_init(
         "ffmpeg": False,
         "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_env_source": None,
         "qbit_mount": False,
+        "qbit_mount_source": None,
         "share_env": False,
         "errors": [],
     }
@@ -252,7 +258,9 @@ def test_ready(
         "ffmpeg": False,
         "ffmpeg_detail": "missing: ffprobe, ffmpeg",
         "qbit_env": False,
+        "qbit_env_source": None,
         "qbit_mount": False,
+        "qbit_mount_source": None,
         "share_env": False,
         "errors": [],
     }
@@ -335,6 +343,7 @@ def test_qbit_mount_probe_resolves_from_env(
 
     assert code == 0
     assert payload["qbit_mount"] is True
+    assert payload["qbit_mount_source"] == "environment"
     assert payload["state"] == "ready"
 
 
@@ -352,6 +361,7 @@ def test_qbit_mount_probe_resolves_from_share_env(
 
     assert code == 0
     assert payload["qbit_mount"] is True
+    assert payload["qbit_mount_source"] == "share env"
 
 
 def test_qbit_env_resolvable_from_share_env(
@@ -368,6 +378,7 @@ def test_qbit_env_resolvable_from_share_env(
     assert code == 1
     assert payload["state"] == "needs_context"
     assert payload["qbit_env"] is True
+    assert payload["qbit_env_source"] == "share env"
     assert payload["share_env"] is True
 
 

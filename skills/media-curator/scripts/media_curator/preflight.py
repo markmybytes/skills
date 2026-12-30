@@ -86,28 +86,28 @@ def _readable_file(path: Path) -> bool:
     return True
 
 
-def _resolve_env_value(name: str, runtime_root: str | None) -> str | None:
-    """Resolve an env value through the shared precedence without mutating env."""
+def _resolve_env_source(name: str, runtime_root: str | None) -> str | None:
+    """Resolve an env key through the shared precedence, returning its source."""
     env_value = os.environ.get(name)
     if env_value:
-        return env_value
+        return "environment"
     env_file = os.environ.get("MC_ENV_FILE")
     if env_file:
         from_file = _named_env_value(Path(env_file), name)
         if from_file:
-            return from_file
+            return "MC_ENV_FILE"
     value = _named_env_value(Path(".env"), name)
     if value:
-        return value
+        return "cwd .env"
     home_env = init_mod.home_env_path()
     if home_env is not None:
         value = _named_env_value(home_env, name)
         if value:
-            return value
+            return "home env"
     if runtime_root is not None:
         value = _named_env_value(Path(runtime_root) / ".media-curator" / ".env", name)
         if value:
-            return value
+            return "share env"
     return None
 
 
@@ -130,11 +130,15 @@ def _ffmpeg_probe() -> tuple[bool, str]:
 def _probe_fields(runtime_root: str | None) -> dict[str, Any]:
     share_path = Path(runtime_root) / ".media-curator" / ".env" if runtime_root else None
     ffmpeg_ok, ffmpeg_detail = _ffmpeg_probe()
+    qbit_source = _resolve_env_source("MC_QBIT_URL", runtime_root)
+    mount_source = _resolve_env_source("MC_QBIT_MOUNT", runtime_root)
     return {
         "ffmpeg": ffmpeg_ok,
         "ffmpeg_detail": ffmpeg_detail,
-        "qbit_env": _resolve_env_value("MC_QBIT_URL", runtime_root) is not None,
-        "qbit_mount": _resolve_env_value("MC_QBIT_MOUNT", runtime_root) is not None,
+        "qbit_env": qbit_source is not None,
+        "qbit_env_source": qbit_source,
+        "qbit_mount": mount_source is not None,
+        "qbit_mount_source": mount_source,
         "share_env": share_path is not None and _readable_file(share_path),
     }
 

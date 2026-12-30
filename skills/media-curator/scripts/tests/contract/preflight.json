@@ -8,7 +8,9 @@
   "ffmpeg": false,
   "ffmpeg_detail": "missing: ffprobe, ffmpeg",
   "qbit_env": false,
+  "qbit_env_source": null,
   "qbit_mount": false,
+  "qbit_mount_source": null,
   "share_env": false,
   "errors": []
 }

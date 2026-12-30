@@ -60,8 +60,9 @@ under the runtime data root.
 | `needs_context` | `CONTEXT.md` is missing or still has `STATUS: template` | Fill CONTEXT.md through the interview, then `context init` |
 | `ready` | Setup is complete | Report the observed state and suggest one next step |
 
-Probe fields are report-only and never fail a run: `ffmpeg`, `qbit_env`,
-`share_env`, `qbit_mount`.
+Probe fields are report-only and never fail a run: `ffmpeg`, `qbit_env`
+(with `qbit_env_source`: environment / MC_ENV_FILE / cwd .env / home env /
+share env), `share_env`, `qbit_mount` (with `qbit_mount_source`).
 
 `init --live` queries Notion and qBittorrent. It is the live verification
 after CONTEXT setup: compare the mapped `library_root/<Destination value>` entries
@@ -86,7 +87,7 @@ the home env file as `MC_QBIT_MOUNT`, seeded by `init --qbit-mount`.
 | Env vars | Report `MC_NOTION_TOKEN`, `MC_NOTION_DATA_SOURCE_ID`, `MC_QBIT_URL` presence. Report `MC_RUNTIME_ROOT` and `MC_QBIT_MOUNT` source. | Missing vars mean the share file lacks values on this host. Point the user at the file and line for each missing key. Never invent values and never accept secrets in chat. |
 | Env files | Seed the home file (`MC_RUNTIME_ROOT` line, plus `MC_QBIT_MOUNT` with `--qbit-mount`) and the share file (secret placeholders) when absent. Never overwrite. Report every env file found, seeded paths, and mismatches. | After seeding, point the user at the share file and the line for each secret key. The user hand-edits them there. Never invent values. Re-run init to verify. |
 | Live ping (`--live`) | Query Notion (1 page) and qBit (torrent list). Report ok or the error text. | Interpret: 401 = bad token. DNS failure = wrong host. Refused = service down. Report to the user. Do not retry blindly. |
-| Preflight probes | Report-only: ffmpeg availability, qBit env presence, share env readability, `qbit_mount` presence. Never an error. | Read the report once. Share env unreadable or qBit env absent means setup is incomplete. Point the user at the file. |
+| Preflight probes | Report-only: ffmpeg availability, qBit env presence with its source, share env readability, `qbit_mount` presence with its source. Never an error. | Read the report once. Share env unreadable or qBit env absent means setup is incomplete. Point the user at the file. |
 | ffmpeg | Report presence only. Never an error. | If absent: fine for v1 (probe/frames degrade). Say so once. |
 | CONTEXT.md | Copy the packaged skeleton when absent. `context init` writes it after the interview and refuses when already filled. | Run the one-time interview (below), then write the file with `context init`. Use `--note` for later additions. |
 
