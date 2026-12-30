@@ -41,7 +41,7 @@ References load on demand:
 - `references/workflow.md` — flow behavior: status↔stage↔task table,
   services, deploy semantics, next-step suggestions.
 - `references/analysis.md` — judgment knowledge: numbering schemes, junk
-  vocabulary, specials ladder, case matrix M01–M20.
+  vocabulary, specials ladder, case matrix M01–M22.
 - `references/presentation.md` — how the agent shapes every user-facing
   report and question. Follow it for every turn that shows the user
   anything.
