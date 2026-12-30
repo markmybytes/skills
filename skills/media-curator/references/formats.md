@@ -97,9 +97,9 @@ complete.
 ### Notion row fields
 
 Row fields: `名稱` (title), `Destination` (select), `季度` (number), `發佈年份`
-(number), `TMDB ID` (number), `狀態` (select), `Torrent 名稱` (text), and `備注`
+(number), `TMDB ID` (number), `狀態` (select), `Torrent Name` (text), and `備注`
 (rich text). The database has no `Context` or `Torrent 檔案` property.
-`Torrent 名稱` is append-only. `task sync` appends one line per bound torrent
+`Torrent Name` is append-only. `task sync` appends one line per bound torrent
 from the job's `qbit_name`. Existing lines are never rewritten. Split-season
 torrents from different release groups all have one line each.
 
@@ -197,7 +197,7 @@ Multi-torrent row: one row may carry several torrents (split season). Bind one
 job per torrent with a distinct `--job-suffix`. `task sync` aggregates evidence
 per page: any error → `Blocked`, else any in-progress → `Downloading`, all
 complete → `Downloaded`. `task sync` appends one line per bound torrent to
-`Torrent 名稱`. One torrent matching several rows is a stop condition.
+`Torrent Name`. One torrent matching several rows is a stop condition.
 
 Torrent archive: `qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use

@@ -23,7 +23,7 @@ terminal, so a torrent that finishes later recovers to ``Downloaded``. A
 ``broken`` torrent never triggers ``Blocked``. Mismatches reported by
 :mod:`media_curator.status` are carried through for review but never written.
 
-After the status write path, matched rows also ensure the ``Torrent 名稱``
+After the status write path, matched rows also ensure the ``Torrent Name``
 rich-text property carries each bound job's ``qbit_name``: existing lines are
 never rewritten, a missing name is appended as one new line. A failure there
 lands in ``errors`` and leaves the status write standing.
@@ -49,7 +49,7 @@ DOWNLOADING = "Downloading"
 DOWNLOADED = "Downloaded"
 BLOCKED = "Blocked"
 DONE = "Done"
-TORRENT_NAME_PROPERTY = "Torrent 名稱"
+TORRENT_NAME_PROPERTY = "Torrent Name"
 
 _DOWNLOAD_PENDING = frozenset({PENDING_DOWNLOAD, DOWNLOADING})
 _REDOWNLOADABLE = _DOWNLOAD_PENDING | {BLOCKED}

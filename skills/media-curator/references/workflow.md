@@ -39,7 +39,7 @@ and `待配對`. No task writes them — leave them in place.
   rename failure — NEVER writes Notion `Blocked`. Filesystem failures,
   partial-download facts, and blocked evidence are report-only. Report them to
   the user and derive facts from qBit or job state on demand. Write no Notion
-  property beyond statuses and `Torrent 名稱`.
+  property beyond statuses and `Torrent Name`.
 - `task sync` writes `Done` only when the stage is `done` and verification
   passed. `Blocked` clears on fresh qBittorrent evidence. `task sync` applies
   the applicable evidence transition.
@@ -54,10 +54,10 @@ and `待配對`. No task writes them — leave them in place.
   job per torrent with a distinct `--job-suffix`. `task sync` aggregates evidence
   per page: any error → `Blocked`, else any in-progress → `Downloading`, all
   complete → `Downloaded`. `task sync` appends one line per bound torrent to
-  `Torrent 名稱` from the job's torrent name. Existing lines are never
+  `Torrent Name` from the job's torrent name. Existing lines are never
   rewritten. `task sync` records every release group on a split-season row.
   One torrent matching several rows is a stop condition.
-- `Torrent 名稱` is append-only. The agent never writes it. The `.torrent`
+- `Torrent Name` is append-only. The agent never writes it. The `.torrent`
   archive copy at
   `<runtime_root>/.media-curator/torrents/<hash12>.torrent` is the only torrent
   history location. The database has no `Context` or `Torrent 檔案` property.
@@ -168,13 +168,13 @@ The client retries 429 and 5xx responses 3 times with exponential backoff.
 | `季度` | Number | Series season. Blank for movies |
 | `發佈年份` | Number | Season release year for TV, movie release year for movies. Blank when unknown. Not `series.year` |
 | `狀態` | Select | `Pending`, `Todo`, `Downloading`, `Downloaded`, `Organizing`, `Verifying`, `Done`, `Blocked` |
-| `Torrent 名稱` | Text | Append-only torrent names, one per bound torrent. `task sync` writes it |
+| `Torrent Name` | Text | Append-only torrent names, one per bound torrent. `task sync` writes it |
 | `TMDB ID` | Number | Show id for series, movie id for movies. Never a season or episode id. Blank when ambiguous |
 | `備注` | Rich text | User-owned notes |
 
 `名稱`, `Destination`, `季度`, `發佈年份`, `TMDB ID`, and `備注` are user-owned.
 Only `task sync` (evidence) and `notion set-status` (judgment) write `狀態`.
-Only `task sync` writes `Torrent 名稱`, append-only. Existing lines are never
+Only `task sync` writes `Torrent Name`, append-only. Existing lines are never
 rewritten. The database has no `Context` or `Torrent 檔案` property.
 
 | Command | Endpoint | Writes |
@@ -182,7 +182,7 @@ rewritten. The database has no `Context` or `Torrent 檔案` property.
 | `notion list [--status <狀態>] [--destination <value>] [--limit N]` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
 | `notion set-status <page-id> Downloading\|Organizing\|Verifying` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
 | `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row after dry-run + approval. Defaults `狀態` to `Todo` |
-| `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select and `Torrent 名稱` rich text | evidence status, append-only torrent names |
+| `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select and `Torrent Name` rich text | evidence status, append-only torrent names |
 
 `task sync` safe transitions:
 
@@ -195,7 +195,7 @@ rewritten. The database has no `Context` or `Torrent 檔案` property.
 | `Done` + NEW hash job | Re-open to `Downloaded` when the new torrent is complete, else `Downloading`. Append the re-open record to the new job history |
 | Missing row or torrent | Zero matches: ask the user for Destination, release year, and TMDB id, then propose row creation. Multiple matches: ask, stop. Never create a row silently |
 | Notion `Done` | Never overwritten without a new hash job. A re-open writes only the new job history |
-| Bound job `qbit_name` | Append each missing name as one new line in `Torrent 名稱`. Never rewrite existing lines |
+| Bound job `qbit_name` | Append each missing name as one new line in `Torrent Name`. Never rewrite existing lines |
 
 ### Manual scraper and Jellyfin
 

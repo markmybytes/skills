@@ -103,7 +103,7 @@ approval. `notion list` fetches all pages by default. It reports
 `limited: true` only when an explicit `--limit` stops pagination. `limited:
 true` is a hard stop for every consumer. The client retries 429 and 5xx
 responses 3 times with exponential backoff. `task sync` appends one line per
-bound torrent to `Torrent 名稱`. Existing lines never change. The database has
+bound torrent to `Torrent Name`. Existing lines never change. The database has
 no `Context` or `Torrent 檔案` property. The CLI reports a torrent with no
 matching row and matches it on normalized title + season against candidate
 rows. It stops on zero or multiple matches and never creates rows silently.
@@ -167,7 +167,7 @@ the only torrent history location.
 `task sync` on a multi-torrent row aggregates evidence per page: any error →
 `Blocked`, else any in-progress → `Downloading`, all complete → `Downloaded`.
 Bind one job per torrent with `--job-suffix`. `task sync` appends one line per
-bound torrent to `Torrent 名稱`. Existing lines never change. One torrent
+bound torrent to `Torrent Name`. Existing lines never change. One torrent
 matching several rows is a stop.
 
 `task deploy merge` adds the files the existing season lacks for a split-season

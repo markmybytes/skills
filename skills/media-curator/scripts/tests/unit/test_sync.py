@@ -36,12 +36,12 @@ class _FakeNotion:
         if page_id in self.fail_get_pages:
             raise NotionError(f"read denied {page_id}")
         items = [{"plain_text": self.torrent_names}] if self.torrent_names else []
-        return {"id": page_id, "properties": {"Torrent 名稱": {"rich_text": items}}}
+        return {"id": page_id, "properties": {"Torrent Name": {"rich_text": items}}}
 
     def update_page_properties(self, page_id: str, properties: dict[str, Any]) -> dict[str, Any]:
         if page_id in self.fail_pages:
             raise NotionError(f"denied {page_id}")
-        if page_id in self.fail_torrent_pages and "Torrent 名稱" in properties:
+        if page_id in self.fail_torrent_pages and "Torrent Name" in properties:
             raise NotionError(f"torrent name denied {page_id}")
         self.updates.append({"page_id": page_id, "properties": properties})
         return {"id": page_id}
@@ -377,7 +377,7 @@ def test_sync_fills_torrent_name_from_job_qbit_name() -> None:
 
     assert result.errors == []
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
-    assert client.updates[1]["properties"] == {"Torrent 名稱": rich_text("Release One")}
+    assert client.updates[1]["properties"] == {"Torrent Name": rich_text("Release One")}
 
 
 def test_sync_appends_second_job_torrent_name_without_rewriting() -> None:
@@ -394,7 +394,7 @@ def test_sync_appends_second_job_torrent_name_without_rewriting() -> None:
     assert client.updates == [
         {
             "page_id": "p1",
-            "properties": {"Torrent 名稱": rich_text("Release One\nRelease Two")},
+            "properties": {"Torrent Name": rich_text("Release One\nRelease Two")},
         }
     ]
 
@@ -429,7 +429,7 @@ def test_sync_torrent_name_failure_keeps_status_write(failure: str) -> None:
 
     assert [write["to"] for write in result.applied] == ["Downloaded"]
     assert len(result.errors) == 1
-    assert "Torrent 名稱" in result.errors[0]
+    assert "Torrent Name" in result.errors[0]
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
     assert len(client.updates) == 1
 
@@ -570,7 +570,7 @@ def test_release_reopen_incomplete_marks_downloading_and_records_history(
     ]
     assert result.applied == result.planned
     assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloading"}}}
-    assert client.updates[1]["properties"] == {"Torrent 名稱": rich_text("Release Two")}
+    assert client.updates[1]["properties"] == {"Torrent Name": rich_text("Release Two")}
     history = job_state.load(new_path)["history"]
     assert history[-1]["task"] == "row_reopened"
     assert history[-1]["detail"] == (
@@ -751,7 +751,7 @@ def test_multi_job_page_reopen_records_history_for_every_new_job(tmp_path: Path)
 
     assert result.errors == []
     assert [write["to"] for write in result.applied] == ["Downloading"]
-    assert client.updates[1]["properties"] == {"Torrent 名稱": rich_text("Part One\nPart Two")}
+    assert client.updates[1]["properties"] == {"Torrent Name": rich_text("Part One\nPart Two")}
     history1 = job_state.load(n1_path)["history"]
     history2 = job_state.load(n2_path)["history"]
     assert h1[:12] in history1[-1]["detail"]

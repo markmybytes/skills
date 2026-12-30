@@ -195,7 +195,7 @@ task deploy finalize --job <job.json> --candidate-root <item> \
 Command facts the help does not carry:
 
 - `task sync` is the only writer of the evidence statuses `Downloaded`,
-  `Done`, `Blocked`. It appends `Torrent 名稱` lines: one line per bound
+  `Done`, `Blocked`. It appends `Torrent Name` lines: one line per bound
   torrent, from the job's torrent name. Existing lines are never
   rewritten. `notion set-status` writes only the judgment statuses
   `Downloading`, `Organizing`, `Verifying` — automatically at the points
