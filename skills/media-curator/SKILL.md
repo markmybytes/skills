@@ -75,11 +75,15 @@ Collect only missing values:
 - Requested task: `sync`, `stage`, `organize`, `nfo`, `verify`, `deploy`,
   or "process completed releases".
 - `source_path`: the release path this host can open. `qbittorrent list`
-  returns each torrent's `content_path` and `save_path`. The per-host
-  mount is `qbit_mount` in `~/.config/media-curator/config.json`. Compose
-  `source_path = qbit_mount + (content_path − save_path)`. Never copy
-  the composed absolute path into any shared file. Job state stores it
-  once at bind, tied to this host.
+  returns each torrent's `content_path` and `save_path`. From
+  `~/.config/media-curator/config.json`, compose
+  `source_path = qbit_mount + (content_path − qbit_root)`. `qbit_root` is
+  the qBit-side download root (`/downloads`). Never strip `save_path` —
+  it is per-category (`/downloads/bd`) and drops the subfolder. Stop and
+  report a torrent whose `content_path` does not start with `qbit_root`:
+  it lives outside the mapped root. Never copy the composed
+  absolute path into any shared file. Job state stores it once at bind,
+  tied to this host.
 - `library_root`: single library root. The destination folder is
   `<runtime_root>/<Destination value>` — one rule, derived. The folder
   name is the `Destination` value itself. A missing destination folder is
@@ -96,10 +100,11 @@ Collect only missing values:
 Env and config files never live inside the skill package — upgrades
 replace the package. Recommended default: place `.media-curator/`
 (runtime data) under the library root — the media share root. `init`
-seeds both homes when absent and never overwrites. The per-host config
-`~/.config/media-curator/config.json` is JSON with exactly two keys:
-`runtime_root` (this host's mount of the share root) and `qbit_mount`
-(this host's mount of the qBit download root). No environment variable
+seeds both homes when absent. It never overwrites. The per-host config
+`~/.config/media-curator/config.json` is JSON with three keys.
+`runtime_root`: this host's mount of the share root. `qbit_root`: the
+qBit-side download root (e.g. `/downloads`). `qbit_mount`: this host's
+mount of that root. No environment variable
 overrides them. The `--runtime-root` flag overrides at invocation only.
 The shared file `<runtime_root>/.media-curator/.env` holds secrets and
 endpoints only. It never holds per-host paths. Secrets never flow
@@ -247,10 +252,12 @@ Command facts the help does not carry:
 0. **Set up (once per host).** `init --runtime-root` seeds the runtime
    tree. The user hand-edits secrets in the share env file. The agent
    points at file and line. Secrets never flow through chat. Ask for
-   BOTH paths in ONE turn: this host's share-root mount (new or
-   existing runtime root) and this host's qBit download root mount.
-   Seed both with one command:
-   `init --runtime-root <path> --qbit-mount <path>`. `context init`
+   THREE path facts in ONE turn. First: this host's share-root mount
+   (new or existing runtime root). Second: the qBit-side download root
+   (e.g. `/downloads`). Third: this host's mount of it. Seed all with
+   one command:
+   `init --runtime-root <path> --qbit-root <path> --qbit-mount <path>`.
+   `context init`
    writes the CONTEXT.md skeleton. When preflight reports
    `config.missing`, ask for the missing items before any task —
    missing secrets or mounts never stall mid-chain. This is the only
@@ -302,8 +309,8 @@ schema: `references/formats.md` (§Subtitles).
 - Multiple or zero Notion matches for a torrent.
 - qBit torrent is incomplete or errored, or no longer in qBit.
 - A duplicate torrent matching a row that already holds a bound job.
-- Missing path mapping (`qbit_mount` unset in config.json, or
-  `content_path` cannot compose with `save_path`).
+- Missing path mapping (`qbit_root` or `qbit_mount` unset in
+  config.json, or `content_path` outside `qbit_root`).
 - A video under staging with no episode-map entry.
 - A target show found in more than one library root.
 - Ambiguous episode or special mapping that survived the research ladder.

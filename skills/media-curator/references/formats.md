@@ -20,7 +20,8 @@ services, deploy) live in `workflow.md`.
 | `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<runtime_root>/.media-curator/staging/<job_id>/`. |
 | `destination path` | Destination library folder for a release: `<runtime_root>/<Destination value>`. `<Destination value>` is the Notion `Destination` value, a folder name under `runtime_root`. When the folder does not exist, stop and report. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
-| `qbit_mount` | Per-host qBit download root from `~/.config/media-curator/config.json`, seeded by `init --qbit-mount` and never overwritten. The qBit-side root arrives per torrent from the qBittorrent API (`save_path`). `context init` writes no qBit line. Compose `source_path = qbit_mount + content_path − save_path`. The qBit-side path never enters job state. |
+| `qbit_root` | The qBit-side download root (for example `/downloads`): qBit's own view, not a host path. Lives in `~/.config/media-curator/config.json`, seeded by `init --qbit-root` and never overwritten. |
+| `qbit_mount` | This host's mount of `qbit_root` (for example `//192.168.5.6/qbittorrent`), from `~/.config/media-curator/config.json`, seeded by `init --qbit-mount` and never overwritten. `context init` writes no qBit line. Compose `source_path = qbit_mount + (content_path − qbit_root)`. The qBit-side path never enters job state. |
 | `organize_output_root` | Series candidate area. The CLI creates the series directory under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `movie_output_root` | Movie candidate area. Organize writes `<movie_output_root>/<movie folder>` under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
 | `candidate_root` | Actual item directory after organize: `<organize_output_root>/<series dir>` for series, or `<movie_output_root>/<movie folder>` for movies. Deploy consumes this path. |
@@ -35,7 +36,7 @@ job.json           <runtime_root>/.media-curator/jobs/<job_id>.json
 
 staging_root       <runtime_root>/.media-curator/staging/<job_id>/  # derived default
 archive            <runtime_root>/.media-curator/torrents/<hash12>.torrent
-source_path        <qbit_mount> + content_path − save_path  # opened by the CLI on this host
+source_path        <qbit_mount> + (content_path − qbit_root)  # opened by the CLI on this host
 
 series candidate   <organize_output_root>/<series dir>
 movie candidate    <movie_output_root>/<movie folder>
@@ -44,14 +45,14 @@ deploy replace     candidate_root -> target_root
 deploy merge       candidate_root/<Season NN> -> target_root/<Season NN>  # missing files only
 ```
 
-Per-host facts (`runtime_root`, `qbit_mount`) live in
+Per-host facts (`runtime_root`, `qbit_root`, `qbit_mount`) live in
 `~/.config/media-curator/config.json`:
 
 ```json
-{"runtime_root": "<this host's mount of the share root>", "qbit_mount": "<this host's mount of the qBit download root>"}
+{"runtime_root": "<this host's mount of the share root>", "qbit_root": "<qBit-side download root>", "qbit_mount": "<this host's mount of that root>"}
 ```
 
-Two keys only, no comments. Secrets live in the real environment or
+Three keys only, no comments. Secrets live in the real environment or
 the share env `<runtime_root>/.media-curator/.env`. Load order: real
 environment > share env. `--runtime-root` overrides the config value at
 invocation (`runtime_root_source`: `flag` or `config`). No environment
@@ -98,22 +99,27 @@ The dry-run reports `{move, skip_same_size, collision}`, collision paths, and
 
 `qbittorrent list` returns each torrent's `content_path` and `save_path`. Those
 values are qBit's own view of the release. They are live qBit evidence: not job
-fields, not config paths, and never persisted. The agent composes this host's
-`source_path` before any file operation:
+fields, not config paths, and never persisted. `save_path` stays in the payload
+as evidence only. The agent composes this host's `source_path` before any file
+operation:
 
 ```text
-composition:       qbit_mount + content_path − save_path
-qbit_mount:        Z:/Downloads
-save_path:         /downloads/
-content_path:      /downloads/Show [Group]/
-CLI/SMB view:      Z:/Downloads/Show [Group]/
---source-path      Z:/Downloads/Show [Group]/
+composition:       qbit_mount + (content_path − qbit_root)
+content_path:      /downloads/bd/[Group] Show
+qbit_root:         /downloads
+qbit_mount:        //192.168.5.6/qbittorrent
+CLI/SMB view:      //192.168.5.6/qbittorrent/bd/[Group] Show
+--source-path      //192.168.5.6/qbittorrent/bd/[Group] Show
 ```
 
-Drop the `save_path` prefix from `content_path`, then prepend `qbit_mount`.
-`qbit_mount` lives in `config.json` and `init --qbit-mount` seeds it.
-The two views may be the same string when both hosts share one path, but neither
-implies the other. Only `source_path` reaches file operations.
+Strip the `qbit_root` prefix from `content_path`, then prepend `qbit_mount`.
+Why not `save_path`: `save_path` is per-category (`/downloads/bd`), so stripping
+it drops the subfolder and yields a wrong host path. A torrent whose
+`content_path` does not start with `qbit_root` sits outside the mapped root
+— stop and report (it belongs to a category on another path). `qbit_root` and
+`qbit_mount` live in `config.json`. `init --qbit-root` and `init --qbit-mount`
+seed them. The two views may be the same string when both hosts share one path,
+but neither implies the other. Only `source_path` reaches file operations.
 
 ### Notion list output
 

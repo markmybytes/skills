@@ -171,11 +171,15 @@ def _config_missing(share_text: str | None, share_unreadable: bool) -> list[str]
             if share_unreadable:
                 item += ": share env unreadable"
             missing.append(item)
-    mount_value = config_mod.load_config().get("qbit_mount")
+    loaded = config_mod.load_config()
+    mount_value = loaded.get("qbit_mount")
     if not isinstance(mount_value, str) or not mount_value:
         missing.append("qbit_mount (config.json)")
     elif not Path(mount_value).expanduser().is_dir():
         missing.append(f"qbit_mount (config.json): not a directory: {mount_value}")
+    qbit_root = loaded.get("qbit_root")
+    if not isinstance(qbit_root, str) or not qbit_root:
+        missing.append("qbit_root (config.json)")
     return missing
 
 

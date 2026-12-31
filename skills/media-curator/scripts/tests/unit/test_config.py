@@ -61,6 +61,19 @@ def test_config_load_normalizes_path_values(
     assert config.runtime_root_from(None) == ("//192.168.5.6/media", "config")
 
 
+def test_config_qbit_root_only_strips_trailing_separators(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = tmp_path / "config.json"
+    file.write_text(json.dumps({"qbit_root": "/downloads/"}), encoding="utf-8")
+    monkeypatch.setattr(config, "config_path", lambda: file)
+    assert config.load_config() == {"qbit_root": "/downloads"}
+    file.write_text(json.dumps({"qbit_root": "\\qbit\\downloads\\"}), encoding="utf-8")
+    assert config.load_config() == {"qbit_root": "\\qbit\\downloads"}
+    file.write_text(json.dumps({"qbit_root": "/"}), encoding="utf-8")
+    assert config.load_config() == {"qbit_root": "/"}
+
+
 def test_runtime_root_from_flag_normalizes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "config_path", lambda: tmp_path / "absent.json")
     assert config.runtime_root_from(Path("\\192.168.5.6\\media")) == (

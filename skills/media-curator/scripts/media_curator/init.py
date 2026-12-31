@@ -131,10 +131,11 @@ def _env_file_value(text: str, name: str) -> str | None:
 def _seed_config(
     resolved_root: Path,
     qbit_mount: Path | None,
+    qbit_root: str | None,
     checks: list[dict[str, Any]],
     errors: list[str],
 ) -> None:
-    """Seed config.json with runtime_root and qbit_mount; never overwrite an existing key."""
+    """Seed config.json with runtime_root, qbit_mount, qbit_root; never overwrite."""
     path = config.config_path()
     if path is None:
         checks.append(
@@ -143,15 +144,22 @@ def _seed_config(
         checks.append(
             _check("qbit_mount", False, "home directory could not be resolved; not seeded")
         )
+        checks.append(
+            _check("qbit_root", False, "home directory could not be resolved; not seeded")
+        )
         return
     data, read_error = config.read_config()
     if read_error is not None:
         checks.append(_check("runtime_root", False, read_error))
         checks.append(_check("qbit_mount", False, read_error))
+        checks.append(_check("qbit_root", False, read_error))
         return
     expected_root = config.normalize_path(resolved_root)
     expected_mount = (
         config.normalize_path(qbit_mount.expanduser().resolve()) if qbit_mount is not None else None
+    )
+    expected_qbit_root = (
+        config.strip_trailing_separators(qbit_root) if qbit_root is not None else None
     )
     root_value = data.get("runtime_root")
     if not isinstance(root_value, str) or not root_value:
@@ -172,7 +180,18 @@ def _seed_config(
         mount_action = "differs"
     else:
         mount_action = "already"
-    if root_action == "created" or mount_action == "created":
+    qbit_root_value = data.get("qbit_root")
+    if not isinstance(qbit_root_value, str) or not qbit_root_value:
+        if expected_qbit_root is not None:
+            data["qbit_root"] = expected_qbit_root
+            qbit_root_action = "created"
+        else:
+            qbit_root_action = "missing"
+    elif expected_qbit_root is not None and qbit_root_value != expected_qbit_root:
+        qbit_root_action = "differs"
+    else:
+        qbit_root_action = "already"
+    if root_action == "created" or mount_action == "created" or qbit_root_action == "created":
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -180,6 +199,7 @@ def _seed_config(
             detail = f"cannot create {path}: {exc}"
             checks.append(_check("runtime_root", False, detail))
             checks.append(_check("qbit_mount", False, detail))
+            checks.append(_check("qbit_root", False, detail))
             errors.append(f"Failed to create config file {path}: {exc}")
             return
     if root_action == "created":
@@ -196,6 +216,14 @@ def _seed_config(
         checks.append(_check("qbit_mount", False, "qbit_mount missing"))
     else:
         checks.append(_check("qbit_mount", True, f"already present {path}"))
+    if qbit_root_action == "created":
+        checks.append(_check("qbit_root", True, f"created {path}"))
+    elif qbit_root_action == "differs":
+        checks.append(_check("qbit_root", False, f"differs: {qbit_root_value}"))
+    elif qbit_root_action == "missing":
+        checks.append(_check("qbit_root", False, "qbit_root missing"))
+    else:
+        checks.append(_check("qbit_root", True, f"already present {path}"))
 
 
 def _seed_share_env(resolved_root: Path, checks: list[dict[str, Any]], errors: list[str]) -> None:
@@ -316,6 +344,7 @@ def run_init(
     notion_client: NotionClient | None = None,
     qbit_client: QBitClient | None = None,
     qbit_mount: Path | None = None,
+    qbit_root: str | None = None,
     ffmpeg_check: bool = True,
 ) -> InitReport:
     """Validate the workspace and create its ``.media-curator`` directories."""
@@ -335,7 +364,7 @@ def run_init(
         _ensure_dir("jobs_dir", jobs_dir, checks, errors)
         _ensure_dir("staging_dir", staging_dir, checks, errors)
         _ensure_context_file(context_file, checks, errors)
-        _seed_config(resolved_root, qbit_mount, checks, errors)
+        _seed_config(resolved_root, qbit_mount, qbit_root, checks, errors)
         _seed_share_env(resolved_root, checks, errors)
 
     layout: dict[str, Any] = {

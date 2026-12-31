@@ -33,8 +33,8 @@ Env files never live inside the skill package. Two files exist on every setup,
 with no environment-variable override for per-host facts.
 
 - Per-host config `~/.config/media-curator/config.json` on all platforms.
-  Shape: `{"runtime_root": "<path>", "qbit_mount": "<path>"}` — two keys only,
-  no comments.
+  Shape: `{"runtime_root": "<path>", "qbit_root": "<path>", "qbit_mount": "<path>"}` —
+  three keys only, no comments.
 - Shared env `<runtime_root>/.media-curator/.env`. Secrets and endpoints only.
 
 Load order for secrets: real environment > share env. Earlier sources win.
@@ -43,11 +43,14 @@ Load order for secrets: real environment > share env. Earlier sources win.
 
 `init` seeds the share env from `env.sample` minus per-host keys (secret
 placeholders) and seeds `config.json` by JSON merge, never overwriting an
-existing key. `init --qbit-mount <path>` fills `qbit_mount` when absent. Ask both
-paths in one turn and run one `init --runtime-root <path> --qbit-mount <path>`.
-`context init` writes no qBit line. The qBit-side root arrives per torrent
-from the API (`save_path`). Compose
-`source_path = qbit_mount + content_path − save_path`.
+existing key. `init --qbit-root <path>` fills `qbit_root` and
+`init --qbit-mount <path>` fills `qbit_mount` when absent. Ask three path facts
+in one turn (share-root mount, qBit-side download root, this host's mount of it)
+and run one `init --runtime-root <path> --qbit-root <path> --qbit-mount <path>`.
+`context init` writes no qBit line. `save_path` arrives per torrent from the API
+as evidence only. Compose
+`source_path = qbit_mount + (content_path − qbit_root)`. A `content_path` that
+does not start with `qbit_root` is outside the mapped root — stop and report.
 When the agent asks the user for the runtime data root, recommend the library
 root (the media share root) so `.media-curator/` lives under it by default.
 `preflight` and `init` recommend that placement. Secrets never flow through
@@ -61,7 +64,8 @@ where-to-fill hints per item. `capabilities` holds `ffmpeg` always.
 fails a run. `preflight` exits 1 when `config.missing` is non-empty. Its message
 ends with `Setup incomplete. Ask the user for: <items> before any task.` The
 agent asks for and completes the missing items before any task. Missing secrets
-or `qbit_mount` never stall mid-chain. Exit 0 with empty `config.missing` means
+or `qbit_mount` or `qbit_root` never stall mid-chain. `config.missing` items
+include `qbit_root (config.json)`. Exit 0 with empty `config.missing` means
 fully ready.
 
 Preflight states: `no_runtime_root`, `runtime_root_missing`, `needs_init`,
@@ -85,7 +89,8 @@ Report it and stop for the user. A wrong runtime root is an error.
 ```text
 # ~/.config/media-curator/config.json
 runtime_root          # config.json: this host's mount of the share root
-qbit_mount            # config.json: this host's mount of the qBit download root
+qbit_root             # config.json: qBit-side download root (for example /downloads)
+qbit_mount            # config.json: this host's mount of that root
 
 # share env: <runtime_root>/.media-curator/.env
 MC_QBIT_URL           # share env
@@ -154,7 +159,7 @@ TMDB id before proposing the row. Row creation goes through the approved
 
 ```bash
 media-curator preflight [--live]
-media-curator init --runtime-root <runtime-root> [--qbit-mount <path>] [--live]
+media-curator init --runtime-root <runtime-root> [--qbit-root <path>] [--qbit-mount <path>] [--live]
 media-curator context init --file <CONTEXT.md> [--note <line>]...
 media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <Status>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
 media-curator status --source job --runtime-root <runtime-root>
@@ -199,8 +204,9 @@ media-curator task deploy finalize --job <job.json> --candidate-root <item> --de
 
 `status --source` is a source selector (`all`, `notion`, `qbittorrent`,
 `job`), not a filesystem path. `qbittorrent list` returns each torrent's
-`content_path` and `save_path`. Compose
-`source_path = qbit_mount + content_path − save_path`.
+`content_path` and `save_path` (`save_path` is evidence only). Compose
+`source_path = qbit_mount + (content_path − qbit_root)`. A `content_path` that
+does not start with `qbit_root` is outside the mapped root — stop and report.
 `qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
 `<runtime_root>/.media-curator/torrents/` as the archive directory. That path is

@@ -321,6 +321,8 @@ def test_init_seeds_config_and_share_env_files(
     checks = _checks(payload)
     assert checks["runtime_root"]["ok"] is True
     assert checks["qbit_mount"]["ok"] is False
+    assert checks["qbit_root"]["ok"] is False
+    assert checks["qbit_root"]["detail"] == "qbit_root missing"
     assert checks["env_share"]["ok"] is True
     assert "env_runtime_root_in_share" not in checks
 
@@ -355,12 +357,26 @@ def test_init_config_merge_preserves_unknown_keys(
     config_file.parent.mkdir(parents=True)
     config_file.write_text(json.dumps({"custom": "keep"}), encoding="utf-8")
 
-    assert main(["init", "--runtime-root", str(root), "--qbit-mount", str(mount)]) == 0
+    assert (
+        main(
+            [
+                "init",
+                "--runtime-root",
+                str(root),
+                "--qbit-mount",
+                str(mount),
+                "--qbit-root",
+                "/downloads/",
+            ]
+        )
+        == 0
+    )
 
     assert json.loads(config_file.read_text(encoding="utf-8")) == {
         "custom": "keep",
         "runtime_root": config.normalize_path(root.resolve()),
         "qbit_mount": config.normalize_path(mount.resolve()),
+        "qbit_root": "/downloads",
     }
 
 
@@ -437,6 +453,60 @@ def test_init_qbit_mount_never_overwrites_existing_value(
     assert check["detail"] == "differs: /elsewhere"
     assert config_file.read_text(encoding="utf-8") == original
     assert payload["errors"] == []
+
+
+def test_init_qbit_root_seeds_config_without_trailing_separator(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    config_file = _config_file(tmp_path)
+
+    assert main(["init", "--runtime-root", str(root), "--qbit-root", "/downloads/"]) == 0
+
+    assert json.loads(config_file.read_text(encoding="utf-8"))["qbit_root"] == "/downloads"
+    check = _checks(json.loads(capsys.readouterr().out))["qbit_root"]
+    assert check["ok"] is True
+    assert "created" in check["detail"]
+
+
+def test_init_qbit_root_never_overwrites_existing_value(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    original = json.dumps({"runtime_root": str(root.resolve()), "qbit_root": "/elsewhere"})
+    config_file.write_text(original, encoding="utf-8")
+
+    assert main(["init", "--runtime-root", str(root), "--qbit-root", "/downloads"]) == 0
+
+    payload = json.loads(capsys.readouterr().out)
+    check = _checks(payload)["qbit_root"]
+    assert check["ok"] is False
+    assert check["detail"] == "differs: /elsewhere"
+    assert config_file.read_text(encoding="utf-8") == original
+    assert payload["errors"] == []
+
+
+def test_init_qbit_root_already_present_is_ok(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_env(monkeypatch)
+    root = _runtime_root(tmp_path)
+    config_file = _config_file(tmp_path)
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text(
+        json.dumps({"runtime_root": str(root.resolve()), "qbit_root": "/downloads"}),
+        encoding="utf-8",
+    )
+
+    assert main(["init", "--runtime-root", str(root), "--qbit-root", "/downloads/"]) == 0
+
+    check = _checks(json.loads(capsys.readouterr().out))["qbit_root"]
+    assert check["ok"] is True
+    assert "already present" in check["detail"]
 
 
 def test_init_qbit_mount_already_present_is_ok(

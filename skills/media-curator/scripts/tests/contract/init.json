@@ -37,6 +37,11 @@
       "detail": "qbit_mount missing"
     },
     {
+      "name": "qbit_root",
+      "ok": false,
+      "detail": "qbit_root missing"
+    },
+    {
       "name": "env_share",
       "ok": true,
       "detail": "created <PATH>/media/.media-curator/.env"

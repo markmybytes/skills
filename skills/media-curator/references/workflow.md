@@ -159,7 +159,7 @@ Every CLI response carries a fixed `errors[]` key (empty on success, actionable 
 ## Services
 
 Per-host facts live in `~/.config/media-curator/config.json` (`runtime_root`,
-`qbit_mount`). `--runtime-root` overrides the config value at invocation.
+`qbit_root`, `qbit_mount`). `--runtime-root` overrides the config value at invocation.
 Secrets live in the real environment or the share env
 `<runtime_root>/.media-curator/.env`. The real environment wins.
 
@@ -168,8 +168,9 @@ Secrets live in the real environment or the share env
 `preflight --live`. `capabilities` never fails a run. `preflight` exits 1 when
 `config.missing` is non-empty. Its message ends with `Setup incomplete. Ask
 the user for: <items> before any task.` The agent asks for and completes the
-missing items before any task. Missing secrets or `qbit_mount` never stall
-mid-chain. Exit 0 with empty `config.missing` means fully ready.
+missing items before any task. Missing secrets or `qbit_mount` or
+`qbit_root` never stall mid-chain. `config.missing` items include hints such as
+`qbit_root (config.json)` and `qbit_mount (config.json)`. Exit 0 with empty `config.missing` means fully ready.
 
 ### qBittorrent
 
@@ -196,10 +197,13 @@ title research before claiming a match. Never bind on a fuzzy match without the
 Stage 3 pair listed.
 
 `qbittorrent list` returns each torrent's `content_path` and `save_path` — qBit's
-own view of the release path. The agent composes this host's `source_path` before
-any file operation (`formats.md`): `source_path = qbit_mount + content_path −
-save_path`. `qbit_mount` lives in `config.json`, seeded by
-`init --qbit-mount`. The qBit-side path never enters job state.
+own view of the release path. `save_path` is per-category evidence only. The
+agent composes this host's `source_path` before any file operation (`formats.md`):
+`source_path = qbit_mount + (content_path − qbit_root)`. `qbit_root` and
+`qbit_mount` live in `config.json`, seeded by `init --qbit-root` and
+`init --qbit-mount`. A `content_path` that does not start with `qbit_root` is
+outside the mapped root — stop and report. The qBit-side path never enters job
+state.
 `qbittorrent export --archive-dir <dir>` writes
 `<archive-dir>/<hash12>.torrent`. Use
 `<runtime_root>/.media-curator/torrents/` as the archive directory. That path is

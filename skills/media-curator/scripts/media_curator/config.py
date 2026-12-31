@@ -9,6 +9,7 @@ from typing import Any
 
 _DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
 _CONFIG_PATH_KEYS = ("runtime_root", "qbit_mount")
+_CONFIG_TRAILING_SEPARATOR_KEYS = ("qbit_root",)
 
 
 def normalize_path(value: str | Path) -> str:
@@ -35,6 +36,12 @@ def normalize_path(value: str | Path) -> str:
     if text.rstrip("/") == "":
         return "/"
     return text.rstrip("/")
+
+
+def strip_trailing_separators(value: str) -> str:
+    """Strip trailing path separators without changing the path style."""
+    stripped = value.rstrip("/\\")
+    return stripped or value[:1]
 
 
 def config_path() -> Path | None:
@@ -67,6 +74,10 @@ def read_config() -> tuple[dict[str, Any], str | None]:
         value = normalized.get(key)
         if isinstance(value, str) and value:
             normalized[key] = normalize_path(value)
+    for key in _CONFIG_TRAILING_SEPARATOR_KEYS:
+        value = normalized.get(key)
+        if isinstance(value, str) and value:
+            normalized[key] = strip_trailing_separators(value)
     return normalized, None
 
 

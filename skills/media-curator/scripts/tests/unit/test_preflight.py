@@ -76,13 +76,17 @@ _ALL_ITEMS = (
     "MC_NOTION_DATA_SOURCE_ID (real env or share env)",
     "MC_QBIT_URL (real env or share env)",
     "qbit_mount (config.json)",
+    "qbit_root (config.json)",
 )
 
 
 def _complete_ready_setup(tmp_path: Path, root: Path) -> None:
     qbit_mount = tmp_path / "downloads"
     qbit_mount.mkdir(exist_ok=True)
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    _write_config(
+        tmp_path,
+        {"runtime_root": str(root), "qbit_mount": str(qbit_mount), "qbit_root": "/downloads"},
+    )
     (root / ".media-curator" / ".env").write_text(
         "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=ds\nMC_QBIT_URL=http://qb:8080\n",
         encoding="utf-8",
@@ -171,6 +175,7 @@ def test_runtime_root_missing(tmp_path: Path, capsys: pytest.CaptureFixture[str]
                 "MC_NOTION_DATA_SOURCE_ID (real env or share env)",
                 "MC_QBIT_URL (real env or share env)",
                 "qbit_mount (config.json)",
+                "qbit_root (config.json)",
             ],
         },
         "capabilities": {"ffmpeg": {"ok": False, "detail": "missing: ffprobe, ffmpeg"}},
@@ -247,7 +252,10 @@ def test_ready_with_missing_items_is_ask_blocking(
     root = _ready_root(tmp_path)
     qbit_mount = tmp_path / "downloads"
     qbit_mount.mkdir()
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    _write_config(
+        tmp_path,
+        {"runtime_root": str(root), "qbit_mount": str(qbit_mount), "qbit_root": "/downloads"},
+    )
     (root / ".media-curator" / ".env").write_text(
         "MC_NOTION_TOKEN=t\nMC_QBIT_URL=http://qb:8080\n", encoding="utf-8"
     )
@@ -291,7 +299,10 @@ def test_ready_payload(
     context = root / ".media-curator" / "CONTEXT.md"
     qbit_mount = tmp_path / "downloads"
     qbit_mount.mkdir()
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    _write_config(
+        tmp_path,
+        {"runtime_root": str(root), "qbit_mount": str(qbit_mount), "qbit_root": "/downloads"},
+    )
     (root / ".media-curator" / ".env").write_text(
         "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=d\nMC_QBIT_URL=http://qb:8080\n",
         encoding="utf-8",
@@ -332,7 +343,10 @@ def test_real_env_wins_over_share_env(
     root = _ready_root(tmp_path)
     qbit_mount = tmp_path / "downloads"
     qbit_mount.mkdir()
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    _write_config(
+        tmp_path,
+        {"runtime_root": str(root), "qbit_mount": str(qbit_mount), "qbit_root": "/downloads"},
+    )
     monkeypatch.setenv("MC_NOTION_TOKEN", "real")
     (root / ".media-curator" / ".env").write_text(
         "MC_NOTION_TOKEN=share\nMC_NOTION_DATA_SOURCE_ID=d\nMC_QBIT_URL=http://qb:8080\n",
@@ -348,7 +362,10 @@ def test_share_env_supplies_missing_secrets(
     root = _ready_root(tmp_path)
     qbit_mount = tmp_path / "downloads"
     qbit_mount.mkdir()
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    _write_config(
+        tmp_path,
+        {"runtime_root": str(root), "qbit_mount": str(qbit_mount), "qbit_root": "/downloads"},
+    )
     (root / ".media-curator" / ".env").write_text(
         "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=d\nMC_QBIT_URL=http://qb:8080\n",
         encoding="utf-8",
@@ -368,6 +385,7 @@ def test_share_env_unreadable_detail_in_missing_items(
         "MC_NOTION_DATA_SOURCE_ID (real env or share env): share env unreadable",
         "MC_QBIT_URL (real env or share env): share env unreadable",
         "qbit_mount (config.json)",
+        "qbit_root (config.json)",
     ]
 
 
@@ -388,13 +406,43 @@ def test_qbit_mount_missing_and_not_a_directory(
     )
 
 
+def test_qbit_root_missing_and_no_directory_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _ready_root(tmp_path)
+    qbit_mount = tmp_path / "downloads"
+    qbit_mount.mkdir()
+    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    (root / ".media-curator" / ".env").write_text(
+        "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=d\nMC_QBIT_URL=http://qb:8080\n",
+        encoding="utf-8",
+    )
+    _, payload = _run(capsys)
+    assert payload["config"]["missing"] == ["qbit_root (config.json)"]
+
+    _write_config(
+        tmp_path,
+        {
+            "runtime_root": str(root),
+            "qbit_mount": str(qbit_mount),
+            "qbit_root": "/not/a/host/dir/",
+        },
+    )
+    code, payload = _run(capsys)
+    assert code == 0
+    assert payload["config"] == {"ok": True, "missing": []}
+
+
 def test_probe_fields_report_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _ready_root(tmp_path)
     qbit_mount = tmp_path / "downloads"
     qbit_mount.mkdir()
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    _write_config(
+        tmp_path,
+        {"runtime_root": str(root), "qbit_mount": str(qbit_mount), "qbit_root": "/downloads"},
+    )
     (root / ".media-curator" / ".env").write_text(
         "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=d\nMC_QBIT_URL=http://qb:8080\n",
         encoding="utf-8",

@@ -156,6 +156,10 @@ def _normalized_path(value: str) -> Path:
     return Path(config.normalize_path(value))
 
 
+def _qbit_root_path(value: str) -> str:
+    return config.strip_trailing_separators(_non_empty(value))
+
+
 def _add_init_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--runtime-root",
@@ -172,6 +176,11 @@ def _add_init_args(parser: argparse.ArgumentParser) -> None:
         "--qbit-mount",
         type=_normalized_path,
         help="This host's mount path of the qBittorrent download root (optional)",
+    )
+    parser.add_argument(
+        "--qbit-root",
+        type=_qbit_root_path,
+        help="qBittorrent-side download root path, e.g. /downloads (optional)",
     )
 
 
@@ -1064,6 +1073,7 @@ def _run_init(args: argparse.Namespace) -> int:
         notion_client=notion_client,
         qbit_client=qbit_client,
         qbit_mount=args.qbit_mount,
+        qbit_root=args.qbit_root,
     )
     report.errors.extend(build_errors)
     _emit(report.to_dict())
