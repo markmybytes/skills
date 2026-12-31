@@ -38,9 +38,8 @@ The single question MAY be the next-step approval ("start these N releases?")
 with Options and Default, not only an exception item. Shape 3 stays for
 per-item exceptions.
 
-The "at most one question" limit applies after init, during observation and
-processing. The Stage 0 CONTEXT interview (`init.md`) is its own batched form:
-one numbered question list covering every top-level directory.
+The "at most one question" limit applies during observation and
+processing.
 
 ## Shape 2 — Batch plan (the one approval per batch)
 

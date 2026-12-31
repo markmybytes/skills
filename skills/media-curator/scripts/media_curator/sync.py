@@ -321,7 +321,7 @@ def sync_status(
             result.planned.append(write)
             if not dry_run:
                 try:
-                    notion_client.update_page_properties(page_id, {"狀態": select(target)})
+                    notion_client.update_page_properties(page_id, {"Status": select(target)})
                 except Exception as exc:  # one failed PATCH must not stop remaining writes
                     result.errors.append(f"Notion update failed for page {page_id}: {exc}")
                     continue

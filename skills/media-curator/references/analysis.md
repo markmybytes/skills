@@ -7,14 +7,13 @@ Reference convention: each matrix row carries an **M number** (M01–M22). A-axi
 **Contents**
 
 - 1.0 Iron rules
-- 1.1 Numbering scheme classification (empirical full set)
-- 1.2 Special placement taxonomy (all empirical)
+- 1.1 Numbering scheme classification (full set)
+- 1.2 Special placement taxonomy
 - 1.3 TMDB model traps
 - 1.4 Non-standard content structures (Stop/Manual family)
 - 1.5 Specials → S0EXX matching instruction set
 - 1.6 Agent flow
-- 1.7 16-torrent empirical result table
-  - 1.7.1 Coverage matrix (live census)
+- 1.7 Evidence base
 - 2.1 Axes
 - 2.2 Decisions
 - 2.3 Matrix (grouped by case nature)
@@ -36,7 +35,7 @@ This part defines **how the agent identifies metadata from the torrent file tree
 3. **Filename numbering is fact. TMDB is the ruling.** Inconsistent numbering schemes are normal, not an exception.
 4. **Episode-count table check (scope limited)**: folder video count matching the TMDB season episode count counts as high confidence. A mismatch needs an agent-side explanation (absolute numbering, mixed specials). **Never report a gap to the user**: model has a pack with no entry = release-group choice, intent is unknowable. Visibility belongs to the neutral coverage summary in mapping approval. Match only within the coverage the torrent self-claims (from A-axis classification). A single-season pack never gets a false gap report for absent other seasons.
 
-## 1.1 Numbering scheme classification (empirical full set)
+## 1.1 Numbering scheme classification (full set)
 
 | Scheme | Example | Handling |
 |---|---|---|
@@ -59,7 +58,7 @@ This part defines **how the agent identifies metadata from the torrent file tree
 
 ### 1.1.1 `[SPxx]` two-family semantics
 
-SP number is never a TMDB special number. Never map directly to S0Exx. Two empirical families:
+SP number is never a TMDB special number. Never map directly to S0Exx. Two families:
 
 | Family | Evidence | Structure | Handling |
 |---|---|---|---|
@@ -68,7 +67,7 @@ SP number is never a TMDB special number. Never map directly to S0Exx. Two empir
 
 Carnival Phantasm (tv/43295) external evidence: a subtitler only translated SP01/SP03 (they have narrative content). SP02 is commentary with no new footage. TMDB S0 has six entries (E1 Ilya's Castle, E2 EX Season, E3 EX Akiba, E4 Fate/Prototype, E5 HibiChika, E6 Ep5 Commentary). An external remux note points out that the pack split Ilya's Castle into two parts. → Pin the three SP file identities item by item with the §1.5 signal ladder. Granularity conflicts (Ilya's Castle split, `[Special Season]` = Koha-Ace + HibiChika + Date-hen three-segment merge) never auto-merge. Flag to the user.
 
-## 1.2 Special placement taxonomy (all empirical)
+## 1.2 Special placement taxonomy
 
 1. **Dedicated top-level folder**: `OADs/` (AoT), `OAD Series/` + `Coleus no Yume/` (TenSura), `SPs/` (a common top-level folder) → map to TMDB S0.
 2. **Fractional file inside a season folder**: `[24.5]` family → S0 (see table above).
@@ -84,7 +83,7 @@ Carnival Phantasm (tv/43295) external evidence: a subtitler only translated SP01
 
 ### Special content identity three-category classification (generic process)
 
-Every non-junk item inside a specials folder (`SPs`/`Specials`/`OADs`/`[SPxx]`/loose root files) needs identity classification. **Never stuff it into `Season 00` from the folder name alone** — SPs can hold movies, standalone short series, or mother-show specials. All three are empirically attested.
+Every non-junk item inside a specials folder (`SPs`/`Specials`/`OADs`/`[SPxx]`/loose root files) needs identity classification. **Never stuff it into `Season 00` from the folder name alone** — SPs can hold movies, standalone short series, or mother-show specials. All three occur.
 
 **Priority: the three-way TMDB lookup always outranks the runtime tier. A TMDB S0 listing beats the 45-minute movie lean. Runtime only separates candidates the listing leaves tied.**
 
@@ -102,7 +101,7 @@ Every non-junk item inside a specials folder (`SPs`/`Specials`/`OADs`/`[SPxx]`/l
 - **Specials inserted mid-sequence**: S0 numbering is not continuous (USJ special inserted at E47–48. AoT Final Chapters = S0E36/37 after S4).
 - **Two entries for one show**: Hoshikuzu 2024 live-action (tv/252411), never clash with the anime (tv/217404).
 - **Cross-source placement differs**: TMDB puts Washio TV in S2 and the trilogy as standalone movies. TVDB puts the movies in Specials. Churutto has double listing (standalone series + mother-show S0). **Match by title + date, not by season index. Enter each content once.**
-- **Junk token word list (empirical)**: `Announcement`/`Game CM`/`Blu-ray CM`/`PV`/`NCOP`/`NCED`/`IV`/`MV`/`Web Preview`/`Transformation Sence`/`On Air Ver.` = classification buckets. Size is not a content signal (a 12.3GB IV is still bonus).
+- **Junk token word list**: `Announcement`/`Game CM`/`Blu-ray CM`/`PV`/`NCOP`/`NCED`/`IV`/`MV`/`Web Preview`/`Transformation Sence`/`On Air Ver.` = classification buckets. Size is not a content signal (a 12.3GB IV is still bonus).
 - Lookup order: TMDB season page → Wikipedia episode table → in-library `tvshow.nfo` tmdbid (the only trusted in-library field).
 
 ## 1.4 Non-standard content structures (Stop/Manual family)
@@ -163,44 +162,22 @@ Purpose: map non-main-season videos (fractional/named OVA/OAD folder/mini-series
 6. List low-confidence/ambiguous items and ask the user.
 7. `task organize` + `task nfo` write to disk — the mapping + NFO tasks replace manual renumbering. Manual scrape stays as optional enrichment (NFO already carries authoritative episode numbers, scrape never renumbers).
 
-## 1.7 16-torrent empirical result table
+## 1.7 Evidence base
 
-| Torrent | TMDB | Mapping summary | Confidence |
-|---|---|---|---|
-| Kamisama Kiss S01 | tv/62741 | S1E1–13 | High |
-| Hoshikuzu Telepath | tv/217404 | S1E1–12, SPs junk | High |
-| Saijo no Osewa | tv/312849 | S1E1–12, Extra junk | High |
-| 药屋 S2 | tv/220542 | Main line = S1E25–48. Minis = S0E25–46 + E49–50 | High/Medium |
-| Welsh & Shedar - 11 | tv/335788 | S1E11 (partial season) | High |
-| Shigatsu TV+OVA | tv/61663 | S1E1–22 + S0E1 Moments | High |
-| AoT full pack | tv/1429 | abs 1–94 → S1–S4. OAD→S0E7,13–19. 88–94→S0E36–37 | High |
-| TenSura full pack | tv/82684 | abs 1–72 → S1–S3. Fractional/OAD/Coleus→S0. Guren→movie/876792 | High/Medium |
-| Violet Evergarden movie | movie/533514 | Multi-version (DoVi primary), SPs junk | High |
-| Shinkai collection | 5×movie (see §1.4) | Director collection. Hoshi no Koe TV/DVD dual version | High |
-| Iron Man 3 | movie/68721 | Single film 4K HDR + external ass. Filename has no year, hash-named torrent | High |
-| Weathering with You BDMV | movie/568160 | Raw disc 5 discs → remux first | High |
-| YuYuYu franchise full pack | tv/71493 + 3 movie + tv/117786 | Arc folder→season sub-range (one season spans two folders). `[00]`→S0E7. Churutto→117786 S1. Trilogy = another cut of S2E1–6. 55 narrative + 84 junk of 139 files | High |
-| Kyoukai no Kanata | tv TBD | S1 E1–12. `00 OVA` + Idol Saiban #1–5 → S0 (EXX TBD) | Medium (user note support, not deep-checked) |
-| Tasogare Otome | tv TBD | S1 E1–13 (**E13 = hidden special S0E1, user note support**). CM/PV/Info/Creditless = junk. Audio commentary flac = junk sidecar | Medium (user note support, not deep-checked) |
-| Carnival Phantasm (full pack) | tv/43295 | S1E1–12. Root `[EX Season 01/02]`→S0E2/E3. `[Fate/Prototype]`→S0E4. `[Special Season]` = three-segment merge (Koha-Ace + HibiChika + Date-hen, granularity conflict flag). `SPs/[SP01]–[SP03]` no descriptor → per-file three-category (SP01/SP03 narrative, SP02 = commentary. Ilya's Castle split two parts in the pack) | Medium (three SP files not item-by-item decided) |
+Representative packs behind the rules above:
 
-### 1.7.1 Coverage matrix (live census)
+- `Kamisama Kiss S01` tv/62741, `Hoshikuzu Telepath` tv/217404, `Saijo no Osewa` tv/312849.
+- `药屋 S2` tv/220542, `Welsh & Shedar - 11` tv/335788, `Shigatsu TV+OVA` tv/61663.
+- `AoT full pack` tv/1429, `TenSura full pack` tv/82684.
+- `Violet Evergarden movie` movie/533514, `Shinkai collection` 5 movies, `Iron Man 3` movie/68721.
+- `Weathering with You BDMV` movie/568160.
+- `YuYuYu franchise full pack` tv/71493 + 3 movies + tv/117786.
+- `Kyoukai no Kanata`, `Tasogare Otome`, `Carnival Phantasm` tv/43295.
 
-| Scheme | Supply side | User library anime | Conclusion |
-|---|---|---|---|
-| bare NN | 8,652 | 11,846 (41%) | User staple, coverage sufficient |
-| EpNN/ENN prefix | 20,146 (58%) | small (legacy packs) | Largest supply-side scheme, §1.1 rule |
-| SxxEyy | 2,171 | 981 (4%) | Scene WEB-DL ecosystem = on-air RSS v2 main form |
-| SxxEyy absolute (E>200) | Conan S01E1284 evidence | — | Rule: flag per item, no direct map |
-| 第N話 CJK | 136 | 752 (548 from one pack) | User practical scheme, §1.1 rule |
-| SPxx bare | 136 files / 29 torrents | 1,338 | §1.1.1 family ② evidence |
-| SPxx-N multi-part | Bakuon!! SP01-1 | — | §1.1 |
-| fractional NN.5 | 573 | 139 | Covered |
-| E NN(.5) insert | 80 (tokusatsu) | — | Tokusatsu BD box normal, §1.1 |
-| #NNN hash | 270 | — | DVD-era raw group convention, §1.1 |
-| junk token | 1,059 | 2,904 + IV 200+ | Word list in §1.2 (includes IV/Teaser/MV/Digest/Drama/Menu_N/EPxx_NCED) |
-
-**Census methodology lesson (2026-12-30)**: the 1935-torrent census classified per-file tokens only. It missed structural relationships between tokens (folder season ↔ cumulative file number). Future census passes must record structure (folder↔number relationships), not only token families.
+Schemes covered: bare `NN`, `EpNN`/`ENN`, `SxxExx` (incl. `E>200` absolute),
+`第N話`, `[SPxx]`, `[SPxx-N]`, fractional `NN.5`, `E NN(.5)`, `#NNN`, and
+junk tokens. Census lesson: classify structural relationships (folder
+season ↔ cumulative file number), not per-file tokens alone.
 
 ---
 
@@ -211,7 +188,7 @@ Decision matrix, used to decide how a release proceeds. Path vocabulary follows 
 ## 2.1 Axes
 
 - **A axis — torrent content** (from `inventory` on staging before organize). Standardized A1–A11: A1 single movie. A2 complete single-season pack. A3 multi-season finished. A4 on-air/unfinished season. A5 specials only. A6 multi-movie. A7 multi-series collection. A8 movie + series mix. A9 extras/subtitles only. A10 partial selected download. A11 single episode. (T1–T7 are user-language aliases.) **A10 = qBit partial file selection** (the user picked a subset of files. Classification uses the selected tree). **A11 = single episode or partial season range** (the torrent covers part of one season: one episode, or E05–12 style). M20 covers both. A root video with no episode token: match title + year against TMDB. A movie listing → A1. A TV episode listing → A11. Size and length never decide.
-- **B axis — whether the same show/movie already has media under `library_root`** (agent checks the filesystem before deploy planning).
+- **B axis — whether the same show/movie already has media in the destination folder** (`<runtime_root>/<Destination value>`, `formats.md` §Path vocabulary — agent checks the filesystem before deploy planning).
 
 ## 2.2 Decisions
 
@@ -287,7 +264,7 @@ M07/M11 are lossy replacement (candidate coverage short). M22 is ambiguous overl
 ## 2.4 Agent checks (every time, before deploy planning)
 
 1. `inventory <staging_root>` → classify content into A1–A11.
-2. Read `library_root` (or the `--target-root` candidate) → classify B axis.
+2. Read the destination folder (`<runtime_root>/<Destination value>`) or the `--target-root` candidate → classify B axis.
 3. One release maps to one Notion row. The one exception: a multi-season collection torrent splits per season (M10) and binds one job per season row. Any OTHER match of one torrent to several rows is a stop. Multiple single-row matches → stop and ask. Zero matches → present facts + recommend opening a row, create with `notion row-create` after approval.
 4. Every deploy requires `verify_status == "passed"` (the CLI enforces it).
 
@@ -355,7 +332,7 @@ M07/M11 are lossy replacement (candidate coverage short). M22 is ambiguous overl
 
 - Entry: standard flow. One staging root, per-file mapping across seasons.
 - Checks: mapping clean (every file has an unambiguous season/episode). Specials go into `Season 00`. User approves the multi-season mapping before organize.
-- One torrent spanning several real seasons of ONE show: split per season (`task split` with one season-scoped item per season). Bind one job per season row. Rows share the show TMDB ID and differ by `季度`. Each season follows the normal chain and deploys independently (first deploy into a missing season folder is `new`/pure add. A deploy into an already-present season folder takes `merge`.) See §1.1 multi-season collection family rule (folder season + cumulative numbers).
+- One torrent spanning several real seasons of ONE show: split per season (`task split` with one season-scoped item per season). Bind one job per season row. Rows share the show TMDB ID and differ by `Season`. Each season follows the normal chain and deploys independently (first deploy into a missing season folder is `new`/pure add. A deploy into an already-present season folder takes `merge`.) See §1.1 multi-season collection family rule (folder season + cumulative numbers).
 - **M10** torrent covers all target seasons: two CLI paths:
   - `deploy replace --scope series`: one approval, whole-show swap. `missing_files` must be empty (otherwise the user must accept partial loss).
   - Per-season `deploy replace --scope season --season <n>`: N approvals, independent `missing_files` check per season. Show-level metadata stays untouched. The per-season loop is the safer default: small blast radius, zero risk to other seasons.

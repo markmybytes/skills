@@ -144,7 +144,7 @@ def test_complete_torrent_marks_downloaded(current: str) -> None:
     result = sync_status(report, client)
 
     assert [write["to"] for write in result.applied] == ["Downloaded"]
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloaded"}}}
 
 
 def test_stage_stage_does_not_write_waiting_subtitles() -> None:
@@ -333,7 +333,7 @@ def test_missing_torrent_blocks_incomplete_job() -> None:
         }
     ]
     assert [write["to"] for write in result.applied] == ["Blocked"]
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Blocked"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Blocked"}}}
 
 
 def test_missing_torrent_on_done_job_is_terminal_skip() -> None:
@@ -402,7 +402,7 @@ def test_property_payload_is_select_only() -> None:
 
     sync_status(report, client)
 
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloaded"}}}
 
 
 def test_sync_fills_torrent_name_from_job_qbit_name() -> None:
@@ -416,7 +416,7 @@ def test_sync_fills_torrent_name_from_job_qbit_name() -> None:
     result = sync_status(report, client)
 
     assert result.errors == []
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloaded"}}}
     assert client.updates[1]["properties"] == {"Torrent Name": rich_text("Release One")}
 
 
@@ -470,7 +470,7 @@ def test_sync_torrent_name_failure_keeps_status_write(failure: str) -> None:
     assert [write["to"] for write in result.applied] == ["Downloaded"]
     assert len(result.errors) == 1
     assert "Torrent Name" in result.errors[0]
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloaded"}}}
     assert len(client.updates) == 1
 
 
@@ -609,7 +609,7 @@ def test_release_reopen_incomplete_marks_downloading_and_records_history(
         }
     ]
     assert result.applied == result.planned
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloading"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloading"}}}
     assert client.updates[1]["properties"] == {"Torrent Name": rich_text("Release Two")}
     history = job_state.load(new_path)["history"]
     assert history[-1]["task"] == "row_reopened"
@@ -635,7 +635,7 @@ def test_release_reopen_complete_marks_downloaded_and_records_history(
 
     assert result.errors == []
     assert [write["to"] for write in result.applied] == ["Downloaded"]
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloaded"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloaded"}}}
     history = job_state.load(new_path)["history"]
     assert history[-1]["detail"] == (
         f"[{date.today().isoformat()}] re-open: Done row received new hash "
@@ -683,7 +683,7 @@ def test_release_reopen_history_failure_keeps_status_write(
     assert [write["to"] for write in result.applied] == ["Downloading"]
     assert len(result.errors) == 1
     assert "history" in result.errors[0]
-    assert client.updates[0]["properties"] == {"狀態": {"select": {"name": "Downloading"}}}
+    assert client.updates[0]["properties"] == {"Status": {"select": {"name": "Downloading"}}}
 
 
 def _multi_jobs() -> list[dict[str, Any]]:

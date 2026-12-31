@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 import media_curator.config as config
-import media_curator.init as init_mod
 
 
 @pytest.mark.parametrize(
@@ -67,12 +66,4 @@ def test_runtime_root_from_flag_normalizes(tmp_path: Path, monkeypatch: pytest.M
     assert config.runtime_root_from(Path("\\192.168.5.6\\media")) == (
         "//192.168.5.6/media",
         "flag",
-    )
-
-
-def test_compose_share_path_normalizes_unc_relative() -> None:
-    composed = init_mod.compose_share_path("\\\\192.168.5.6\\media\\", "TV\\Movies\\")
-    assert config.normalize_path(composed) == "//192.168.5.6/media/TV/Movies"
-    assert config.normalize_path(init_mod.compose_share_path("//192.168.5.6/media", "TV")) == (
-        "//192.168.5.6/media/TV"
     )

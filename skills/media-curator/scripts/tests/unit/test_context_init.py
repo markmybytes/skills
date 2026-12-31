@@ -49,10 +49,6 @@ def test_context_init_dry_run_prints_planned_content_without_write(
                 "init",
                 "--file",
                 str(target),
-                "--library-root",
-                "電影=電影",
-                "--library-root",
-                "電影=電影4K",
                 "--note",
                 "NAS mount is Z:",
                 "--dry-run",
@@ -65,12 +61,14 @@ def test_context_init_dry_run_prints_planned_content_without_write(
     assert payload["dry_run"] is True
     assert payload["written"] is False
     content = payload["content"]
-    assert "STATUS: template" not in content
-    assert "library_root/電影: 電影, 電影4K" in content
-    assert "share_root" not in content
-    assert "qbit_download_root" not in content
-    assert f"verified:          {datetime.now().date().isoformat()}" in content
-    assert "NAS mount is Z:" in content
+    assert "STATUS: template" in content
+    assert "## Ignored" in content
+    assert "## Notes" in content
+    assert "library_root" not in content
+    assert "Environment" not in content
+    today = datetime.now().date().isoformat()
+    assert f"- {today}: NAS mount is Z:" in content
+    assert content.index("## Notes") < content.index("NAS mount is Z:")
     assert payload["planned"]["content"] == content
     assert not target.exists()
 
@@ -87,8 +85,6 @@ def test_context_init_fills_missing_file(
                 "init",
                 "--file",
                 str(target),
-                "--library-root",
-                "劇集=Anime",
                 "--note",
                 "line one",
                 "--note",
@@ -101,13 +97,14 @@ def test_context_init_fills_missing_file(
     payload = json.loads(capsys.readouterr().out)
     assert payload["written"] is True
     text = target.read_text(encoding="utf-8")
-    assert "STATUS: template" not in text
-    assert "library_root/劇集: Anime" in text
+    assert "STATUS: template" in text
+    assert "## Ignored" in text
+    assert "## Notes" in text
     today = datetime.now().date().isoformat()
-    assert f"verified:          {today}" in text
     note_lines = [line for line in text.splitlines() if "line one" in line or "line two" in line]
     assert len(note_lines) == 2
     assert all(today in line for line in note_lines)
+    assert text.index("## Notes") < text.index(note_lines[0])
 
 
 def test_context_init_fills_packaged_template_copy(
@@ -116,19 +113,20 @@ def test_context_init_fills_packaged_template_copy(
     target = tmp_path / "CONTEXT.md"
     target.write_text(init._CONTEXT_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
 
-    assert main(["context", "init", "--file", str(target), "--library-root", "電影=Movies"]) == 0
+    assert main(["context", "init", "--file", str(target)]) == 0
     capsys.readouterr()
     text = target.read_text(encoding="utf-8")
-    assert "STATUS: template" not in text
-    assert "library_root/電影: Movies" in text
-    assert "qbit_download_root" not in text
+    assert "STATUS: template" in text
+    assert "## Ignored" in text
+    assert "## Notes" in text
+    assert "library_root" not in text
 
 
 def test_context_init_refuses_filled_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target = tmp_path / "CONTEXT.md"
-    original = "# filled\n\n## Environment\nlibrary_root/電影: Movies\n"
+    original = "# media-curator context\n\n## Notes\n\n- old note\n"
     target.write_text(original, encoding="utf-8")
 
     assert main(["context", "init", "--file", str(target)]) == 1
@@ -146,10 +144,7 @@ def test_context_init_note_appends_to_filled_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     target = tmp_path / "CONTEXT.md"
-    original = (
-        "# context\n\n## Environment\n\n```\nlibrary_root/電影: Movies\n```\n\n"
-        "## Open\n\n- old note\n"
-    )
+    original = "# media-curator context\n\n## Notes\n\n- old note\n\n## Ignored\n\n- Some Release\n"
     target.write_text(original, encoding="utf-8")
 
     assert main(["context", "init", "--file", str(target), "--note", "new fact"]) == 0
@@ -159,99 +154,9 @@ def test_context_init_note_appends_to_filled_file(
     today = datetime.now().date().isoformat()
     text = target.read_text(encoding="utf-8")
     assert f"- {today}: new fact" in text
-    assert "library_root/電影: Movies" in text
     assert "- old note" in text
     assert text.index("- old note") < text.index("new fact")
-
-
-def test_context_set_rewrites_one_line_and_appends_note(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    target = tmp_path / "CONTEXT.md"
-    original = (
-        "# context\n\n## Environment\n\n```\n"
-        "library_root/電影: Movies\n"
-        "verified:          2026-12-01\n"
-        "```\n\n## Open\n\n- old note\n"
-    )
-    target.write_text(original, encoding="utf-8")
-
-    assert main(["context", "set", "library_root/電影", "Films", "--file", str(target)]) == 0
-
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["key"] == "library_root/電影"
-    assert payload["old"] == "Movies"
-    assert payload["new"] == "Films"
-    text = target.read_text(encoding="utf-8")
-    assert "library_root/電影: Films\n" in text
-    assert "library_root/電影: Movies\n" not in text
-    assert "verified:          2026-12-01" in text
-    assert "- old note" in text
-    today = datetime.now().date().isoformat()
-    assert f"- {today}: context set library_root/電影: Movies -> Films" in text
-
-
-def test_context_set_refuses_unknown_key(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    target = tmp_path / "CONTEXT.md"
-    original = "# context\n\n## Environment\n\n```\nlibrary_root/電影: Movies\n```\n"
-    target.write_text(original, encoding="utf-8")
-
-    assert main(["context", "set", "library_root/Unknown", "X", "--file", str(target)]) == 1
-
-    payload = json.loads(capsys.readouterr().out)
-    assert any("Unknown Environment key" in error for error in payload["errors"])
-    assert target.read_text(encoding="utf-8") == original
-
-
-def test_context_set_dry_run_prints_plan_without_write(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    target = tmp_path / "CONTEXT.md"
-    original = "# context\n\n## Environment\n\n```\njellyfin_libs: /old\n```\n"
-    target.write_text(original, encoding="utf-8")
-
-    assert (
-        main(
-            [
-                "context",
-                "set",
-                "jellyfin_libs",
-                "/new",
-                "--file",
-                str(target),
-                "--dry-run",
-            ]
-        )
-        == 0
-    )
-
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["dry_run"] is True
-    assert payload["written"] is False
-    assert payload["planned"]["line"] == "jellyfin_libs: /new"
-    assert target.read_text(encoding="utf-8") == original
-
-
-def test_context_set_uses_config_runtime_root_when_file_omitted(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = tmp_path / "media"
-    meta = root / ".media-curator"
-    meta.mkdir(parents=True)
-    target = meta / "CONTEXT.md"
-    target.write_text(
-        "# context\n\n## Environment\n\n```\nqbit_download_root: Downloads\n```\n",
-        encoding="utf-8",
-    )
-    config_file = tmp_path / "home" / "media-curator" / "config.json"
-    config_file.parent.mkdir(parents=True)
-    config_file.write_text(json.dumps({"runtime_root": str(root)}), encoding="utf-8")
-
-    assert main(["context", "set", "qbit_download_root", "NewDownloads"]) == 0
-
-    assert "qbit_download_root: NewDownloads" in target.read_text(encoding="utf-8")
+    assert text.index("new fact") < text.index("## Ignored")
 
 
 def test_force_utf8_stdio_reconfigures_both_streams() -> None:

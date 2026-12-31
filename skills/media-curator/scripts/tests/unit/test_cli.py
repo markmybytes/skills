@@ -1092,7 +1092,7 @@ def test_notion_list_filters_and_rows(
     assert call["page_size"] == 5
     assert call["filter_value"] == {
         "and": [
-            {"property": "狀態", "select": {"equals": "Done"}},
+            {"property": "Status", "select": {"equals": "Done"}},
             {"property": "Destination", "select": {"equals": "電影"}},
         ]
     }
@@ -2157,8 +2157,7 @@ def test_bind_rejects_equals_in_plain_paths(
     assert main(argv) == 1
 
     error = json.loads(capsys.readouterr().out)["errors"][0]
-    assert "init uses Destination=path syntax" in error
-    assert "plain paths" in error
+    assert "plain path" in error
     assert not job_path.exists()
 
 
@@ -2915,10 +2914,10 @@ def test_notion_set_status_writes_only_status(
     fake = _RecordingNotion()
     monkeypatch.setattr(cli, "_notion_client", lambda: fake)
 
-    assert main(["notion", "set-status", "page-1", "Verifying"]) == 0
+    assert main(["notion", "set-status", "page-1", "Downloading"]) == 0
 
-    assert fake.writes == [("page-1", {"狀態": {"select": {"name": "Verifying"}}})]
-    assert json.loads(capsys.readouterr().out)["status"] == "Verifying"
+    assert fake.writes == [("page-1", {"Status": {"select": {"name": "Downloading"}}})]
+    assert json.loads(capsys.readouterr().out)["status"] == "Downloading"
 
 
 def test_notion_set_status_dry_run_performs_no_mutation(
@@ -2930,7 +2929,7 @@ def test_notion_set_status_dry_run_performs_no_mutation(
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is True
-    assert payload["planned"] == {"properties": {"狀態": {"select": {"name": "Organizing"}}}}
+    assert payload["planned"] == {"properties": {"Status": {"select": {"name": "Organizing"}}}}
 
 
 @pytest.mark.parametrize("status", ["Done", "Downloaded"])
@@ -2952,7 +2951,7 @@ def test_notion_set_status_accepts_blocked(
 
     assert main(["notion", "set-status", "page-1", "Blocked"]) == 0
 
-    assert fake.writes == [("page-1", {"狀態": {"select": {"name": "Blocked"}}})]
+    assert fake.writes == [("page-1", {"Status": {"select": {"name": "Blocked"}}})]
     assert json.loads(capsys.readouterr().out)["status"] == "Blocked"
 
 

@@ -155,13 +155,13 @@ def _page(page_id: str, *, status: str, title: str = "Show") -> dict[str, Any]:
     return {
         "id": page_id,
         "properties": {
-            "名稱": {"title": [{"plain_text": title}]},
+            "Name": {"title": [{"plain_text": title}]},
             "Destination": {"select": {"name": "劇集"}},
-            "季度": {"number": 1},
-            "發佈年份": {"number": 2026},
-            "狀態": {"select": {"name": status}},
+            "Season": {"number": 1},
+            "Release Year": {"number": 2026},
+            "Status": {"select": {"name": status}},
             "TMDB ID": {"number": 123},
-            "備注": {"rich_text": [{"plain_text": "note"}]},
+            "Notes": {"rich_text": [{"plain_text": "note"}]},
         },
     }
 
@@ -397,10 +397,6 @@ def _build_init(
             "init",
             "--runtime-root",
             str(runtime_root),
-            "--library-root",
-            "電影=movies",
-            "--library-root",
-            "劇集=series",
             "--live",
         ],
         capsys,

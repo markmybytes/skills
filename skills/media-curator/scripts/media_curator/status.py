@@ -17,13 +17,13 @@ from media_curator.services.qbittorrent import QBitClient
 NOTION_DATA_SOURCE_ID = "428494c3-1912-81c9-bc35-000b5d0b5b22"
 
 _PROPERTY_MAP = {
-    "名稱": "title",
+    "Name": "title",
     "Destination": "destination",
-    "季度": "season",
-    "發佈年份": "release_year",
-    "狀態": "status",
+    "Season": "season",
+    "Release Year": "release_year",
+    "Status": "status",
     "TMDB ID": "tmdb_id",
-    "備注": "notes",
+    "Notes": "notes",
 }
 
 NOTION_READ_PROPERTIES = tuple(_PROPERTY_MAP)

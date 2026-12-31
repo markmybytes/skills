@@ -34,9 +34,8 @@ _NEEDS_INIT_MESSAGE = (
 )
 _NEEDS_CONTEXT_MESSAGE = (
     "CONTEXT.md at {context_file} is missing or still has the STATUS: template line. "
-    "Ask the user about every entry in top_level_dirs: which Destination value it serves, "
-    "or that it is not a library. Never infer from a name. Write the answers into "
-    "Environment, then remove the STATUS: template line only after the user approves. "
+    "Ask the user about any names to add under Ignored and any notes to add under Notes; "
+    "remove the STATUS: template line only after the user approves. "
     "Missing file: run init --runtime-root {path} first. Start no task before this is done."
 )
 _READY_MESSAGE = (
@@ -157,19 +156,7 @@ def _capabilities(live: bool, share_text: str | None) -> dict[str, Any]:
     return caps
 
 
-def _context_library_roots(text: str, runtime_root: str) -> list[tuple[str, str, Path]]:
-    entries: list[tuple[str, str, Path]] = []
-    for key, value in init_mod.parse_library_root_entries(text):
-        entries.append((key, value, init_mod.compose_share_path(runtime_root, value)))
-    return entries
-
-
-def _config_missing(
-    runtime_root: str,
-    share_text: str | None,
-    share_unreadable: bool,
-    context_text: str | None,
-) -> list[str]:
+def _config_missing(share_text: str | None, share_unreadable: bool) -> list[str]:
     missing: list[str] = []
     for name in _REQUIRED_SECRETS:
         if _resolve_env_source(name, share_text) is None:
@@ -182,11 +169,6 @@ def _config_missing(
         missing.append("qbit_mount (config.json)")
     elif not Path(mount_value).expanduser().is_dir():
         missing.append(f"qbit_mount (config.json): not a directory: {mount_value}")
-    if context_text is not None:
-        for key, _raw_path, path in _context_library_roots(context_text, runtime_root):
-            if not path.is_dir():
-                display = config_mod.normalize_path(path)
-                missing.append(f"library_root/{key}: {display} missing on this host")
     return missing
 
 
@@ -210,7 +192,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
     runtime_root = config_mod.normalize_path(raw_root)
     context_file = root / ".media-curator" / "CONTEXT.md"
     if not root.is_dir():
-        missing = _config_missing(runtime_root, share_text, share_unreadable, None)
+        missing = _config_missing(share_text, share_unreadable)
         return {
             "state": "runtime_root_missing",
             "message": _RUNTIME_ROOT_MISSING_MESSAGE.format(path=runtime_root, source=source),
@@ -223,7 +205,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
             "errors": [],
         }
     if not (root / ".media-curator").is_dir():
-        missing = _config_missing(runtime_root, share_text, share_unreadable, None)
+        missing = _config_missing(share_text, share_unreadable)
         return {
             "state": "needs_init",
             "message": _NEEDS_INIT_MESSAGE.format(path=runtime_root),
@@ -240,7 +222,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
         }
     top_level_dirs = init_mod._top_level_dirs(root)
     if not _context_ready(context_file):
-        missing = _config_missing(runtime_root, share_text, share_unreadable, None)
+        missing = _config_missing(share_text, share_unreadable)
         return {
             "state": "needs_context",
             "message": _NEEDS_CONTEXT_MESSAGE.format(
@@ -257,8 +239,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
             "capabilities": capabilities,
             "errors": [],
         }
-    context_text = context_file.read_text(encoding="utf-8")
-    missing = _config_missing(runtime_root, share_text, share_unreadable, context_text)
+    missing = _config_missing(share_text, share_unreadable)
     return {
         "state": "ready",
         "message": _READY_MESSAGE,

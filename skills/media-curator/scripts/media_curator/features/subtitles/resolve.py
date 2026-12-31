@@ -1,6 +1,6 @@
 """Apply an agent-written subtitle rename plan under a staging root.
 
-When placement reports a subtitle collision (D18) the agent writes a rename
+When placement reports a subtitle collision the agent writes a rename
 plan and this module applies it within each file's own directory. Validation
 is all-or-nothing: any invalid entry aborts the whole batch with no rename.
 """

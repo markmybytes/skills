@@ -73,7 +73,9 @@ Report it and stop for the user. A wrong runtime root is an error.
 
 | Command | Effect |
 |---|---|
-| `context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...` | Write `CONTEXT.md` from the template after the one-time interview. It refuses when the file is already filled. `--note` appends dated lines |
+| `context init --file <CONTEXT.md> [--note <line>]...` | Write the `CONTEXT.md` skeleton from the template. It refuses when the file is already filled (template marker removed). `--note` appends dated lines |
+
+`CONTEXT.md` is a plain memory file (`../references/formats.md` §Context file).
 
 ```text
 # ~/.config/media-curator/config.json
@@ -109,18 +111,20 @@ allows Proxy Basic + cookie.
 REST only, base `https://api.notion.com`, `Notion-Version: 2026-12-01`.
 Credentials come from `MC_NOTION_TOKEN` and `MC_NOTION_DATA_SOURCE_ID` in
 the real environment or the share env. The CLI makes every call.
+Statuses: `Pending`, `Todo`, `Downloading`, `Downloaded`, `Organizing`, `Done`,
+`Blocked` (`../references/workflow.md`).
 
 | Command | Effect |
 |---|---|
-| `notion list [--status <狀態>] [--destination <value>] [--limit N]` | Read rows. The select key is `destination`. |
-| `notion set-status <page-id> Downloading\|Organizing\|Verifying` | Judgment status only |
-| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties). Defaults `狀態` to `Todo` |
+| `notion list [--status <Status>] [--destination <value>] [--limit N]` | Read rows. The select key is `destination`. |
+| `notion set-status <page-id> Downloading\|Organizing` | Judgment status only |
+| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | Create one row after user approval (dry-run prints the planned properties). Defaults `Status` to `Todo` |
 
 Evidence statuses `Downloaded`, `Done`, `Blocked` belong to `task sync` alone.
 `Blocked` comes only from qBittorrent evidence (`error`, `missingFiles`, or a
 missing torrent on an incomplete job — no longer in qBit). `Done` jobs keep
 terminal protection.
-The CLI never writes `備注`. The write commands accept `--dry-run`. The
+The CLI never writes `Notes`. The write commands accept `--dry-run`. The
 dry-run JSON is the plan artifact and a mutating run follows only after user
 approval. `notion list` fetches all pages by default. It reports
 `limited: true` only when an explicit `--limit` stops pagination. `limited:
@@ -145,9 +149,9 @@ TMDB id before proposing the row. Row creation goes through the approved
 
 ```bash
 media-curator preflight [--live]
-media-curator init --runtime-root <runtime-root> [--qbit-mount <path>] [--library-root <Destination value>=<path>]... [--live]
-media-curator context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
-media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <狀態>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
+media-curator init --runtime-root <runtime-root> [--qbit-mount <path>] [--live]
+media-curator context init --file <CONTEXT.md> [--note <line>]...
+media-curator status [--job <job.json>] [--runtime-root <runtime-root>] [--stage <stage>] [--notion-status <Status>] [--qbit-state <state>] [--source all|notion|qbittorrent|job]
 media-curator status --source job --runtime-root <runtime-root>
 media-curator status --notion-status Downloading --qbit-state stoppedUP
 media-curator inventory <path>
@@ -158,8 +162,8 @@ media-curator qbittorrent export <hash> release.torrent [--archive-dir <dir>] [-
 media-curator qbittorrent files <hash>
 
 media-curator notion list
-media-curator notion list [--status <狀態>] [--destination <value>] [--limit N]
-media-curator notion set-status <page-id> Downloading|Organizing|Verifying [--dry-run]
+media-curator notion list [--status <Status>] [--destination <value>] [--limit N]
+media-curator notion set-status <page-id> Downloading|Organizing [--dry-run]
 media-curator notion row-create --title <name> --destination <value> [--season N] [--year N] [--tmdb-id N] [--dry-run]
 
 media-curator diff <a_root> <b_root>
@@ -168,7 +172,7 @@ media-curator frames <video-file> [--at 25,50,75] [--out <dir>] [--runtime <seco
 
 media-curator task sync [--job <job.json>] [--runtime-root <runtime-root>] [--dry-run]
 
-media-curator task bind --runtime-root <runtime-root> [--staging-root <staging-root>] --library-root <library-root> --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job-suffix <slug>] [--job <job.json>] [--dry-run]
+media-curator task bind --runtime-root <runtime-root> [--staging-root <staging-root>] --qbit-hash <hash> --notion-page <page-id> [--source-path <source-path>] [--qbit-name <torrent-name>] [--tmdb-id <id>] [--job-suffix <slug>] [--job <job.json>] [--dry-run]
 
 media-curator task stage --source-path <source-path> --staging-root <staging-root> --job <job.json> [--dry-run]
 
@@ -206,7 +210,7 @@ bound torrent to `Torrent Name`. Existing lines never change. One torrent
 matching several rows is a stop.
 
 `task split` items may be season-scoped: one item per season folder, one bind
-per season row (`季度` rows share the show's `TMDB ID`).
+per season row (`Season` rows share the show's `TMDB ID`).
 
 A re-run of `task organize` skips a same-size destination (`already_placed`),
 re-pairs its subtitles, and fixes a missing NFO. Every video under staging
@@ -216,7 +220,7 @@ the candidate `<movie_output_root>/<movie-folder>` — the root plus the folder
 name.
 
 `task deploy merge` adds the files the existing season lacks for a split-season
-row. It never deletes or overwrites and keeps no backup.
+row. It never removes or overwrites and keeps no backup.
 
 A mutating task command fails when another host touched the job within 30
 minutes (`last_host`, `last_op_ts`).
@@ -241,53 +245,11 @@ only.
 
 ## Episode map
 
-```json
-{
-  "series": {
-    "title": "Show",
-    "year": 2026,
-    "tmdb_id": 123,
-    "tvdb_id": 456,
-    "anilist_id": 789
-  },
-  "episodes": [
-    {
-      "file": "Show - 01.mkv",
-      "season": 1,
-      "episode": 1,
-      "title": "Episode One",
-      "tmdb_episode_id": 321
-    },
-    {
-      "file": "Show - 24-25.mkv",
-      "season": 1,
-      "episode": 24,
-      "episode_end": 25,
-      "title": "Final Two",
-      "tmdb_episode_id": 999
-    },
-    {
-      "file": "Show - SP01.mkv",
-      "season": 0,
-      "episode": 2,
-      "title": "Special Two",
-      "tmdb_episode_id": 654
-    }
-  ]
-}
-```
-
-Season `0` is valid for specials. File paths must be safe relative paths.
-`episode_end` is optional and must be `>= episode`. Expanded ranges must not
-overlap any other episode in the same season (singles count as one-point
-ranges). `task nfo` writes `<episodenumberend>` when `episode_end` exists.
-`task nfo` resolves `episode.file` under the supplied `candidate_root`.
-File basenames must be unique. Every staging video needs a map entry before
-organize applies. `task nfo` rewriting any NFO clears the job's `verify_status`
-— re-verify before deploy.
-`series.year` is show/movie-level. Notion `發佈年份` is the season or movie
-release year. Place the agent-side `mapping-notes.json` review artifact beside
-the episode map. The CLI never reads it (`../references/formats.md`).
+Episode-map shape and validation live in `../references/formats.md`
+(§Episode map). Every staging video needs a map entry before organize applies.
+`task nfo` rewriting any NFO clears the job's `verify_status` — re-verify before
+deploy. The agent-side `mapping-notes.json` review artifact sits beside the
+episode map. The CLI never reads it.
 
 ## Verify
 

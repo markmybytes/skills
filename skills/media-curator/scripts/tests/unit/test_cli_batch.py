@@ -445,11 +445,11 @@ def test_notion_row_create_dry_run_needs_no_token(
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is True
     properties = payload["planned"]["properties"]
-    assert properties["名稱"] == {"title": [{"text": {"content": "Frieren"}}]}
+    assert properties["Name"] == {"title": [{"text": {"content": "Frieren"}}]}
     assert properties["Destination"] == {"select": {"name": "劇集"}}
-    assert properties["狀態"] == {"select": {"name": "Todo"}}
-    assert properties["季度"] == {"number": 1}
-    assert properties["發佈年份"] == {"number": 2023}
+    assert properties["Status"] == {"select": {"name": "Todo"}}
+    assert properties["Season"] == {"number": 1}
+    assert properties["Release Year"] == {"number": 2023}
     assert properties["TMDB ID"] == {"number": 4242}
 
 
@@ -460,8 +460,8 @@ def test_notion_row_create_omits_absent_optional_properties(
         main(["notion", "row-create", "--title", "Film", "--destination", "電影", "--dry-run"]) == 0
     )
     properties = json.loads(capsys.readouterr().out)["planned"]["properties"]
-    assert set(properties) == {"名稱", "Destination", "狀態"}
-    assert properties["狀態"] == {"select": {"name": "Todo"}}
+    assert set(properties) == {"Name", "Destination", "Status"}
+    assert properties["Status"] == {"select": {"name": "Todo"}}
 
 
 def test_notion_row_create_real_run_calls_create_page(
@@ -501,9 +501,9 @@ def test_notion_row_create_real_run_calls_create_page(
         "errors": [],
     }
     assert calls["data_source_id"] == "data-source-1"
-    assert calls["properties"]["名稱"] == {"title": [{"text": {"content": "Film"}}]}
-    assert calls["properties"]["狀態"] == {"select": {"name": "Todo"}}
-    assert calls["properties"]["發佈年份"] == {"number": 2026}
+    assert calls["properties"]["Name"] == {"title": [{"text": {"content": "Film"}}]}
+    assert calls["properties"]["Status"] == {"select": {"name": "Todo"}}
+    assert calls["properties"]["Release Year"] == {"number": 2026}
 
 
 def test_notion_row_create_real_run_requires_token(

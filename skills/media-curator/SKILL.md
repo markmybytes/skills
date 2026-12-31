@@ -16,15 +16,15 @@ Every session starts here. One step runs before any task:
    share-root path). Never search the host's drives or folders for an
    existing root.
 
-   `CONTEXT.md` at `<runtime_root>/.media-curator/CONTEXT.md` is the
-   adaptation layer between the fixed skill/CLI foundation and this user's
-   environment. It holds the library layout, mount mappings, schema quirks,
-   and preferences no one can foresee. The skill carries none of it. Read it
-   fully. Maintain it while working. Append user corrections, preferences,
-   library quirks, and non-obvious context as one dated line each. Never
-   delete — mark it superseded. User-stated rules land only after explicit
-   confirmation. Fold old entries into `CONTEXT.archive.md` past ~150
-   lines.
+   `CONTEXT.md` at `<runtime_root>/.media-curator/CONTEXT.md` is this
+   user's memory file. It holds the `Ignored` list and dated notes.
+   `Ignored`: torrent or show names the user marked once — never ask
+   about them again. This covers long-standing private-tracker
+   membership torrents. Notes: user corrections, preferences, library
+   quirks, one dated line each. Read the file fully at
+   session start. Append new lessons as one dated line each. Never
+   delete — mark it superseded. User-stated rules land only after
+   explicit confirmation.
 
 Then branch on the request:
 
@@ -80,18 +80,15 @@ Collect only missing values:
   `source_path = qbit_mount + (content_path − save_path)`. Never copy
   the composed absolute path into any shared file. Job state stores it
   once at bind, tied to this host.
-- `runtime_root` and `library_root`, resolved from the row's
-  `Destination` value through the `library_root/<Destination value>`
-  entries in CONTEXT.md. Share-relative only. Compose absolute paths at
-  runtime as `<this host's mount (runtime_root in config.json)> + <relative>` — never
-  copy an absolute path out of CONTEXT.md. First root is the deploy
-  default. All roots are the search space. An unmapped `Destination`
-  value is a stop condition.
+- `library_root`: single library root. The destination folder is
+  `<runtime_root>/<Destination value>` — one rule, derived. The folder
+  name is the `Destination` value itself. A missing destination folder is
+  a stop condition.
 - TMDB ID when known — show id for a series, movie id for a movie, never
   a season id. Provider research before staging. Local NFO matching
   applies only after organize or for replace verification.
-- `發佈年份` when a provider states it — the season release year for TV.
-  Never guess it.
+- `Release Year` when a provider states it — the season release year
+  for TV. Never guess it.
 - Replacement scope and target folder when applicable.
 
 ## Environment
@@ -156,14 +153,14 @@ filesystem-mutating command takes `--dry-run`.
 
 ```bash
 preflight [--live]
-init --runtime-root <runtime-root> [--library-root <Destination value>=<path>]... [--live]
-context init --file <CONTEXT.md> [--library-root <Destination value>=<path>]... [--note <line>]...
+init --runtime-root <runtime-root> [--live]
+context init --file <CONTEXT.md> [--note <line>]...
 status --notion-status <status> --qbit-state <state> --source all|notion|qbittorrent|job
 qbittorrent list --complete
 qbittorrent export <hash> release.torrent --dry-run [--archive-dir <dir>]
 qbittorrent files <hash>
 notion list --status Todo --destination <value>
-notion set-status <page-id> Downloading|Organizing|Verifying --dry-run
+notion set-status <page-id> Downloading|Organizing --dry-run
 notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N] --dry-run
 inventory <path>
 probe <file>
@@ -207,14 +204,14 @@ Command facts the help does not carry:
   `Done`, `Blocked`. It appends `Torrent Name` lines: one line per bound
   torrent, from the job's torrent name. Existing lines are never
   rewritten. `notion set-status` writes only the judgment statuses
-  `Downloading`, `Organizing`, `Verifying`. The agent writes them at the
+  `Downloading`, `Organizing`. The agent writes them at the
   trigger points in the `references/workflow.md` status table:
   `Downloading` at bind. `Organizing` after the organize run applies.
-  `Verifying` after verify passes.
+  After verify passes the row stays `Downloaded` until `Done`.
   `qbittorrent export --archive-dir` archives the `.torrent` to
   `<runtime_root>/.media-curator/torrents/<hash12>.torrent`. Nothing
   torrent-related attaches to Notion. There is no `Context` property.
-  Make no other Notion write. Never write `備注`. `Done` is re-opened only
+  Make no other Notion write. Never write `Notes`. `Done` is re-opened only
   by a NEW hash bound to the row (a re-release). The redownload record
   lands in the new job's history. The status↔stage↔task table lives in
   `references/workflow.md`.
@@ -249,16 +246,14 @@ Command facts the help does not carry:
 
 0. **Set up (once per host).** `init --runtime-root` seeds the runtime
    tree. The user hand-edits secrets in the share env file. The agent
-   points at file and line. Secrets never flow through chat. Then run the
-   CONTEXT interview once. Ask the user about every non-dot top-level
-   directory (which `Destination` value it serves, or not a library). Also
-   ask for the qBit download root mount. Write the file with
-   `context init`. Verify with `init --live` against the live Notion
-   `Destination` values. This is the only time the user fills anything.
+   points at file and line. Secrets never flow through chat. `context
+   init` writes the CONTEXT.md skeleton. Ask the user for the qBit
+   download root mount, then seed it with `init --qbit-mount`. This is
+   the only time the user fills anything.
 1. **Observe.** `preflight`, then Shape 1 report: one-line state, per-
    release rows, at most one question.
 2. **Process (autonomous chain).** "Process completed torrents" or named
-   releases. For each release, sequentially: match `名稱`＋`季度` against
+   releases. For each release, sequentially: match `Name`＋`Season` against
    `qbittorrent list`. Single high-confidence matches auto-link. Zero
    matches and multiple matches become Stage 3 items. A candidate whose
    normalized title + season matches a row that already has a bound job
@@ -279,8 +274,8 @@ Command facts the help does not carry:
    table (match pair, episode ranges, junk count, subs flag, new folder
     name, action). Add the exceptions table and the rows to create.
    Multi-season single torrents split per season here: one item per
-   season folder, one bind per season row (`季度` rows share the show's
-   TMDB id). `發佈年份` is
+   season folder, one bind per season row (`Season` rows share the show's
+   TMDB id). `Release Year` is
    the season or movie release year. `episode-map.series.year` is the
    show year — never copy one into the other. Proceed only on approval.
 4. **Deploy and close.** Apply the approved deploys. Deploy gates:

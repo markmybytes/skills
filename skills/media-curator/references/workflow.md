@@ -12,19 +12,17 @@ next steps). Data shapes: `formats.md`. Judgement: `analysis.md`.
 | `Downloading` | `download` | `notion set-status` (automatic) | `task bind` succeeded, torrent running |
 | `Downloaded` | `download` | `task sync` (evidence) | qBittorrent reports complete |
 | `Organizing` | `stage`→`organize` | `notion set-status` (automatic) | `task organize` run applied |
-| `Verifying` | `organize`→`verify` | `notion set-status` (automatic) | `task verify` passed |
 | `Done` | `done` | `task sync` (evidence) | Deploy succeeded and verification passed. Terminal except a new-hash re-open |
 | `Blocked` | any | `task sync` (evidence) | qBittorrent `error` or `missingFiles`. Torrent missing from qBit on an incomplete job (reason: torrent no longer in qBit). Cleared by fresh qBittorrent evidence |
 
-Status values use capital letters. No mapping layer exists. `Pending` replaces the
-old `tbc`. The live database may still expose legacy select options `待字幕`
-and `待配對`. No task writes them — leave them in place.
+Status values use capital letters. No mapping layer exists.
 
 ## State rules
 
 - The status lifecycle is automatic: `Downloading` at bind, `Downloaded` on qBit
-  completion, `Organizing` after organize applies, `Verifying` after verify
-  passes, `Done` after deploy. Never ask the user for a status write.
+  completion, `Organizing` after organize applies, `Done` after deploy. The row
+  stays `Downloaded` or `Organizing` while verification runs. Verify writes no
+  status. Never ask the user for a status write.
 - The stage ladder is monotonic: `download < stage < organize < verify < done`.
   The CLI refuses regressions.
 - Standard tasks: `sync`, `stage`, `organize`, `nfo`, `verify`, `deploy`.
@@ -68,8 +66,8 @@ and `待配對`. No task writes them — leave them in place.
   archive copy at
   `<runtime_root>/.media-curator/torrents/<hash12>.torrent` is the only torrent
   history location. The database has no `Context` or `Torrent 檔案` property.
-- No path writes `備注` or creates a Notion row silently. `notion row-create`
-  defaults `狀態` to `Todo`. Row creation requires the approved flow: dry-run
+- No path writes `Notes` or creates a Notion row silently. `notion row-create`
+  defaults `Status` to `Todo`. Row creation requires the approved flow: dry-run
   plan, user approval, then create. A torrent with no matching row matches
   normalized title + season against candidate rows. Zero matches: ask the user
   for Destination, release year, and TMDB id before proposing the row. Multiple
@@ -83,15 +81,15 @@ and `待配對`. No task writes them — leave them in place.
   every candidate (hash, name, size, age) and the user picks one to bind. The
   others archive. Default when the user does not answer: ask again. Never
   auto-pick.
-- Multi-root duplicate show: a target or destination search that finds the same
-  show folder in more than one library root is a stop. List the paths and ask the
-  user.
 - Mid-batch pause: user "stop" means the agent finishes at the next mutation-free
   point. Job state already lives on disk. Report Shape 1 with a resume pointer.
 - Discovery never lies. Zero job files is the normal state of a fresh install.
   The error signal: a row that carries a bound torrent (a `Torrent Name` line)
   but has no matching job file. Report it and stop for the user. A wrong runtime
   root is an error.
+- Destination paths: destination path = `<runtime_root>/<Destination value>`.
+  The folder `<runtime_root>/<Destination>` does not exist → stop and report.
+  An unmapped-looking Destination takes the same folder test.
 - `notion list` fetches all pages by default. `limited: true` appears only when
   an explicit `--limit` stops pagination. `limited: true` is a hard stop for
   every consumer.
@@ -101,7 +99,7 @@ and `待配對`. No task writes them — leave them in place.
   row first. Run `task split`. Then bind one job per item with `--staging-root
   <staging>/_items/<name> --job-suffix <slug>`. Each item flows independently.
 - Multi-season single torrent: `task split` items may be season-scoped — one item
-  per season folder, one bind per season row. `季度` rows of one show share the
+  per season folder, one bind per season row. `Season` rows of one show share the
   show's `TMDB ID`. Walk: `inventory` → seasons detected → split plan (season
   items) → bind each item to its row. Cross-ref `analysis.md` §1.4
   (non-standard structures) and §2.6 (M10/M11 multi-season collection).
@@ -149,8 +147,8 @@ Stage 3 approval row.
 | `stage` | Copy the mapped `source_path` to media staging (`task stage`) | — | `Downloaded` already came from `task sync` evidence |
 | `organize` | Inventory staging. Build episode map or movie plan. Collect exceptions for Stage 3. Run `task organize` | `WAIT_MAPPING` | Every staging video needs a map entry. An unmapped video stops organize and lists the file. Episode identity needs approval — hold for Stage 3 |
 | `verify` | Run `task verify` | `BLOCK_VERIFY` | Verification failed — report and ask the user. No Notion write |
-| `deploy new` | Promote the candidate into the library | `BLOCK_CONFLICT` / `BLOCK_RENAME` | Destination conflict, rename failure, or duplicate show folder across roots — report and ask the user with paths. No Notion write |
-| `deploy replace` / `deploy merge` / `done` | Prepare merge or replacement after approval. Then `task sync` writes `Done` | `WAIT_REPLACE` / `DONE` / `POST_DONE` | Scope or target unapproved — ask. Duplicate target show across roots — stop and list paths. `Done` written. Optional scrape/Jellyfin finished |
+| `deploy new` | Promote the candidate into the library | `BLOCK_CONFLICT` / `BLOCK_RENAME` | Destination conflict or rename failure — report and ask the user with paths. No Notion write |
+| `deploy replace` / `deploy merge` / `done` | Prepare merge or replacement after approval. Then `task sync` writes `Done` | `WAIT_REPLACE` / `DONE` / `POST_DONE` | Scope or target unapproved — ask. `Done` written. Optional scrape/Jellyfin finished |
 
 Movies and series share one model: organize builds the candidate outside the library (`organize_output_root` or `movie_output_root`), and deploy promotes it. Judgement conditions live in `SKILL.md` and `analysis.md`. For a movie, `task verify movie <movie_output_root> --folder-name <movie folder>` verifies the candidate `<movie_output_root>/<movie-folder>` — the root plus the folder name.
 
@@ -215,26 +213,26 @@ The client retries 429 and 5xx responses 3 times with exponential backoff.
 
 | Property | Type | Values |
 |---|---|---|
-| `名稱` | Title | User-provided target name |
-| `Destination` | Select | User-defined values. Where a release goes. Never the Jellyfin kind. `notion list` emits row key `destination` |
-| `季度` | Number | Series season. Blank for movies |
-| `發佈年份` | Number | Season release year for TV, movie release year for movies. Blank when unknown. Not `series.year` |
-| `狀態` | Select | `Pending`, `Todo`, `Downloading`, `Downloaded`, `Organizing`, `Verifying`, `Done`, `Blocked` |
-| `Torrent Name` | Text | Append-only torrent names, one per bound torrent. `task sync` writes it |
+| `Name` | Title | User-provided target name |
+| `Status` | Select | `Pending`, `Todo`, `Downloading`, `Downloaded`, `Organizing`, `Done`, `Blocked` |
+| `Season` | Number | Series season. Blank for movies |
+| `Release Year` | Number | Season release year for TV, movie release year for movies. Blank when unknown. Not `series.year` |
+| `Notes` | Rich text | User-owned notes |
+| `Destination` | Select | User-defined folder name. A release goes to `<runtime_root>/<Destination value>`. Never the Jellyfin kind. `notion list` emits row key `destination` |
 | `TMDB ID` | Number | Show id for series, movie id for movies. Never a season or episode id. Blank when ambiguous |
-| `備注` | Rich text | User-owned notes |
+| `Torrent Name` | Text | Append-only torrent names, one per bound torrent. `task sync` writes it |
 
-`名稱`, `Destination`, `季度`, `發佈年份`, `TMDB ID`, and `備注` are user-owned.
-Only `task sync` (evidence) and `notion set-status` (judgment) write `狀態`.
+`Name`, `Destination`, `Season`, `Release Year`, `TMDB ID`, and `Notes` are user-owned.
+Only `task sync` (evidence) and `notion set-status` (judgment) write `Status`.
 Only `task sync` writes `Torrent Name`, append-only. Existing lines are never
 rewritten. The database has no `Context` or `Torrent 檔案` property.
 
 | Command | Endpoint | Writes |
 |---|---|---|
-| `notion list [--status <狀態>] [--destination <value>] [--limit N]` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
-| `notion set-status <page-id> Downloading\|Organizing\|Verifying` | `PATCH /v1/pages/{page-id}`, `狀態` select | judgment status |
-| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row after dry-run + approval. Defaults `狀態` to `Todo` |
-| `task sync` | `PATCH /v1/pages/{page-id}`, `狀態` select and `Torrent Name` rich text | evidence status, append-only torrent names |
+| `notion list [--status <Status>] [--destination <value>] [--limit N]` | `POST /v1/data_sources/{MC_NOTION_DATA_SOURCE_ID}/query` | — |
+| `notion set-status <page-id> Downloading\|Organizing` | `PATCH /v1/pages/{page-id}`, `Status` select | judgment status |
+| `notion row-create --title <t> --destination <value> [--season N] [--year N] [--tmdb-id N]` | `POST /v1/pages`, parent data source | one row after dry-run + approval. Defaults `Status` to `Todo` |
+| `task sync` | `PATCH /v1/pages/{page-id}`, `Status` select and `Torrent Name` rich text | evidence status, append-only torrent names |
 
 `task sync` safe transitions:
 
@@ -262,7 +260,10 @@ rewritten. The database has no `Context` or `Torrent 檔案` property.
 Supports local filesystem, SMB or network mount exposed as a normal filesystem
 path, and Windows, macOS, or Linux agent hosts. Required paths: `source_path`,
 `staging_root`, `candidate_root` (outside the active Jellyfin library),
-`library_root`, `runtime_root` — see `formats.md`. Notion setup: REST per
+`runtime_root`, and the destination path. One rule everywhere:
+destination path = `<runtime_root>/<Destination value>`. See `formats.md`.
+A missing folder `<runtime_root>/<Destination>` is a stop — report it. Notion
+setup: REST per
 §Services. Share database `428494c3-1912-81c9-bc35-000b5d0b5b22` with the
 integration or reads and writes fail. Tokens stay in the real environment or the share env. Never in
 prompts, job state, or Notion properties.
@@ -357,8 +358,7 @@ media-curator task deploy merge --candidate-root <item> \
 
 Rules: every deploy requires user approval. The dry-run JSON is the plan. Whole-series replacement needs explicit approval.
 Require `verify_status == "passed"`. Prefer the Notion `TMDB ID` for target identity. If blank, use the single exact local NFO id.
-Normalized title + Jellyfin kind (release structure) + `季度` decide scope. Year is a tie-breaker only. Keep the generated backup until the user explicitly deletes it.
-A target or destination search that finds the same show folder in more than one library root is a stop. List the paths and ask the user.
+Normalized title + Jellyfin kind (release structure) + `Season` decide scope. Year is a tie-breaker only. Keep the generated backup until the user explicitly deletes it.
 
 ### Recovery and inspection
 
@@ -382,6 +382,6 @@ Propose one next step per row in outcome language only — never a command name.
 | Multiple candidate matches | Ask which row or torrent to use |
 | `Downloaded`, staging present | Build the episode plan |
 | `Organizing`, candidate organized | Verify the organized candidate |
-| `Verifying`, verify passed | Deploy after your approval |
+| `Organizing`, verify passed | Deploy after your approval |
 | `Blocked` | Show the qBittorrent evidence and ask what to do |
 | `Done` | Nothing to do. Offer optional manual scrape or Jellyfin steps |

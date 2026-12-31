@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -96,7 +95,7 @@ def _ensure_context_file(target: Path, checks: list[dict[str, Any]], errors: lis
         _check(
             "context_file",
             True,
-            f"created {target} (unfilled skeleton: complete Environment before first use)",
+            f"created {target} (template; remove STATUS: template before first use)",
         )
     )
 
@@ -244,131 +243,35 @@ def _is_template_context(text: str) -> bool:
     return any(line.strip().startswith("STATUS: template") for line in text.splitlines())
 
 
-_ENV_ENTRY = re.compile(r"^([^\s:#][^:]*?):\s*(.*)$")
-
-
-def _environment_fence(lines: list[str]) -> tuple[int, int] | None:
-    """Return the (open, close) fence line indexes of the ## Environment block."""
-    env_index = next((i for i, line in enumerate(lines) if line.strip() == "## Environment"), None)
-    if env_index is None:
-        return None
-    open_index = next(
-        (i for i in range(env_index + 1, len(lines)) if lines[i].strip() == "```"), None
-    )
-    if open_index is None:
-        return None
-    close_index = next(
-        (i for i in range(open_index + 1, len(lines)) if lines[i].strip() == "```"), None
-    )
-    if close_index is None:
-        return None
-    return open_index, close_index
-
-
-def parse_environment_entries(text: str) -> list[tuple[str, str, int]]:
-    """Parse key: value lines inside the ## Environment fence as (key, value, line_index)."""
-    lines = text.splitlines()
-    fence = _environment_fence(lines)
-    if fence is not None:
-        start, stop = fence[0] + 1, fence[1]
-    else:
-        env_index = next(
-            (i for i, line in enumerate(lines) if line.strip() == "## Environment"), None
-        )
-        if env_index is None:
-            return []
-        start = env_index + 1
-        stop = next(
-            (i for i in range(start, len(lines)) if lines[i].startswith("## ")),
-            len(lines),
-        )
-    entries: list[tuple[str, str, int]] = []
-    for index in range(start, stop):
-        match = _ENV_ENTRY.match(lines[index].strip())
-        if match is None:
-            continue
-        entries.append((match.group(1).strip(), match.group(2).strip(), index))
-    return entries
-
-
-def parse_library_root_entries(text: str) -> list[tuple[str, str]]:
-    """Return (Destination key, share-relative path) pairs from library_root/ lines."""
-    entries: list[tuple[str, str]] = []
-    for key, value, _index in parse_environment_entries(text):
-        if not key.startswith("library_root/"):
-            continue
-        destination = key[len("library_root/") :].strip()
-        for raw_path in value.split(","):
-            item = raw_path.strip()
-            if item:
-                entries.append((destination, item))
-    return entries
-
-
-def compose_share_path(runtime_root: Path | str, relative: str) -> Path:
-    """Compose a share-relative path against the runtime root without using CWD."""
-    normalized_relative = config.normalize_path(relative)
-    if normalized_relative.startswith(("/", "\\")) or Path(normalized_relative).is_absolute():
-        return Path(normalized_relative)
-    return Path(config.normalize_path(runtime_root)) / normalized_relative
-
-
 def _append_notes(text: str, notes: list[str], *, today: str) -> str:
-    """Append dated note lines under ## Open (or at EOF when that section is absent)."""
+    """Append dated note lines under ## Notes (or at EOF when that section is absent)."""
     lines = text.splitlines()
     note_lines = [f"- {today}: {note}" for note in notes]
-    open_index = next((i for i, line in enumerate(lines) if line.strip() == "## Open"), None)
-    if open_index is None:
+    notes_index = next((i for i, line in enumerate(lines) if line.strip() == "## Notes"), None)
+    if notes_index is None:
         insert_at = len(lines)
         while insert_at > 0 and not lines[insert_at - 1].strip():
             insert_at -= 1
         lines[insert_at:insert_at] = note_lines
     else:
         end = next(
-            (i for i in range(open_index + 1, len(lines)) if lines[i].startswith("## ")),
+            (i for i in range(notes_index + 1, len(lines)) if lines[i].startswith("## ")),
             len(lines),
         )
         insert_at = end
-        while insert_at > open_index + 1 and not lines[insert_at - 1].strip():
+        while insert_at > notes_index + 1 and not lines[insert_at - 1].strip():
             insert_at -= 1
         lines[insert_at:insert_at] = note_lines
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def _render_context(
-    template: str,
-    library_roots: list[tuple[str, str]],
-    notes: list[str],
-    *,
-    today: str,
-) -> str:
-    """Fill the Environment block and append dated notes to template text."""
-    lines = [
-        line for line in template.splitlines() if not line.strip().startswith("STATUS: template")
-    ]
-    grouped: dict[str, list[str]] = {}
-    for key, path in library_roots:
-        grouped.setdefault(key, []).append(config.normalize_path(path))
-    env_lines = [f"library_root/{key}: {', '.join(paths)}" for key, paths in grouped.items()]
-    env_lines.append(f"verified:          {today}")
-    fence = _environment_fence(lines)
-    if fence is not None:
-        open_index, close_index = fence
-        lines = [*lines[: open_index + 1], *env_lines, *lines[close_index:]]
-    content = "\n".join(lines).rstrip("\n") + "\n"
-    if notes:
-        content = _append_notes(content, notes, today=today)
-    return content
-
-
 def fill_context_file(
     path: Path,
-    library_roots: list[tuple[str, str]],
     notes: list[str],
     *,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Fill a missing or template CONTEXT.md; a filled one accepts --note only."""
+    """Write the CONTEXT.md skeleton; a filled file accepts --note only."""
     target = Path(path)
     today = date.today().isoformat()
     if target.exists():
@@ -377,7 +280,7 @@ def fill_context_file(
         except OSError as exc:
             raise ValueError(f"Cannot read CONTEXT.md at {target}: {exc}") from exc
         if not _is_template_context(text):
-            if not notes or library_roots:
+            if not notes:
                 raise ValueError(
                     f"CONTEXT.md is filled at {target} — append via dated entries instead, "
                     "never overwrite"
@@ -394,7 +297,7 @@ def fill_context_file(
             }
     else:
         text = _CONTEXT_TEMPLATE.read_text(encoding="utf-8")
-    content = _render_context(text, library_roots, notes, today=today)
+    content = _append_notes(text, notes, today=today) if notes else text
     if not dry_run:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
@@ -406,51 +309,8 @@ def fill_context_file(
     }
 
 
-def set_context_entry(
-    path: Path,
-    key: str,
-    value: str,
-    *,
-    dry_run: bool = False,
-) -> dict[str, Any]:
-    """Rewrite one Environment line and append a dated change note."""
-    target = Path(path)
-    try:
-        text = target.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"Cannot read CONTEXT.md at {target}: {exc}") from exc
-    entries = parse_environment_entries(text)
-    found = next(
-        (entry for entry in entries if entry[0] == key),
-        None,
-    )
-    if found is None:
-        known = ", ".join(entry[0] for entry in entries) or "(none)"
-        raise ValueError(f"Unknown Environment key {key!r} in {target}; existing keys: {known}")
-    _entry_key, old_value, line_index = found
-    new_value = config.normalize_path(value) if ("\\" in value or value.startswith("/")) else value
-    lines = text.splitlines()
-    new_line = f"{key}: {new_value}"
-    lines[line_index] = new_line
-    note = f"context set {key}: {old_value} -> {new_value}"
-    content = _append_notes("\n".join(lines) + "\n", [note], today=date.today().isoformat())
-    if not dry_run:
-        target.write_text(content, encoding="utf-8")
-    return {
-        "file": str(target),
-        "key": key,
-        "old": old_value,
-        "new": new_value,
-        "line": new_line,
-        "dry_run": dry_run,
-        "written": not dry_run,
-        "content": content,
-    }
-
-
 def run_init(
     runtime_root: Path,
-    library_roots: dict[str, list[str]],
     *,
     live: bool = False,
     notion_client: NotionClient | None = None,
@@ -478,41 +338,9 @@ def run_init(
         _seed_config(resolved_root, qbit_mount, checks, errors)
         _seed_share_env(resolved_root, checks, errors)
 
-    library_entries: dict[str, list[str]] = {}
-    if root_ok and context_file.is_file():
-        try:
-            context_text = context_file.read_text(encoding="utf-8")
-        except OSError, UnicodeDecodeError:
-            context_text = None
-        if context_text is not None and not _is_template_context(context_text):
-            for key, relative in parse_library_root_entries(context_text):
-                library_entries.setdefault(key, []).append(config.normalize_path(relative))
-    for key, paths in library_roots.items():
-        library_entries[key] = [config.normalize_path(path) for path in paths]
-
-    resolved_libraries: dict[str, list[str]] = {}
-    for key, paths in library_entries.items():
-        resolved_paths: list[str] = []
-        resolved_libraries[key] = resolved_paths
-        for relative in paths:
-            composed = compose_share_path(resolved_root, relative)
-            display = config.normalize_path(composed)
-            resolved_paths.append(display)
-            ok = composed.is_dir()
-            checks.append(
-                _check(
-                    f"library_root:{key}",
-                    ok,
-                    display if ok else f"not a directory: {display}",
-                )
-            )
-            if not ok:
-                errors.append(f"library_root {key} does not exist or is not a directory: {display}")
-
     layout: dict[str, Any] = {
         "job_files": config.normalize_path(jobs_dir),
         "staging_pattern": f"{config.normalize_path(staging_dir)}/<job_id>/",
-        "library_roots": resolved_libraries,
         "top_level_dirs": _top_level_dirs(resolved_root) if root_ok else [],
     }
 

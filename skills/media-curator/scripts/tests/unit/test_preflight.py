@@ -56,7 +56,7 @@ def _ready_root(tmp_path: Path) -> Path:
     root = tmp_path / "media"
     meta = root / ".media-curator"
     meta.mkdir(parents=True)
-    (meta / "CONTEXT.md").write_text("# context\n## Environment\n", encoding="utf-8")
+    (meta / "CONTEXT.md").write_text("# media-curator context\n\n## Notes\n", encoding="utf-8")
     return root
 
 
@@ -197,11 +197,9 @@ def test_needs_context_missing_and_template(
     root_text = config.normalize_path(root)
     message = (
         f"CONTEXT.md at {context_text} is missing or still has the STATUS: template line. "
-        "Ask the user about every entry in top_level_dirs: which Destination value it "
-        "serves, or that it is not a library. Never infer from a name. Write the answers "
-        "into Environment, then remove the STATUS: template line only after the user "
-        "approves. Missing file: run init --runtime-root "
-        f"{root_text} first. Start no task before this is done."
+        "Ask the user about any names to add under Ignored and any notes to add under Notes; "
+        "remove the STATUS: template line only after the user approves. Missing file: "
+        f"run init --runtime-root {root_text} first. Start no task before this is done."
     )
 
     code, payload = _run(capsys)
@@ -325,36 +323,6 @@ def test_qbit_mount_missing_and_not_a_directory(
         f"qbit_mount (config.json): not a directory: {config.normalize_path(missing_dir)}"
         in payload["config"]["missing"]
     )
-
-
-def test_library_root_missing_only_when_context_filled(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    root = tmp_path / "media"
-    meta = root / ".media-curator"
-    meta.mkdir(parents=True)
-    context = meta / "CONTEXT.md"
-    context.write_text(
-        "# context\n## Environment\nlibrary_root/TV: Series\nlibrary_root/電影: 電影, 電影4K\n",
-        encoding="utf-8",
-    )
-    (root / "Series").mkdir()
-    (root / "電影").mkdir()
-    qbit_mount = tmp_path / "downloads"
-    qbit_mount.mkdir()
-    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
-    (meta / ".env").write_text(
-        "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=d\nMC_QBIT_URL=http://qb:8080\n",
-        encoding="utf-8",
-    )
-    _, payload = _run(capsys)
-    assert payload["config"]["missing"] == [
-        f"library_root/電影: {config.normalize_path(root / '電影4K')} missing on this host"
-    ]
-
-    context.write_text("# context\nSTATUS: template\nlibrary_root/TV: Nope\n", encoding="utf-8")
-    _, payload = _run(capsys)
-    assert payload["config"]["missing"] == []
 
 
 def test_probe_fields_report_only(

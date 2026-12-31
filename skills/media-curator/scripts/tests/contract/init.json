@@ -3,14 +3,6 @@
   "layout": {
     "job_files": "<PATH>/media/.media-curator/jobs",
     "staging_pattern": "<PATH>/media/.media-curator/staging/<job_id>/",
-    "library_roots": {
-      "電影": [
-        "<PATH>/media/movies"
-      ],
-      "劇集": [
-        "<PATH>/media/series"
-      ]
-    },
     "top_level_dirs": [
       "alpha",
       "beta",
@@ -32,7 +24,7 @@
     {
       "name": "context_file",
       "ok": true,
-      "detail": "created <PATH>/media/.media-curator/CONTEXT.md (unfilled skeleton: complete Environment before first use)"
+      "detail": "created <PATH>/media/.media-curator/CONTEXT.md (template; remove STATUS: template before first use)"
     },
     {
       "name": "runtime_root",
@@ -48,16 +40,6 @@
       "name": "env_share",
       "ok": true,
       "detail": "created <PATH>/media/.media-curator/.env"
-    },
-    {
-      "name": "library_root:電影",
-      "ok": true,
-      "detail": "<PATH>/media/movies"
-    },
-    {
-      "name": "library_root:劇集",
-      "ok": true,
-      "detail": "<PATH>/media/series"
     },
     {
       "name": "env:MC_NOTION_TOKEN",

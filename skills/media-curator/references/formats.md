@@ -18,7 +18,7 @@ services, deploy) live in `workflow.md`.
 |---|---|
 | `runtime_root` | The media root that holds `.media-curator/jobs/`. The job file is `<runtime_root>/.media-curator/jobs/<job_id>.json` (flat, no per-job folder). |
 | `staging_root` | Media-side staging root. Per-release subpaths live under it, for example `<staging_root>/<release>/`. Bind omits → derived default `<runtime_root>/.media-curator/staging/<job_id>/`. |
-| `library_root` | Destination library parent, resolved per release from the Notion `Destination` value through the `library_root/<Destination value>` entries in the runtime `CONTEXT.md` Environment block. A `Destination` value may span several roots only when the user says so: first = default for new deploys, all = search space for existing items. Never the bare share root — the share root is `runtime_root`. |
+| `destination path` | Destination library folder for a release: `<runtime_root>/<Destination value>`. `<Destination value>` is the Notion `Destination` value, a folder name under `runtime_root`. When the folder does not exist, stop and report. |
 | `source_path` | Release path the CLI can open on the current agent host, local or SMB mount. `task bind --source-path` records it and `task stage --source-path` uses it. |
 | `qbit_mount` | Per-host qBit download root from `~/.config/media-curator/config.json`, seeded by `init --qbit-mount` and never overwritten. The qBit-side root arrives per torrent from the qBittorrent API (`save_path`). `context init` writes no qBit line. Compose `source_path = qbit_mount + content_path − save_path`. The qBit-side path never enters job state. |
 | `organize_output_root` | Series candidate area. The CLI creates the series directory under it. Recommended default: `<runtime_root>/.media-curator/organized/<job_id>/`. |
@@ -45,11 +45,29 @@ deploy merge       candidate_root/<Season NN> -> target_root/<Season NN>  # miss
 ```
 
 Per-host facts (`runtime_root`, `qbit_mount`) live in
-`~/.config/media-curator/config.json`. Secrets live in the real environment or
+`~/.config/media-curator/config.json`:
+
+```json
+{"runtime_root": "<this host's mount of the share root>", "qbit_mount": "<this host's mount of the qBit download root>"}
+```
+
+Two keys only, no comments. Secrets live in the real environment or
 the share env `<runtime_root>/.media-curator/.env`. Load order: real
 environment > share env. `--runtime-root` overrides the config value at
 invocation (`runtime_root_source`: `flag` or `config`). No environment
 variable overrides `config.json`.
+
+### Context file
+
+`<runtime_root>/.media-curator/CONTEXT.md` is a plain memory file. The
+packaged template carries a template marker. Remove the marker to mark the
+file filled. Two sections:
+
+- `## Ignored`: torrent or show names the user marked once. Never ask again.
+  Covers long-standing private-tracker membership torrents.
+- `## Notes`: dated lines for corrections, quirks, and preferences.
+
+`context init` writes the skeleton. `--note <line>` appends one dated line.
 
 A wrong `runtime_root` is an error, not an empty success: the job must resolve at
 `<runtime_root>/.media-curator/jobs/<job_id>.json`. Discovery never lies: a
@@ -106,9 +124,9 @@ complete.
 
 ### Notion row fields
 
-Row fields: `名稱` (title), `Destination` (select), `季度` (number), `發佈年份`
-(number), `TMDB ID` (number), `狀態` (select), `Torrent Name` (text), and `備注`
-(rich text). The database has no `Context` or `Torrent 檔案` property.
+Row fields: `Name` (title), `Status` (select), `Season` (number), `Release Year`
+(number), `Notes` (rich text), `Destination` (select), `TMDB ID` (number), and
+`Torrent Name` (text). The database has no `Context` or `Torrent 檔案` property.
 `Torrent Name` is append-only. `task sync` appends one line per bound torrent
 from the job's `qbit_name`. Existing lines are never rewritten. Split-season
 torrents from different release groups all have one line each.
@@ -120,7 +138,7 @@ commands read it, and successful task commands advance the recorded stage. Agent
 never hand-edit the file.
 
 The job file is a local execution join record, not a Notion status tracker.
-`狀態` in Notion stays the source of truth for status. The job file only records
+`Status` in Notion stays the source of truth for status. The job file only records
 what the CLI executed on this host.
 
 Location (flat, no per-job folder):
@@ -186,7 +204,6 @@ Bind:
 media-curator task bind \
   --runtime-root <runtime-root> \
   [--staging-root <staging-root>] \
-  --library-root <library-root> \
   --qbit-hash <hash> \
   --notion-page <page-id> \
   [--source-path <source-path>] \
@@ -197,7 +214,7 @@ media-curator task bind \
 ```
 
 `--staging-root` is optional. When omitted, it derives
-`<runtime_root>/.media-curator/staging/<job_id>/` (D21).
+`<runtime_root>/.media-curator/staging/<job_id>/`.
 
 The job id is `qbit_hash[:12]`, plus `-<slug>` when `--job-suffix` exists
 (lowercase ascii, hyphen-separated, total ≤16 chars). Multi-item releases
@@ -229,7 +246,7 @@ comes from `qbit_name`, else the torrent name. A re-open without a usable job
 file skips the history record. No Notion `Context` carries this record.
 
 The CLI refuses rebinding to a different `notion_page_id` or `qbit_hash`.
-Fixing a bad bind means deleting or renaming the job file, a visible action.
+Fixing a bad bind means removing or renaming the job file, a visible action.
 
 Stages:
 
@@ -288,7 +305,7 @@ Validation:
 
 - `series.title`: required non-empty string.
 - `series.original_language`: optional ISO 639-1 two-letter lowercase code
-  (agent-filled from TMDB). Drives the dual-language subtitle rule (D18).
+  (agent-filled from TMDB). Drives the dual-language subtitle rule.
 - `episodes`: non-empty array.
 - `file`: safe relative path from the root passed to `inventory`, `nfo`,
   `organize`, and `verify`.
@@ -306,7 +323,7 @@ Validation:
 - `series.tmdb_id`: TMDB show id for TV or movie id for movies. Never a season id.
 - `tmdb_episode_id`: episode id only. Not a substitute for `series.tmdb_id`.
 - `series.year`: show-level year for TV or movie year for movies. Notion
-  `發佈年份` is the season or movie release year. Do not copy it here.
+  `Release Year` is the season or movie release year. Do not copy it here.
 
 ## Mapping notes
 
@@ -395,18 +412,18 @@ blocks it.
   and no sidecar — the strongest sub-less flag. `inferred` means the tag says
   embedded with medium confidence and no verification. `uninferable` means no
   evidence either way. Report data only — never blocks.
-- **Locale normalization (D18)**: canonical tags are lowercase and match
+- **Locale normalization**: canonical tags are lowercase and match
   Jellyfin's culture table exactly (`zh-hant`, `zh-tw`, `zh-hk`, `zh-cn`).
   Two tiers: explicit regional tokens (`zh-tw`, `zh-hk`, `zh-cn`) pass through
   as-is. Generic tokens (`cht`, `tc`, `chs`, `sc`, `big5`) promote to the
   script-general form (`zh-hant`, `zh-hans`). Never collapse an explicit region
   to the general tag.
-- **Dual-language subs (D18)**: when a sub's tokens carry multiple languages,
+- **Dual-language subs**: when a sub's tokens carry multiple languages,
   drop the media's `series.original_language` and keep the non-native one.
   Same-family variants collapse to the script-general tag. The CLI keeps and
   reports subs that carry ONLY the native language (`native_only_possible_sdh`).
   It never drops them and never adds an `sdh` flag automatically (no-guess).
-- **Collisions (D18)**: two source subs normalizing to one target name are
+- **Collisions**: two source subs normalizing to one target name are
   NOT auto-suffixed. Organize places the first, skips the rest, and reports
   `subtitle_collisions`. The agent derives a content signature, asks the user
   (keep all?), then applies `task subtitles resolve` with a rename plan — the
@@ -414,7 +431,7 @@ blocks it.
   Jellyfin token order: `<video>.<signature>.<lang>[.<flags>].<ext>` — the
   language sits rightmost so a language-named signature cannot hijack the
   language slot (Jellyfin parses tokens from the end. Last language wins).
-- **Vobsub pairs (D18)**: `.idx`+`.sub` with the same stem move as one unit.
+- **Vobsub pairs**: `.idx`+`.sub` with the same stem move as one unit.
   The report lists a lone half in `unpaired` and never drops it.
 - Flag sub-less media in the report. Do not search for external subtitles.
 - Preserve language and flags. Normalize known language tags. Report unknown
@@ -445,7 +462,7 @@ violation moves nothing. The CLI skips a same-size existing destination. A
 different-size destination aborts the split.
 
 Split items may be season-scoped: one item per season folder, one bind per
-season row (`季度` rows share the show's `TMDB ID`). Walk: `inventory` → seasons
+season row (`Season` rows share the show's `TMDB ID`). Walk: `inventory` → seasons
 detected → split plan (season items) → bind each item to its row. Cross-ref
 `analysis.md` §1.4 (non-standard structures) and §2.6 (M10/M11 multi-season
 collection).
