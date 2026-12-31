@@ -1,6 +1,6 @@
 {
   "state": "needs_init",
-  "message": "<PATH>/media has no .media-curator/ directory. Ask the user: create a new runtime data root at this path, or use another path. Recommended default: place .media-curator/ under the library root (the media share root), e.g. <library root>/.media-curator/. Create only after the user confirms: run init --runtime-root <PATH>/media.",
+  "message": "<PATH>/media has no .media-curator/ directory. Ask the user: create a new runtime data root at this path, or use another path. Recommended default: place .media-curator/ under the library root (the media share root), e.g. <library root>/.media-curator/. Create only after the user confirms: run init --runtime-root <PATH>/media. Setup incomplete. Ask the user for: MC_NOTION_TOKEN (real env or share env), MC_NOTION_DATA_SOURCE_ID (real env or share env), MC_QBIT_URL (real env or share env), qbit_mount (config.json) before any task.",
   "runtime_root": "<PATH>/media",
   "runtime_root_source": "config",
   "context": {

@@ -67,6 +67,28 @@ def _tree(root: Path) -> dict[str, bytes | None]:
     }
 
 
+def _setup_suffix(*items: str) -> str:
+    return f" Setup incomplete. Ask the user for: {', '.join(items)} before any task."
+
+
+_ALL_ITEMS = (
+    "MC_NOTION_TOKEN (real env or share env)",
+    "MC_NOTION_DATA_SOURCE_ID (real env or share env)",
+    "MC_QBIT_URL (real env or share env)",
+    "qbit_mount (config.json)",
+)
+
+
+def _complete_ready_setup(tmp_path: Path, root: Path) -> None:
+    qbit_mount = tmp_path / "downloads"
+    qbit_mount.mkdir(exist_ok=True)
+    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    (root / ".media-curator" / ".env").write_text(
+        "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=ds\nMC_QBIT_URL=http://qb:8080\n",
+        encoding="utf-8",
+    )
+
+
 def test_no_runtime_root(capsys: pytest.CaptureFixture[str]) -> None:
     code, payload = _run(capsys)
     assert code == 1
@@ -136,7 +158,7 @@ def test_runtime_root_missing(tmp_path: Path, capsys: pytest.CaptureFixture[str]
         "message": (
             f"runtime_root={missing_text} (from config) is not an existing directory on this host. "
             "Ask the user to confirm this host's mount path. Do not run init or any task until "
-            "it exists."
+            f"it exists.{_setup_suffix(*_ALL_ITEMS)}"
         ),
         "runtime_root": missing_text,
         "runtime_root_source": "config",
@@ -170,7 +192,7 @@ def test_needs_init(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         "data root at this path, or use another path. Recommended default: place "
         ".media-curator/ under the library root (the media share root), e.g. "
         "<library root>/.media-curator/. Create only after the user confirms: run "
-        f"init --runtime-root {root_text}."
+        f"init --runtime-root {root_text}.{_setup_suffix(*_ALL_ITEMS)}"
     )
     assert payload["runtime_root_source"] == "config"
     assert payload["context"] == {
@@ -200,6 +222,7 @@ def test_needs_context_missing_and_template(
         "Ask the user about any names to add under Ignored and any notes to add under Notes; "
         "remove the STATUS: template line only after the user approves. Missing file: "
         f"run init --runtime-root {root_text} first. Start no task before this is done."
+        f"{_setup_suffix(*_ALL_ITEMS)}"
     )
 
     code, payload = _run(capsys)
@@ -216,6 +239,46 @@ def test_needs_context_missing_and_template(
     assert payload["context"] == {"path": context_text, "filled": False}
     assert payload["top_level_dirs"] == ["Alpha", "zeta"]
     assert payload["message"] == message
+
+
+def test_ready_with_missing_items_is_ask_blocking(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _ready_root(tmp_path)
+    qbit_mount = tmp_path / "downloads"
+    qbit_mount.mkdir()
+    _write_config(tmp_path, {"runtime_root": str(root), "qbit_mount": str(qbit_mount)})
+    (root / ".media-curator" / ".env").write_text(
+        "MC_NOTION_TOKEN=t\nMC_QBIT_URL=http://qb:8080\n", encoding="utf-8"
+    )
+
+    code, payload = _run(capsys)
+
+    assert code == 1
+    assert payload["state"] == "ready"
+    assert payload["config"] == {
+        "ok": False,
+        "missing": ["MC_NOTION_DATA_SOURCE_ID (real env or share env)"],
+    }
+    assert payload["message"] == (
+        "Host is ready. Report the observed state and suggest one next step. Write "
+        "nothing before the user approves."
+        + _setup_suffix("MC_NOTION_DATA_SOURCE_ID (real env or share env)")
+    )
+    assert "MC_NOTION_DATA_SOURCE_ID (real env or share env)" in payload["message"]
+
+
+def test_ready_with_qbit_mount_only_missing_appends_item(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _ready_root(tmp_path)
+    _write_config(tmp_path, {"runtime_root": str(root)})
+
+    code, payload = _run(capsys)
+
+    assert code == 1
+    assert payload["state"] == "ready"
+    assert payload["message"].endswith(_setup_suffix(*_ALL_ITEMS))
 
 
 def test_ready_payload(
@@ -376,7 +439,7 @@ def test_live_adds_notion_and_qbittorrent_capabilities(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _ready_root(tmp_path)
-    _write_config(tmp_path, {"runtime_root": str(root)})
+    _complete_ready_setup(tmp_path, root)
     monkeypatch.setattr(preflight, "_notion_ping", lambda _secret: "ok")
     monkeypatch.setattr(preflight, "_qbit_ping", lambda _secret: "ok")
 
@@ -395,7 +458,7 @@ def test_live_reports_ping_failure_detail(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _ready_root(tmp_path)
-    _write_config(tmp_path, {"runtime_root": str(root)})
+    _complete_ready_setup(tmp_path, root)
 
     def fail_notion(_secret: object) -> str:
         raise ValueError("401 Unauthorized")
@@ -417,11 +480,7 @@ def test_live_pings_read_share_env_secrets(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _ready_root(tmp_path)
-    (root / ".media-curator" / ".env").write_text(
-        "MC_NOTION_TOKEN=t\nMC_NOTION_DATA_SOURCE_ID=ds\nMC_QBIT_URL=http://qb:8080\n",
-        encoding="utf-8",
-    )
-    _write_config(tmp_path, {"runtime_root": str(root)})
+    _complete_ready_setup(tmp_path, root)
     seen: dict[str, Any] = {}
 
     class FakeNotion:

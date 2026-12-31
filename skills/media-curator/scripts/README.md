@@ -43,7 +43,8 @@ Load order for secrets: real environment > share env. Earlier sources win.
 
 `init` seeds the share env from `env.sample` minus per-host keys (secret
 placeholders) and seeds `config.json` by JSON merge, never overwriting an
-existing key. `init --qbit-mount <path>` fills `qbit_mount` when absent.
+existing key. `init --qbit-mount <path>` fills `qbit_mount` when absent. Ask both
+paths in one turn and run one `init --runtime-root <path> --qbit-mount <path>`.
 `context init` writes no qBit line. The qBit-side root arrives per torrent
 from the API (`save_path`). Compose
 `source_path = qbit_mount + content_path − save_path`.
@@ -56,8 +57,12 @@ chat. The agent points at the share env file and line. The user hand-edits them.
 `runtime_root_source`, `context`, `top_level_dirs`, `config`, `capabilities`,
 `errors`. `config` is `{ok, missing[]}` (null when no runtime root) with
 where-to-fill hints per item. `capabilities` holds `ffmpeg` always.
-`preflight --live` adds the Notion and qBittorrent pings. All of it is
-report-only.
+`preflight --live` adds the Notion and qBittorrent pings. `capabilities` never
+fails a run. `preflight` exits 1 when `config.missing` is non-empty. Its message
+ends with `Setup incomplete. Ask the user for: <items> before any task.` The
+agent asks for and completes the missing items before any task. Missing secrets
+or `qbit_mount` never stall mid-chain. Exit 0 with empty `config.missing` means
+fully ready.
 
 Preflight states: `no_runtime_root`, `runtime_root_missing`, `needs_init`,
 `needs_context`, `ready` (`../references/init.md`).

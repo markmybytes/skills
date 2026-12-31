@@ -163,9 +163,13 @@ Per-host facts live in `~/.config/media-curator/config.json` (`runtime_root`,
 Secrets live in the real environment or the share env
 `<runtime_root>/.media-curator/.env`. The real environment wins.
 
-`preflight` reports are report-only: `config.missing` lists keys with
-where-to-fill hints, and `capabilities` covers `ffmpeg` always, `notion` and
-`qbittorrent` only with `preflight --live`. They never fail a run.
+`preflight` reports: `config.missing` lists keys with where-to-fill hints, and
+`capabilities` covers `ffmpeg` always, `notion` and `qbittorrent` only with
+`preflight --live`. `capabilities` never fails a run. `preflight` exits 1 when
+`config.missing` is non-empty. Its message ends with `Setup incomplete. Ask
+the user for: <items> before any task.` The agent asks for and completes the
+missing items before any task. Missing secrets or `qbit_mount` never stall
+mid-chain. Exit 0 with empty `config.missing` means fully ready.
 
 ### qBittorrent
 

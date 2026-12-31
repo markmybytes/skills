@@ -42,8 +42,15 @@ _READY_MESSAGE = (
     "Host is ready. Report the observed state and suggest one next step. Write nothing "
     "before the user approves."
 )
+_SETUP_INCOMPLETE_SUFFIX = " Setup incomplete. Ask the user for: {items} before any task."
 
 _REQUIRED_SECRETS = ("MC_NOTION_TOKEN", "MC_NOTION_DATA_SOURCE_ID", "MC_QBIT_URL")
+
+
+def _with_setup_block(message: str, missing: list[str]) -> str:
+    if not missing:
+        return message
+    return message + _SETUP_INCOMPLETE_SUFFIX.format(items=", ".join(missing))
 
 
 def _resolve_runtime_root(flag: Path | None = None) -> tuple[str | None, str | None]:
@@ -195,7 +202,9 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
         missing = _config_missing(share_text, share_unreadable)
         return {
             "state": "runtime_root_missing",
-            "message": _RUNTIME_ROOT_MISSING_MESSAGE.format(path=runtime_root, source=source),
+            "message": _with_setup_block(
+                _RUNTIME_ROOT_MISSING_MESSAGE.format(path=runtime_root, source=source), missing
+            ),
             "runtime_root": runtime_root,
             "runtime_root_source": source,
             "context": None,
@@ -208,7 +217,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
         missing = _config_missing(share_text, share_unreadable)
         return {
             "state": "needs_init",
-            "message": _NEEDS_INIT_MESSAGE.format(path=runtime_root),
+            "message": _with_setup_block(_NEEDS_INIT_MESSAGE.format(path=runtime_root), missing),
             "runtime_root": runtime_root,
             "runtime_root_source": source,
             "context": {
@@ -225,8 +234,11 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
         missing = _config_missing(share_text, share_unreadable)
         return {
             "state": "needs_context",
-            "message": _NEEDS_CONTEXT_MESSAGE.format(
-                context_file=config_mod.normalize_path(context_file), path=runtime_root
+            "message": _with_setup_block(
+                _NEEDS_CONTEXT_MESSAGE.format(
+                    context_file=config_mod.normalize_path(context_file), path=runtime_root
+                ),
+                missing,
             ),
             "runtime_root": runtime_root,
             "runtime_root_source": source,
@@ -242,7 +254,7 @@ def run_preflight(*, runtime_root_flag: Path | None = None, live: bool = False) 
     missing = _config_missing(share_text, share_unreadable)
     return {
         "state": "ready",
-        "message": _READY_MESSAGE,
+        "message": _with_setup_block(_READY_MESSAGE, missing),
         "runtime_root": runtime_root,
         "runtime_root_source": source,
         "context": {"path": config_mod.normalize_path(context_file), "filled": True},

@@ -1031,7 +1031,9 @@ def _run_status(args: argparse.Namespace) -> int:
 def _run_preflight(args: argparse.Namespace) -> int:
     payload = preflight.run_preflight(runtime_root_flag=args.runtime_root, live=args.live)
     _emit(payload)
-    return 0 if payload["state"] == "ready" else 1
+    contract = payload.get("config")
+    config_missing = bool(contract and contract.get("missing"))
+    return 0 if payload["state"] == "ready" and not config_missing else 1
 
 
 def _run_init(args: argparse.Namespace) -> int:

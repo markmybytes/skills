@@ -246,10 +246,15 @@ Command facts the help does not carry:
 
 0. **Set up (once per host).** `init --runtime-root` seeds the runtime
    tree. The user hand-edits secrets in the share env file. The agent
-   points at file and line. Secrets never flow through chat. `context
-   init` writes the CONTEXT.md skeleton. Ask the user for the qBit
-   download root mount, then seed it with `init --qbit-mount`. This is
-   the only time the user fills anything.
+   points at file and line. Secrets never flow through chat. Ask for
+   BOTH paths in ONE turn: this host's share-root mount (new or
+   existing runtime root) and this host's qBit download root mount.
+   Seed both with one command:
+   `init --runtime-root <path> --qbit-mount <path>`. `context init`
+   writes the CONTEXT.md skeleton. When preflight reports
+   `config.missing`, ask for the missing items before any task —
+   missing secrets or mounts never stall mid-chain. This is the only
+   time the user fills anything.
 1. **Observe.** `preflight`, then Shape 1 report: one-line state, per-
    release rows, at most one question.
 2. **Process (autonomous chain).** "Process completed torrents" or named
